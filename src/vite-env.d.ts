@@ -1,0 +1,13 @@
+interface ViteTypeOptions {
+  strictImportMetaEnv: unknown
+}
+
+interface ImportMetaEnv {
+  readonly VITE_SUPABASE_URL?: string
+  readonly VITE_SUPABASE_PUBLISHABLE_KEY?: string
+}
+
+// Workbox references this worker event in its declarations. The SPA uses the DOM library.
+interface ExtendableEvent extends Event {
+  waitUntil(promise: Promise<unknown>): void
+}

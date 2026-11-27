@@ -1,0 +1,80 @@
+@import 'tailwindcss';
+
+@theme {
+  --color-background: #f8fafc;
+  --color-foreground: #0f172a;
+  --color-muted-foreground: #475569;
+  --color-primary: #1e3a8a;
+  --color-primary-foreground: #fff;
+  --color-accent: #dbeafe;
+  --color-border: #cbd5e1;
+}
+
+body {
+  @apply bg-background text-foreground;
+}
+
+.app-layout {
+  --left-inset: env(safe-area-inset-left, 0px);
+  --right-inset: env(safe-area-inset-right, 0px);
+  --bottom-inset: env(safe-area-inset-bottom, 0px);
+  display: grid;
+  min-height: 100dvh;
+  grid-template: 'header' auto 'main' 1fr 'nav' auto / minmax(0, 1fr);
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+.app-header {
+  grid-area: header;
+}
+
+.app-main {
+  grid-area: main;
+}
+
+.app-header,
+.app-main {
+  padding-inline: max(1rem, var(--left-inset)) max(1rem, var(--right-inset));
+}
+
+.app-nav {
+  grid-area: nav;
+  position: sticky;
+  bottom: 0;
+  z-index: 10;
+  border-top-width: 1px;
+  padding: 0.25rem max(0.25rem, var(--right-inset))
+    calc(0.25rem + var(--bottom-inset)) max(0.25rem, var(--left-inset));
+}
+
+.pwa-update {
+  position: fixed;
+  z-index: 20;
+  inset: calc(env(safe-area-inset-top, 0px) + 0.75rem)
+    max(0.75rem, env(safe-area-inset-right, 0px)) auto auto;
+  max-width: min(
+    24rem,
+    calc(
+      100% - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px) -
+        1.5rem
+    )
+  );
+}
+
+@media (min-width: 48rem) {
+  .app-layout {
+    grid-template: 'header header' auto 'nav main' 1fr / 13rem minmax(0, 1fr);
+  }
+
+  .app-nav {
+    position: static;
+    border-top-width: 0;
+    border-right-width: 1px;
+    padding: 0.75rem 0.75rem max(0.75rem, var(--bottom-inset))
+      max(0.75rem, var(--left-inset));
+  }
+
+  .app-main {
+    padding-bottom: max(1.5rem, var(--bottom-inset));
+  }
+}
