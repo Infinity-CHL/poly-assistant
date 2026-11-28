@@ -1,14 +1,12 @@
-import { PageHeader } from '@/shared/ui/page-heading'
 import { Card } from '@/shared/ui/surfaces'
 import { ThemeSwitcher } from '@/shared/ui/theme-switcher'
 
 export default function SettingsPage() {
   return (
     <>
-      <PageHeader
-        title="Настройки"
-        description="Выбери оформление для этого браузера."
-      />
+      <p className="mb-6 max-w-prose text-muted-foreground wrap-anywhere">
+        Выбери оформление для этого браузера.
+      </p>
       <Card className="max-w-md">
         <ThemeSwitcher />
       </Card>

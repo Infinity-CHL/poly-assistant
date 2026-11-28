@@ -1,7 +1,6 @@
 import { useSearchParams } from 'react-router'
 import { useAuth } from '@/features/auth'
 import { parseCalendarDate } from '@/shared/lib/moscow-date'
-import { PageHeader } from '@/shared/ui/page-heading'
 import { EmptyState } from '@/shared/ui/states'
 import { ScheduleView } from '@/widgets/schedule'
 
@@ -19,7 +18,6 @@ export default function SchedulePage() {
     }
   return (
     <>
-      <PageHeader title="Пары" />
       {user && profile?.group_id ? (
         <ScheduleView
           key={profile.group_id + initialDate}

@@ -1,7 +1,6 @@
 import { Link } from 'react-router'
 import { routes } from '@/shared/config/routes'
 import { Icon, type IconName } from '@/shared/ui/icon'
-import { PageHeader } from '@/shared/ui/page-heading'
 
 const shortcuts: {
   to: string
@@ -44,7 +43,6 @@ const shortcuts: {
 export default function MorePage() {
   return (
     <>
-      <PageHeader title="Ещё" />
       <ul className="grid max-w-xl gap-2">
         {shortcuts.map(({ to, title, icon, color }) => (
           <li key={to}>

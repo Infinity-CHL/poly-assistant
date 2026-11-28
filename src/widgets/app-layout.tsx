@@ -32,7 +32,16 @@ const mobile = [
   ...primary,
   { to: routes.more, label: 'Ещё', icon: 'more' } satisfies Destination,
 ]
-const pageTitles = [...primary, ...secondary, { to: routes.more, label: 'Ещё' }]
+const pageTitles: Record<string, string> = {
+  ...Object.fromEntries(
+    [...primary, ...secondary].map(({ to, label }) => [to, label]),
+  ),
+  [routes.schedule]: 'Расписание',
+  [routes.tasks]: 'Учебный план',
+  [routes.documents]: 'Документы и справки',
+  [routes.navigation]: 'Кампусы',
+  [routes.more]: 'Ещё',
+}
 
 function subscribeConnection(listener: () => void) {
   window.addEventListener('online', listener)
@@ -133,11 +142,16 @@ export function AppLayout() {
     subscribeConnection,
     () => navigator.onLine,
   )
-  const title =
-    pageTitles.find(({ to }) => to === location.pathname)?.label ??
-    (location.pathname.startsWith(routes.assistant + '/')
-      ? brand.assistantName
-      : brand.displayName)
+  const path = location.pathname
+  const title = isAssistant
+    ? 'Ассистент'
+    : (pageTitles[path] ?? brand.displayName)
+  const hasContentHeading =
+    path === routes.home ||
+    path === routes.tasks ||
+    path === routes.navigation ||
+    (path === routes.schedule && Boolean(profile?.group_id))
+  const HeaderTitle = hasContentHeading ? 'span' : 'h1'
 
   return (
     <div
@@ -176,16 +190,10 @@ export function AppLayout() {
           >
             <BrandLogo />
           </Link>
-          <span
-            className={
-              isAssistant
-                ? 'text-sm font-semibold'
-                : 'hidden text-sm font-semibold lg:block'
-            }
-          >
+          <HeaderTitle className="min-w-0 text-sm font-semibold wrap-anywhere">
             {title}
-          </span>
-          <div className="ml-auto flex items-center gap-1 sm:gap-3">
+          </HeaderTitle>
+          <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-3">
             <Link
               to={routes.notifications}
               className="relative grid size-11 place-items-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"

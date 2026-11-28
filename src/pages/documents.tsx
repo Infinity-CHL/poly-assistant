@@ -4,7 +4,6 @@ import { knowledgeQueries } from '@/entities/knowledge'
 import { Button } from '@/shared/ui/button'
 import { SearchInput, Select } from '@/shared/ui/fields'
 import { Icon } from '@/shared/ui/icon'
-import { PageHeader } from '@/shared/ui/page-heading'
 import { Badge, Card } from '@/shared/ui/surfaces'
 import {
   EmptyState,
@@ -45,10 +44,9 @@ export default function DocumentsPage() {
 
   return (
     <>
-      <PageHeader
-        title="Документы и база знаний"
-        description="Проверенные инструкции Московского Политеха со ссылками на источники."
-      />
+      <p className="mb-6 max-w-prose text-muted-foreground wrap-anywhere">
+        Проверенные инструкции Московского Политеха со ссылками на источники.
+      </p>
       <Card className="mb-4">
         <form
           className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end"

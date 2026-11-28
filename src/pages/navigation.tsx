@@ -40,7 +40,7 @@ export default function NavigationPage() {
   )
   return (
     <>
-      <PageHeader title="Корпуса" />
+      <PageHeader title="Учебные корпуса" />
       <label className="mb-4 grid max-w-md gap-1">
         Корпус, адрес или аудитория
         <SearchInput

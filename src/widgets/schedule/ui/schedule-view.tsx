@@ -44,7 +44,13 @@ const weekdays = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс']
 const scheduleLink =
   'inline-flex min-h-11 items-center gap-2 rounded-md text-sm font-semibold text-accent-foreground underline underline-offset-4'
 
-function LessonGroups({ lessons }: { lessons: ScheduleEntry[] }) {
+function LessonGroups({
+  lessons,
+  headingDate,
+}: {
+  lessons: ScheduleEntry[]
+  headingDate?: string
+}) {
   const campuses = useQuery(campusQuery)
   const names = campuses.data?.buildings.length
     ? campuses.data.buildings
@@ -71,9 +77,11 @@ function LessonGroups({ lessons }: { lessons: ScheduleEntry[] }) {
     <div className="grid gap-4">
       {[...byDay].map(([day, entries]) => (
         <section key={day} className="grid gap-2">
-          <h2 className="text-h3 font-semibold first-letter:uppercase">
-            {day ? moscowDateLabel(display(day)) : 'Дата не указана'}
-          </h2>
+          {day !== headingDate && (
+            <h2 className="text-h3 font-semibold first-letter:uppercase">
+              {day ? moscowDateLabel(display(day)) : 'Дата не указана'}
+            </h2>
+          )}
           <ul className="grid gap-2">
             {entries.map((lesson, index) => (
               <li key={lesson.id ?? index}>
@@ -157,8 +165,26 @@ export function ScheduleView({
       ? examScope.isError || lessons.isError
       : lessons.isError || coverage.isError
 
+  const period =
+    mode === 'exams'
+      ? examStart && examEnd
+        ? shortDate.formatRange(
+            display(examStart),
+            display(addCalendarDays(examEnd, -1)),
+          )
+        : 'Экзаменационная сессия'
+      : mode === 'week'
+        ? shortDate.formatRange(
+            display(start),
+            display(addCalendarDays(end, -1)),
+          )
+        : moscowDateLabel(display(date))
+
   return (
     <div className="grid max-w-[54rem] gap-4">
+      <h1 className="text-h1 font-semibold tracking-tight wrap-anywhere first-letter:uppercase">
+        {period}
+      </h1>
       <div
         role="group"
         aria-label="Режим расписания"
@@ -185,10 +211,14 @@ export function ScheduleView({
               >
                 <Icon name="left" />
               </IconButton>
-              <span className="text-sm font-semibold tabular-nums">
-                {shortDate.format(display(monday))} —{' '}
-                {shortDate.format(display(addCalendarDays(monday, 6)))}
-              </span>
+              {mode === 'day' && (
+                <span className="text-sm font-semibold tabular-nums">
+                  {shortDate.formatRange(
+                    display(monday),
+                    display(addCalendarDays(monday, 6)),
+                  )}
+                </span>
+              )}
               <IconButton
                 aria-label="Следующая неделя"
                 onClick={() => setDate(addCalendarDays(date, 7))}
@@ -259,12 +289,6 @@ export function ScheduleView({
           </div>
         </Card>
       )}
-      {mode === 'exams' && examStart && examEnd && (
-        <p className="text-muted-foreground">
-          {shortDate.format(display(examStart))} —{' '}
-          {shortDate.format(display(addCalendarDays(examEnd, -1)))}
-        </p>
-      )}
       {loading && <LoadingState label="Загружаем расписание…" />}
       {failed && (
         <ErrorState
@@ -292,7 +316,12 @@ export function ScheduleView({
           {!hasCoverage && rows.length > 0 ? ' · Период покрыт частично' : ''}
         </p>
       )}
-      {rows.length > 0 && <LessonGroups lessons={rows} />}
+      {rows.length > 0 && (
+        <LessonGroups
+          lessons={rows}
+          headingDate={mode === 'day' ? date : undefined}
+        />
+      )}
       {!loading && !failed && !rows.length && (
         <EmptyState
           icon="schedule"

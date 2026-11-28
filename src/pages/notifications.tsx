@@ -7,7 +7,6 @@ import {
 } from '@/entities/notification'
 import { Button } from '@/shared/ui/button'
 import { Icon } from '@/shared/ui/icon'
-import { PageHeader } from '@/shared/ui/page-heading'
 import { Badge, Card } from '@/shared/ui/surfaces'
 import { EmptyState, ErrorState, LoadingState } from '@/shared/ui/states'
 
@@ -27,21 +26,18 @@ export default function NotificationsPage() {
   })
   return (
     <>
-      <PageHeader
-        title="Уведомления"
-        action={
-          Boolean(inbox.data?.unread) && (
-            <Button
-              variant="secondary"
-              loading={read.isPending}
-              onClick={() => read.mutate(undefined)}
-            >
-              <Icon name="check" />
-              Прочитать все
-            </Button>
-          )
-        }
-      />
+      {Boolean(inbox.data?.unread) && (
+        <div className="mb-6 flex justify-end">
+          <Button
+            variant="secondary"
+            loading={read.isPending}
+            onClick={() => read.mutate(undefined)}
+          >
+            <Icon name="check" />
+            Прочитать все
+          </Button>
+        </div>
+      )}
       {inbox.isPending && <LoadingState label="Загружаем уведомления…" />}
       {inbox.isError && (
         <ErrorState

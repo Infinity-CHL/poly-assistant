@@ -1,7 +1,6 @@
 import { useState, useRef } from 'react'
 import { ProfileForm } from '@/widgets/profile'
 import { useAuth } from '@/features/auth'
-import { PageHeader } from '@/shared/ui/page-heading'
 import { Button } from '@/shared/ui/button'
 import { Icon } from '@/shared/ui/icon'
 import { Avatar, Badge, Card } from '@/shared/ui/surfaces'
@@ -29,7 +28,6 @@ export default function ProfilePage() {
 
   return (
     <>
-      <PageHeader title="Профиль" />
       <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
         <Card>
           <div className="flex items-center gap-3">

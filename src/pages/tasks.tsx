@@ -233,7 +233,7 @@ export default function TasksPage() {
   return (
     <>
       <PageHeader
-        title="Задачи"
+        title="Мои задачи"
         action={
           <Button
             disabled={action.isPending}
