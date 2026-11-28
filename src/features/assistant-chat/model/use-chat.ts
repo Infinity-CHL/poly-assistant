@@ -1,0 +1,278 @@
+import { useLayoutEffect, useRef, useState } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { matchPath, useLocation, useNavigate } from 'react-router'
+import type { AssistantMetadata } from '@/shared/lib/assistant-response'
+import { routes } from '@/shared/config/routes'
+import {
+  AssistantRequestError,
+  maxMessageLength,
+  stopAnswer,
+  streamAnswer,
+  type TurnRequest,
+} from '../api/client'
+import { deleteChat, listChats, loadChat, renameChat } from '../api/history'
+
+type TranscriptMessage = NonNullable<
+  Awaited<ReturnType<typeof loadChat>>
+>[number]
+
+interface LiveTurn {
+  turn: TurnRequest
+  answerId?: string
+  metadata?: AssistantMetadata
+  text: string
+  status: 'pending' | 'completed' | 'interrupted' | 'error'
+}
+
+export function useChat(ownerId: string, accessToken: string | undefined) {
+  const navigate = useNavigate()
+  const { pathname } = useLocation()
+  const chatId = matchPath(routes.chat, pathname)?.params.chatId ?? null
+  const chatPath = pathname === routes.assistant || Boolean(chatId)
+  const pathRef = useRef(pathname)
+  const [draft, setDraft] = useState('')
+  const [live, setLive] = useState<LiveTurn | null>(null)
+  const [waiting, setWaiting] = useState(false)
+  const [stopping, setStopping] = useState(false)
+  const [notice, setNotice] = useState<string | null>(null)
+  const [retry, setRetry] = useState<TurnRequest | null>(null)
+  const active = useRef<{
+    controller: AbortController
+    turn: TurnRequest
+  } | null>(null)
+  const cache = useQueryClient()
+  const historyKey = ['assistant-history', ownerId]
+  const chatKey = ['assistant-chat', ownerId, chatId]
+
+  const history = useQuery({
+    queryKey: historyKey,
+    queryFn: ({ signal }) => listChats(ownerId, signal),
+    enabled: Boolean(ownerId && chatPath),
+  })
+  const selected = useQuery({
+    queryKey: chatKey,
+    queryFn: ({ signal }) => loadChat(ownerId, chatId ?? '', signal),
+    enabled: Boolean(ownerId && chatId),
+  })
+
+  useLayoutEffect(() => {
+    pathRef.current = pathname
+  }, [pathname])
+
+  useLayoutEffect(
+    () => () => {
+      active.current?.controller.abort()
+      active.current = null
+    },
+    [],
+  )
+
+  function invalidate(id: string) {
+    return Promise.all([
+      cache.invalidateQueries({ queryKey: historyKey }),
+      cache.invalidateQueries({ queryKey: ['assistant-chat', ownerId, id] }),
+    ])
+  }
+
+  async function submit(turn: TurnRequest) {
+    if (active.current) return
+    const controller = new AbortController()
+    const request = { controller, turn }
+    active.current = request
+    setWaiting(true)
+    setNotice(null)
+    setRetry(null)
+    const current: LiveTurn = { turn, text: '', status: 'pending' }
+    setLive({ ...current })
+    try {
+      for await (const event of streamAnswer(
+        turn,
+        accessToken,
+        controller.signal,
+      )) {
+        if (active.current !== request) return
+        if (event.type === 'start') {
+          current.answerId = event.answerId
+          if (turn.newChat && pathRef.current === routes.assistant) {
+            void navigate(routes.assistant + '/' + event.chatId, {
+              replace: true,
+            })
+          }
+          void cache.invalidateQueries({ queryKey: historyKey })
+        } else if (event.type === 'delta') {
+          current.text += event.text
+        } else {
+          current.status = event.status
+          current.metadata = event.metadata
+        }
+        setLive({ ...current })
+      }
+    } catch (error) {
+      if (active.current !== request) return
+      const failure =
+        error instanceof AssistantRequestError
+          ? error
+          : new AssistantRequestError('backend_unavailable')
+      current.status = controller.signal.aborted ? 'interrupted' : 'error'
+      setLive({ ...current })
+      setNotice(
+        controller.signal.aborted ? 'Генерация остановлена.' : failure.message,
+      )
+      if (
+        !current.answerId ||
+        failure.code === 'backend_unavailable' ||
+        failure.code === 'storage_unavailable'
+      )
+        setRetry(turn)
+    } finally {
+      if (active.current === request) {
+        try {
+          await invalidate(turn.chatId)
+        } finally {
+          if (active.current === request) {
+            active.current = null
+            setWaiting(false)
+            setStopping(false)
+          }
+        }
+      }
+    }
+  }
+
+  function send(input: string) {
+    const text = input.trim()
+    if (!text || Array.from(text).length > maxMessageLength || active.current)
+      return
+    setDraft('')
+    void submit({
+      chatId: chatId ?? crypto.randomUUID(),
+      newChat: !chatId,
+      userMessageId: crypto.randomUUID(),
+      attemptId: crypto.randomUUID(),
+      text,
+    })
+  }
+
+  function regenerate(userMessageId: string) {
+    if (!chatId) return
+    void submit({
+      chatId,
+      newChat: false,
+      userMessageId,
+      attemptId: crypto.randomUUID(),
+    })
+  }
+
+  async function cancel() {
+    const request = active.current
+    if (!request || stopping) return
+    setStopping(true)
+    if (!live?.answerId) request.controller.abort()
+    try {
+      await stopAnswer(request.turn.attemptId, accessToken)
+    } catch {
+      request.controller.abort()
+    }
+  }
+
+  function switchChat(id?: string) {
+    const previous = active.current
+    if (previous && waiting) {
+      void stopAnswer(previous.turn.attemptId, accessToken).catch(
+        () => undefined,
+      )
+      previous.controller.abort()
+    }
+    active.current = null
+    setWaiting(false)
+    setStopping(false)
+    setLive(null)
+    setRetry(null)
+    setNotice(null)
+    setDraft('')
+    void navigate(id ? routes.assistant + '/' + id : routes.assistant)
+    if (previous) void invalidate(previous.turn.chatId)
+  }
+
+  const overlay =
+    live && (live.turn.chatId === chatId || (!chatId && live.turn.newChat))
+      ? live
+      : null
+  const messages: TranscriptMessage[] = [...(selected.data ?? [])]
+  if (
+    overlay?.turn.text &&
+    !messages.some((message) => message.id === overlay.turn.userMessageId)
+  ) {
+    messages.push({
+      id: overlay.turn.userMessageId,
+      role: 'user',
+      content: overlay.turn.text,
+      status: 'completed',
+      reply_to: null,
+      metadata: undefined,
+      created_at: '',
+    })
+  }
+  if (overlay?.answerId) {
+    const saved = messages.find((message) => message.id === overlay.answerId)
+    if (
+      !saved ||
+      overlay.status === 'pending' ||
+      waiting ||
+      saved.status === 'pending' ||
+      (overlay.metadata && !saved.metadata)
+    ) {
+      const updated = {
+        id: overlay.answerId,
+        role: 'assistant' as const,
+        content: overlay.text,
+        status: overlay.status,
+        reply_to: overlay.turn.userMessageId,
+        metadata: overlay.metadata ?? saved?.metadata,
+        created_at: '',
+      }
+      const index = messages.findIndex(
+        (message) => message.id === overlay.answerId,
+      )
+      if (index >= 0) messages[index] = updated
+      else messages.push(updated)
+    }
+  }
+
+  const last = messages.at(-1)
+  return {
+    chatId,
+    history,
+    selected,
+    messages,
+    waiting,
+    stopping,
+    notice: overlay ? notice : null,
+    draft,
+    setDraft,
+    send,
+    cancel,
+    switchChat,
+    regenerate,
+    canRetry: Boolean(
+      retry && (retry.chatId === chatId || (!chatId && retry.newChat)),
+    ),
+    retry: () => {
+      if (retry) void submit(retry)
+    },
+    regenerateId: last?.role === 'assistant' ? last.reply_to : null,
+    rename: async (id: string, title: string) => {
+      await renameChat(ownerId, id, title)
+      await invalidate(id)
+    },
+    remove: async (id: string) => {
+      await deleteChat(ownerId, id)
+      if (id === chatId) switchChat()
+      cache.removeQueries({
+        queryKey: ['assistant-chat', ownerId, id],
+        exact: true,
+      })
+      await invalidate(id)
+    },
+  }
+}

@@ -1,11 +1,11 @@
-import { dataApiError } from '@/shared/api/query-errors'
+import { dataApiError } from '../../../shared/api/query-errors.ts'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '@/shared/api/database.types'
 import {
   addCalendarDays,
   isoWeekday,
   moscowInstant,
-} from '@/shared/lib/moscow-date'
+} from '../../../shared/lib/moscow-date.ts'
 
 type Client = SupabaseClient<Database>
 export type ScheduleEntry =
@@ -35,7 +35,7 @@ function lessons(client: Client, selection: ScheduleSelection) {
   return query
 }
 
-export function createScheduleReader(client: Client) {
+export function createScheduleReader(client: Client, signal?: AbortSignal) {
   async function between(
     selection: ScheduleSelection,
     start: string,
@@ -53,6 +53,7 @@ export function createScheduleReader(client: Client) {
         .gte('starts_at', from)
         .lt('starts_at', until)
       if (session) query.eq('in_session', true)
+      if (signal) query.abortSignal(signal)
       const { data, error, status } = await query
         .order('starts_at')
         .order('id')
@@ -64,6 +65,7 @@ export function createScheduleReader(client: Client) {
   }
 
   return {
+    between,
     async groups() {
       const { data, error, status } = await client
         .from('academic_groups')
@@ -85,7 +87,9 @@ export function createScheduleReader(client: Client) {
     },
 
     async next(selection: ScheduleSelection, from = new Date()) {
-      const { data, error, status } = await lessons(client, selection)
+      const query = lessons(client, selection)
+      if (signal) query.abortSignal(signal)
+      const { data, error, status } = await query
         .eq('status', 'scheduled')
         .gte('starts_at', from.toISOString())
         .order('starts_at')
@@ -113,13 +117,16 @@ export function createScheduleReader(client: Client) {
       return data
     },
 
-    async coverageRange(groupId: string, start: string, end: string) {
-      const { data, error, status } = await client
+    async coverageRange(groupId: string, start: string, end: string, mode?: ScheduleMode) {
+      const query = client
         .from('schedule_sync_scopes')
         .select('period_start,period_end,last_synced_at')
         .eq('group_id', groupId)
         .lt('period_start', end)
         .gt('period_end', start)
+      if (mode) query.eq('mode', mode)
+      if (signal) query.abortSignal(signal)
+      const { data, error, status } = await query
       if (error) throw dataApiError(error, status)
       return data
     },

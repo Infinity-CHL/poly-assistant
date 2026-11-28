@@ -1,9 +1,10 @@
-import {isAccessError, isTemporaryQueryError} from '@/shared/api/query-errors'
+import { isAccessError, isTemporaryQueryError } from '@/shared/api/query-errors'
 import { useQuery } from '@tanstack/react-query'
 import { inboxQuery } from '@/entities/notification'
-import { Suspense, useSyncExternalStore } from 'react'
+import { Suspense, useLayoutEffect, useRef, useSyncExternalStore } from 'react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router'
 import { useAuth } from '@/features/auth'
+import { AssistantChatProvider } from '@/features/assistant-chat'
 import { brand } from '@/shared/config/brand'
 import { routes } from '@/shared/config/routes'
 import { cn } from '@/shared/lib/utils'
@@ -65,7 +66,8 @@ function MenuLinks({
                 isActive
                   ? 'bg-accent font-semibold text-accent-foreground'
                   : 'font-medium hover:bg-muted hover:text-foreground',
-                !isActive && (mobile ? 'text-foreground' : 'text-muted-foreground'),
+                !isActive &&
+                  (mobile ? 'text-foreground' : 'text-muted-foreground'),
               )
             }
           >
@@ -95,14 +97,38 @@ function MenuLinks({
 }
 
 export function AppLayout() {
-  const { profile, user } = useAuth()
+  const { profile, user, session } = useAuth()
   const inbox = useQuery({
     ...inboxQuery(user?.id ?? ''),
     enabled: Boolean(user),
-    refetchInterval: query => query.state.error && !isTemporaryQueryError(query.state.error) ? false : 60_000,
+    refetchInterval: (query) =>
+      query.state.error && !isTemporaryQueryError(query.state.error)
+        ? false
+        : 60_000,
   })
   const unread = isAccessError(inbox.error) ? 0 : (inbox.data?.unread ?? 0)
   const location = useLocation()
+  const isAssistant =
+    location.pathname === routes.assistant ||
+    location.pathname.startsWith(routes.assistant + '/')
+  const layout = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const viewport = window.visualViewport
+    const element = layout.current
+    if (!isAssistant || !viewport || !element) return
+    const resize = () => {
+      element.style.setProperty(
+        '--assistant-viewport',
+        Math.floor(viewport.height) + 'px',
+      )
+    }
+    resize()
+    viewport.addEventListener('resize', resize)
+    return () => {
+      viewport.removeEventListener('resize', resize)
+      element.style.removeProperty('--assistant-viewport')
+    }
+  }, [isAssistant])
   const online = useSyncExternalStore(
     subscribeConnection,
     () => navigator.onLine,
@@ -114,7 +140,11 @@ export function AppLayout() {
       : brand.displayName)
 
   return (
-    <div className="app-layout">
+    <div
+      className="app-layout"
+      ref={layout}
+      data-assistant={isAssistant || undefined}
+    >
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-40 focus:rounded-md focus:bg-surface focus:p-3"
@@ -146,7 +176,15 @@ export function AppLayout() {
           >
             <BrandLogo />
           </Link>
-          <span className="hidden text-sm font-semibold lg:block">{title}</span>
+          <span
+            className={
+              isAssistant
+                ? 'text-sm font-semibold'
+                : 'hidden text-sm font-semibold lg:block'
+            }
+          >
+            {title}
+          </span>
           <div className="ml-auto flex items-center gap-1 sm:gap-3">
             <Link
               to={routes.notifications}
@@ -189,9 +227,15 @@ export function AppLayout() {
               <OfflineState />
             </div>
           )}
-          <Suspense fallback={<LoadingState label="Загружаем страницу…" />}>
-            <Outlet />
-          </Suspense>
+          <AssistantChatProvider
+            key={user?.id}
+            ownerId={user?.id ?? ''}
+            accessToken={session?.access_token}
+          >
+            <Suspense fallback={<LoadingState label="Загружаем страницу…" />}>
+              <Outlet />
+            </Suspense>
+          </AssistantChatProvider>
         </div>
       </main>
     </div>

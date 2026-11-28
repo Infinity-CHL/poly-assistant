@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '@/shared/api/database.types'
-import { matchesDocument } from '../model/search'
+import { matchesDocument } from '../model/search.ts'
 
 export interface KnowledgeFilter {
   category?: string
@@ -8,7 +8,10 @@ export interface KnowledgeFilter {
   offset?: number
 }
 
-export function createKnowledgeReader(client: SupabaseClient<Database>) {
+export function createKnowledgeReader(
+  client: SupabaseClient<Database>,
+  signal?: AbortSignal,
+) {
   async function list(filter: KnowledgeFilter = {}) {
     const { category, limit = 30, offset = 0 } = filter
     if (
@@ -21,6 +24,7 @@ export function createKnowledgeReader(client: SupabaseClient<Database>) {
       throw new RangeError('Некорректное окно списка')
     }
     const query = client.from('knowledge_documents').select()
+    if (signal) query.abortSignal(signal)
     if (category) query.eq('category', category)
     const { data, error } = await query
       .order('title')
@@ -34,11 +38,9 @@ export function createKnowledgeReader(client: SupabaseClient<Database>) {
     list: (filter?: KnowledgeFilter) => list(filter),
 
     async byId(id: string) {
-      const { data, error } = await client
-        .from('knowledge_documents')
-        .select()
-        .eq('id', id)
-        .maybeSingle()
+      const query = client.from('knowledge_documents').select().eq('id', id)
+      if (signal) query.abortSignal(signal)
+      const { data, error } = await query.maybeSingle()
       if (error) throw error
       return data
     },

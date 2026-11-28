@@ -8,12 +8,15 @@
   },
   "scripts": {
     "dev": "vite",
+    "dev:chat": "node scripts/dev-chat.ts",
     "build": "tsc --noEmit && vite build",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "format": "prettier --write .",
     "preview": "vite preview",
-    "test": "node --test tests/schedule/*.test.ts tests/knowledge/*.test.ts tests/auth/*.test.ts tests/design/*.test.ts tests/student/*.test.ts",
+    "test": "node --test tests/schedule/*.test.ts tests/knowledge/*.test.ts tests/auth/*.test.ts tests/design/*.test.ts tests/student/*.test.ts tests/ai/*.test.ts",
+    "ai:serve": "node --env-file-if-exists=.env.local --env-file-if-exists=.env.server.local server/ai/start.ts",
+    "ai:test": "node --env-file=.env.server.local server/ai/smoke-test.ts",
     "schedule:import": "node server/schedule/cli.ts",
     "knowledge:validate": "node server/knowledge/cli.ts validate",
     "knowledge:import": "node server/knowledge/cli.ts import",
@@ -28,7 +31,9 @@
     "pg": "8.23.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
+    "react-markdown": "10.1.0",
     "react-router": "7.18.7",
+    "remark-gfm": "4.0.1",
     "tailwind-merge": "3.7.1"
   },
   "devDependencies": {

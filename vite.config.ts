@@ -1,80 +1,107 @@
+import { existsSync, readFileSync } from 'node:fs'
+import { parseEnv } from 'node:util'
 import { fileURLToPath } from 'node:url'
-import { defineConfig } from 'vite'
+import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { VitePWA } from 'vite-plugin-pwa'
 import { brand } from './src/shared/config/brand'
 import { themeBootstrap, themeColors } from './src/shared/theme/preferences'
 
-export default defineConfig({
-  resolve: {
-    alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
-  },
-  build: {
-    rollupOptions: {
-      output: {
-        manualChunks(id) {
-          if (id.includes('/node_modules/@supabase/')) return 'supabase'
+export default defineConfig(({ mode }) => {
+  const backendEnv = new URL('./.env.server.local', import.meta.url)
+  const localBackendPort = existsSync(backendEnv)
+    ? parseEnv(readFileSync(backendEnv, 'utf8')).ASSISTANT_PORT
+    : undefined
+  const rawPort =
+    process.env.ASSISTANT_PORT ??
+    localBackendPort ??
+    loadEnv(mode, process.cwd(), 'ASSISTANT_PORT').ASSISTANT_PORT ??
+    '8787'
+  const port = Number(rawPort)
+  if (!Number.isInteger(port) || port < 1 || port > 65535)
+    throw new Error('Некорректный ASSISTANT_PORT.')
+  return {
+    server: {
+      fs: {
+        deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/server/**'],
+      },
+      proxy: {
+        '^/api/assistant(?:/|$)': {
+          target: 'http://127.0.0.1:' + port,
+          changeOrigin: true,
         },
       },
     },
-  },
-  plugins: [
-    {
-      name: 'poly-brand-metadata',
-      transformIndexHtml: {
-        order: 'pre',
-        handler(html) {
-          return html
-            .replace('__POLY_NAME__', brand.fullName)
-            .replace('__POLY_DESCRIPTION__', brand.tagline)
-            .replace('__POLY_THEME_COLOR__', themeColors.light)
-            .replace('/* POLY_THEME_BOOTSTRAP */', themeBootstrap())
-        },
-      },
+    resolve: {
+      alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
     },
-    react(),
-    tailwindcss(),
-    VitePWA({
-      registerType: 'prompt',
-      injectRegister: null,
-      pwaAssets: { disabled: true },
-      includeAssets: ['icons/apple-touch-icon.png', 'icons/favicon.svg'],
-      manifest: {
-        name: brand.fullName,
-        short_name: brand.shortName,
-        description: brand.tagline,
-        display: 'standalone',
-        start_url: '/',
-        scope: '/',
-        lang: 'ru',
-        orientation: 'any',
-        theme_color: themeColors.light,
-        background_color: themeColors.light,
-        icons: [
-          { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' },
-          { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png' },
-          {
-            src: '/icons/icon-maskable-512.png',
-            sizes: '512x512',
-            type: 'image/png',
-            purpose: 'maskable',
+    build: {
+      rollupOptions: {
+        output: {
+          manualChunks(id) {
+            if (id.includes('/node_modules/@supabase/')) return 'supabase'
           },
-        ],
+        },
       },
-      workbox: {
-        globPatterns: [
-          'index.html',
-          'assets/**/*.{js,css,woff2,svg}',
-          'icons/*.{png,svg}',
-        ],
-        navigateFallback: 'index.html',
-        navigateFallbackDenylist: [
-          /^\/(?:api|auth|rest|storage|functions|assets|icons)(?:\/|$)/,
-          /\/[^/]+\.[^/]+$/,
-        ],
-        runtimeCaching: [],
+    },
+    plugins: [
+      {
+        name: 'poly-brand-metadata',
+        transformIndexHtml: {
+          order: 'pre',
+          handler(html) {
+            return html
+              .replace('__POLY_NAME__', brand.fullName)
+              .replace('__POLY_DESCRIPTION__', brand.tagline)
+              .replace('__POLY_THEME_COLOR__', themeColors.light)
+              .replace('/* POLY_THEME_BOOTSTRAP */', themeBootstrap())
+          },
+        },
       },
-    }),
-  ],
+      react(),
+      tailwindcss(),
+      VitePWA({
+        registerType: 'prompt',
+        injectRegister: null,
+        pwaAssets: { disabled: true },
+        includeAssets: ['icons/apple-touch-icon.png', 'icons/favicon.svg'],
+        manifest: {
+          name: brand.fullName,
+          short_name: brand.shortName,
+          description: brand.tagline,
+          display: 'standalone',
+          start_url: '/',
+          scope: '/',
+          lang: 'ru',
+          orientation: 'any',
+          theme_color: themeColors.light,
+          background_color: themeColors.light,
+          icons: [
+            { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' },
+            { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png' },
+            {
+              src: '/icons/icon-maskable-512.png',
+              sizes: '512x512',
+              type: 'image/png',
+              purpose: 'maskable',
+            },
+          ],
+        },
+        workbox: {
+          globPatterns: [
+            'index.html',
+            'assets/**/*.{js,css,woff2,svg}',
+            'icons/*.{png,svg}',
+          ],
+          navigateFallback: 'index.html',
+          navigateFallbackDenylist: [
+            /^\/(?:api|auth|rest|storage|functions|assets|icons)(?:\/|$)/,
+            /\/[^/]+\.[^/]+$/,
+          ],
+          runtimeCaching: [],
+        },
+      }),
+    ],
+  }
 })

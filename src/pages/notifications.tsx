@@ -55,7 +55,7 @@ export default function NotificationsPage() {
           retry={() => read.mutate(read.variables)}
         />
       )}
-      {inbox.data?.refreshUnavailable && (
+      {inbox.data?.refreshError && (
         <ErrorState
           message="Не удалось проверить новые события."
           retry={() => void inbox.refetch()}

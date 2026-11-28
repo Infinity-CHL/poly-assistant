@@ -1,0 +1,158 @@
+import { readAssistantMetadata } from '../../../shared/lib/assistant-response.ts'
+import { readEventData } from '../../../shared/lib/event-stream.ts'
+import type {
+  ChatErrorCode,
+  ChatEvent,
+  TurnRequest,
+} from '../../../../server/ai/types.ts'
+
+export type { ChatEvent, TurnRequest } from '../../../../server/ai/types.ts'
+
+const errors = {
+  unauthorized: 'Сессия истекла. Войди в аккаунт снова.',
+  forbidden: 'У твоего аккаунта пока нет доступа к чату.',
+  invalid_request: 'Проверь длину сообщения и попробуй снова.',
+  rate_limited: 'Поли ещё обрабатывает запрос. Попробуй чуть позже.',
+  quota_exceeded: 'Дневной лимит чата исчерпан. Возвращайся завтра.',
+  timeout: 'Поли не успел ответить. Попробуй снова.',
+  provider_unavailable: 'Поли временно не может ответить. Попробуй позже.',
+  missing_configuration: 'Чат пока недоступен.',
+  chat_not_found: 'Диалог не найден.',
+  chat_limit:
+    'Лимит диалогов исчерпан. Можно продолжить существующий или удалить ненужный.',
+  message_limit: 'В этом диалоге достигнут лимит сообщений. Начни новый чат.',
+  context_limit:
+    'Сообщение слишком объёмное для Поли. Сократи его и попробуй снова.',
+  storage_unavailable: 'Не удалось сохранить диалог. Попробуй позже.',
+  backend_unavailable: 'Не удалось связаться с Поли. Попробуй чуть позже.',
+  offline: 'Нет интернета. Проверь соединение и попробуй снова.',
+} satisfies Record<ChatErrorCode | 'backend_unavailable' | 'offline', string>
+
+type ErrorCode = keyof typeof errors
+
+export class AssistantRequestError extends Error {
+  readonly code: ErrorCode
+
+  constructor(code: ErrorCode) {
+    super(errors[code])
+    this.code = code
+  }
+}
+
+function safeCode(code: unknown): code is ErrorCode {
+  return typeof code === 'string' && Object.hasOwn(errors, code)
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null
+}
+
+export const maxMessageLength = 4_000
+
+async function request(
+  path: string,
+  body: unknown,
+  token: string | undefined,
+  signal: AbortSignal,
+) {
+  if (!token) throw new AssistantRequestError('unauthorized')
+  if (navigator.onLine === false) throw new AssistantRequestError('offline')
+
+  const response = await fetch(path, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: 'Bearer ' + token,
+    },
+    body: JSON.stringify(body),
+    cache: 'no-store',
+    redirect: 'error',
+    signal,
+  })
+  if (response.ok) return response
+
+  const value: unknown = response.headers
+    .get('content-type')
+    ?.includes('application/json')
+    ? await response.json()
+    : null
+  if (isRecord(value) && safeCode(value.code))
+    throw new AssistantRequestError(value.code)
+  if (response.status === 401) throw new AssistantRequestError('unauthorized')
+  if (response.status === 403) throw new AssistantRequestError('forbidden')
+  throw new AssistantRequestError('backend_unavailable')
+}
+
+export async function* streamAnswer(
+  turn: TurnRequest,
+  token: string | undefined,
+  signal: AbortSignal,
+): AsyncGenerator<ChatEvent> {
+  try {
+    const response = await request('/api/assistant/chat', turn, token, signal)
+    if (
+      !response.body ||
+      !response.headers.get('content-type')?.includes('text/event-stream')
+    ) {
+      throw new AssistantRequestError('backend_unavailable')
+    }
+    let started = false
+    for await (const data of readEventData(response.body)) {
+      const value: unknown = JSON.parse(data)
+      if (!isRecord(value)) break
+
+      if (
+        !started &&
+        value.type === 'start' &&
+        value.chatId === turn.chatId &&
+        typeof value.answerId === 'string'
+      ) {
+        started = true
+        yield { type: 'start', chatId: turn.chatId, answerId: value.answerId }
+      } else if (
+        started &&
+        value.type === 'delta' &&
+        typeof value.text === 'string'
+      ) {
+        yield { type: 'delta', text: value.text }
+      } else if (
+        started &&
+        value.type === 'end' &&
+        (value.status === 'completed' ||
+          value.status === 'interrupted' ||
+          value.status === 'error')
+      ) {
+        if (value.status === 'error') {
+          throw new AssistantRequestError(
+            safeCode(value.code) ? value.code : 'provider_unavailable',
+          )
+        }
+        const metadata =
+          value.status === 'completed'
+            ? readAssistantMetadata(value.metadata)
+            : undefined
+        yield {
+          type: 'end',
+          status: value.status,
+          ...(metadata ? { metadata } : {}),
+        }
+        return
+      } else break
+    }
+    throw new AssistantRequestError('backend_unavailable')
+  } catch (error) {
+    if (signal.aborted || error instanceof AssistantRequestError) throw error
+    throw new AssistantRequestError(
+      navigator.onLine === false ? 'offline' : 'backend_unavailable',
+    )
+  }
+}
+
+export async function stopAnswer(attemptId: string, token: string | undefined) {
+  await request(
+    '/api/assistant/chat/stop',
+    { attemptId },
+    token,
+    AbortSignal.timeout(6_000),
+  )
+}

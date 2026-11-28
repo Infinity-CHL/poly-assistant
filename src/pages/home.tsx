@@ -1,4 +1,6 @@
-import { Link } from 'react-router'
+import { Link, useNavigate } from 'react-router'
+import { maxMessageLength, useAssistantChat } from '@/features/assistant-chat'
+import { Input } from '@/shared/ui/fields'
 import { useMinuteClock } from '@/shared/lib/use-minute-clock'
 import { useQuery } from '@tanstack/react-query'
 import { useAuth } from '@/features/auth'
@@ -7,6 +9,7 @@ import { nearestDeadlines, tasksQuery } from '@/entities/task'
 import { scheduleQueries } from '@/entities/schedule'
 import { brand } from '@/shared/config/brand'
 import { routes } from '@/shared/config/routes'
+import { addCalendarDays } from '@/shared/lib/moscow-date'
 import {
   greetStudent,
   moscowDay,
@@ -14,7 +17,7 @@ import {
   moscowClock,
 } from '@/shared/lib/student-date'
 import { universityLinks } from '@/shared/lib/university-links'
-import { Button, ButtonLink } from '@/shared/ui/button'
+import { Button } from '@/shared/ui/button'
 import { Icon, type IconName } from '@/shared/ui/icon'
 import { SectionHeader } from '@/shared/ui/page-heading'
 import { PolyPersona } from '@/shared/ui/poly-persona'
@@ -53,6 +56,8 @@ const shortcuts: {
 
 export default function HomePage() {
   const { user, profile } = useAuth()
+  const navigate = useNavigate()
+  const { draft, setDraft } = useAssistantChat()
   const id = user?.id ?? ''
   const groupId = profile?.group_id ?? ''
   const group = useQuery({
@@ -76,7 +81,7 @@ export default function HomePage() {
     enabled: Boolean(id && groupId),
   })
   const todayCoverage = useQuery({
-    ...scheduleQueries.coverage(id, groupId, day),
+    ...scheduleQueries.coverageRange(id, groupId, day, addCalendarDays(day, 1)),
     enabled: Boolean(id && groupId),
   })
   const tasks = useQuery({ ...tasksQuery(id), enabled: Boolean(id) })
@@ -116,10 +121,28 @@ export default function HomePage() {
           <p className="mt-2 max-w-[31ch] text-sm text-foreground sm:text-base">
             Пары, справки и жизнь в Политехе в одном месте.
           </p>
-          <ButtonLink to={routes.assistant} className="mt-5">
-            Спроси {brand.assistantName}
-            <Icon name="arrow" className="size-4" />
-          </ButtonLink>
+          <form
+            className="mt-4 grid min-w-0 justify-items-start gap-2"
+            onSubmit={(event) => {
+              event.preventDefault()
+              void navigate(routes.assistant)
+            }}
+          >
+            <label htmlFor="home-assistant-draft" className="sr-only">
+              Вопрос Поли
+            </label>
+            <Input
+              id="home-assistant-draft"
+              placeholder="Напиши вопрос…"
+              value={draft}
+              maxLength={maxMessageLength}
+              onChange={(event) => setDraft(event.target.value)}
+            />
+            <Button type="submit">
+              Спроси {brand.assistantName}
+              <Icon name="arrow" className="size-4" />
+            </Button>
+          </form>
         </div>
         <div
           aria-hidden="true"
@@ -210,7 +233,7 @@ export default function HomePage() {
                 ? 'Не удалось загрузить'
                 : todaysLessons.isPending || todayCoverage.isPending
                   ? 'Загрузка…'
-                  : todayCoverage.data || todaysLessons.data?.length
+                  : todayCoverage.data?.length || todaysLessons.data?.length
                     ? String(
                         todaysLessons.data?.filter(
                           (item) => item.status === 'scheduled',

@@ -280,3 +280,72 @@
     transition-duration: 0s !important;
   }
 }
+
+.app-layout[data-assistant] {
+  height: var(--assistant-viewport, 100dvh);
+  min-height: 0;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  overflow: hidden;
+}
+.app-layout[data-assistant] .app-main {
+  display: flex;
+  min-height: 0;
+  padding-block: 0.5rem;
+}
+.app-layout[data-assistant] .app-main > div {
+  display: flex;
+  min-height: 0;
+  width: 100%;
+  flex-direction: column;
+}
+
+.assistant-markdown > * + * {
+  margin-block-start: 0.6rem;
+}
+.assistant-markdown :is(h1, h2, h3, h4, h5, h6) {
+  font-size: 1rem;
+  font-weight: 700;
+}
+.assistant-markdown :is(ul, ol) {
+  padding-inline-start: 1.25rem;
+}
+.assistant-markdown ul {
+  list-style: disc;
+}
+.assistant-markdown ol {
+  list-style: decimal;
+}
+.assistant-markdown blockquote {
+  border-inline-start: 3px solid var(--control-border);
+  padding-inline-start: 0.75rem;
+}
+.assistant-markdown a {
+  color: var(--accent-foreground);
+  text-decoration: underline;
+}
+.assistant-markdown pre {
+  max-width: 100%;
+  overflow-x: auto;
+  white-space: pre;
+  overflow-wrap: normal;
+  border-radius: 0.5rem;
+  background: var(--surface);
+  padding: 0.75rem;
+}
+.assistant-markdown :not(pre) > code {
+  border-radius: 0.25rem;
+  background: var(--surface);
+  padding-inline: 0.2rem;
+}
+.assistant-markdown :is(th, td) {
+  border: 1px solid var(--control-border);
+  padding: 0.25rem 0.5rem;
+}
+@media (min-width: 64rem) {
+  .app-layout[data-assistant] {
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .app-layout[data-assistant] .app-main {
+    padding-block: 1rem;
+  }
+}

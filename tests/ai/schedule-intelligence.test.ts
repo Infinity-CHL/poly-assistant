@@ -1,0 +1,228 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import type { ScheduleEntry } from '../../src/entities/schedule/api/reader.ts'
+import { readAssistantMetadata } from '../../src/shared/lib/assistant-response.ts'
+import {
+  scheduleIntent,
+  validateScheduleArgs,
+} from '../../server/ai/schedule/intent.ts'
+import { createScheduleIntelligence } from '../../server/ai/schedule/intelligence.ts'
+import { runScheduleTool } from '../../server/ai/schedule/tools.ts'
+
+const now = new Date('2026-11-28T22:30:00Z')
+const groupId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+const subgroupId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
+const scheduleDate = { start: '2026-11-30', end: '2026-12-01' }
+const student = { groupId, group: '261-322' }
+const coverage = [
+  {
+    period_start: '2026-11-29',
+    period_end: '2026-12-06',
+    last_synced_at: '2026-11-27T00:00:00Z',
+  },
+]
+const lesson = (
+  start: string,
+  end: string,
+  extra: Partial<ScheduleEntry> = {},
+): ScheduleEntry => ({
+  id: 'lesson',
+  subject_name: 'Математика',
+  starts_at: start,
+  ends_at: end,
+  status: 'scheduled',
+  teacher_name: null,
+  location_label: 'А-201',
+  audience: 'group',
+  in_session: false,
+  lesson_type: 'Лекция',
+  group_id: groupId,
+  locations: null,
+  room_id: null,
+  source_url: 'https://rasp.dmami.ru/',
+  subgroup_ids: null,
+  subject_id: null,
+  synced_at: coverage[0]?.last_synced_at ?? null,
+  teachers: null,
+  ...extra,
+})
+const classes = [
+  lesson('2026-11-30T06:00:00Z', '2026-11-30T07:30:00Z'),
+  lesson('2026-11-30T08:00:00Z', '2026-11-30T10:30:00Z', {
+    subject_name: 'Программирование',
+  }),
+  lesson('2026-11-30T09:40:00Z', '2026-11-30T10:00:00Z', {
+    subject_name: 'Другое занятие',
+    audience: 'unknown',
+  }),
+]
+
+test('московская дата, неделя и уточнение о второй паре используют текущий диалог', () => {
+  assert.deepEqual(scheduleIntent('Какие у меня завтра пары?', now), {
+    name: 'get_schedule',
+    args: scheduleDate,
+  })
+  const previous = { date: '2026-11-30', topic: 'schedule' as const }
+  assert.deepEqual(scheduleIntent('А завтра?', now, previous), {
+    name: 'get_schedule',
+    args: scheduleDate,
+  })
+  assert.deepEqual(scheduleIntent('А послезавтра?', now, previous), {
+    name: 'get_schedule',
+    args: { start: '2026-12-01', end: '2026-12-02' },
+  })
+  assert.deepEqual(scheduleIntent('А во сколько вторая пара?', now, previous), {
+    name: 'get_schedule',
+    args: { ...scheduleDate, ordinal: 2 },
+  })
+  assert.equal(
+    scheduleIntent('А во сколько вторая пара?', now, {
+      ...previous,
+      periodEnd: '2026-12-07',
+    }),
+    'clarify',
+  )
+  assert.deepEqual(scheduleIntent('Какие пары на следующей неделе?', now), {
+    name: 'get_schedule',
+    args: { start: '2026-11-30', end: '2026-12-07' },
+  })
+  assert.equal(
+    scheduleIntent('Как подготовиться к первой сессии?', now),
+    undefined,
+  )
+  assert.equal(
+    validateScheduleArgs({ ...scheduleDate, user_id: 'чужой' }, scheduleDate),
+    undefined,
+  )
+  assert.equal(
+    validateScheduleArgs(
+      { ...scheduleDate, start: '2026-11-31' },
+      scheduleDate,
+    ),
+    undefined,
+  )
+})
+
+test('инструменты отличают импорт, пустой день и устаревание, вычисляют окна и выбирают экзамен и ближайшую пару', async () => {
+  const reader = {
+    between: async () => classes,
+    next: async () => classes[0] ?? null,
+    session: async () => [
+      lesson('2026-11-30T06:00:00Z', '2026-11-30T07:30:00Z', {
+        lesson_type: 'Консультация',
+      }),
+      lesson('2026-11-30T08:00:00Z', '2026-11-30T10:30:00Z', {
+        lesson_type: 'Экзамен',
+      }),
+    ],
+    coverageRange: async () => coverage,
+  }
+  const free = await runScheduleTool(
+    reader,
+    'get_free_time',
+    scheduleDate,
+    student,
+    now,
+  )
+  assert.equal(free.metadata?.blocks[0]?.items?.length, 1)
+  assert.match(free.metadata?.blocks[0]?.items?.[0]?.title ?? '', /10:30–11:00/)
+  assert.match(free.text, /источник не указал|Подгруппа не подтверждена/)
+  const exam = await runScheduleTool(
+    reader,
+    'get_exam_schedule',
+    { ...scheduleDate, firstExam: true },
+    student,
+    now,
+  )
+  assert.match(exam.text, /Первый экзамен.*11:00/)
+  const next = await runScheduleTool(
+    reader,
+    'get_next_lesson',
+    scheduleDate,
+    student,
+    now,
+  )
+  assert.match(next.text, /Ближайшее.*09:00.*А-201/)
+  assert.equal(
+    readAssistantMetadata(JSON.parse(JSON.stringify(next.metadata)))?.blocks[0]
+      ?.type,
+    'lesson',
+  )
+  const missing = await runScheduleTool(
+    { ...reader, between: async () => [], coverageRange: async () => [] },
+    'get_schedule',
+    scheduleDate,
+    student,
+    now,
+  )
+  assert.match(missing.text, /не импортировано/)
+  const empty = await runScheduleTool(
+    { ...reader, between: async () => [] },
+    'get_schedule',
+    scheduleDate,
+    student,
+    new Date('2026-12-10'),
+  )
+  assert.match(empty.text, /занятий нет.*устаревшими/)
+})
+
+test('backend берёт группу и подтверждённую подгруппу профиля под JWT и игнорирует опасные аргументы модели', async (t) => {
+  const routes: URL[] = []
+  t.mock.method(
+    globalThis,
+    'fetch',
+    async (input: URL | string | Request, options: RequestInit) => {
+      const url = new URL(input instanceof Request ? input.url : input)
+      routes.push(url)
+      assert.equal(
+        new Headers(options.headers).get('authorization'),
+        'Bearer student-jwt',
+      )
+      switch (url.pathname.split('/').at(-1)) {
+        case 'profiles':
+          assert.equal(url.searchParams.get('id'), 'eq.owner')
+          return Response.json([{ group_id: groupId, subgroup_id: subgroupId }])
+        case 'academic_groups':
+          return Response.json([{ code: '261-322' }])
+        case 'academic_subgroups':
+          assert.equal(url.searchParams.get('group_id'), 'eq.' + groupId)
+          return Response.json([{ id: subgroupId }])
+        case 'schedule_calendar':
+          assert.equal(url.searchParams.get('group_id'), 'eq.' + groupId)
+          assert.match(url.searchParams.get('or') ?? '', new RegExp(subgroupId))
+          return Response.json(classes)
+        case 'schedule_sync_scopes':
+          return Response.json(coverage)
+        default:
+          return Response.json({ message: 'missing' }, { status: 404 })
+      }
+    },
+  )
+  let calls = 0
+  const assistant = createScheduleIntelligence(
+    new URL('https://project.supabase.co'),
+    'sb_publishable_mock',
+    {
+      async selectScheduleFunction(_model, definition, args) {
+        calls += 1
+        assert.equal(definition.name, 'get_schedule')
+        assert.equal(args.start, '2026-11-30')
+        return {
+          name: 'get_schedule',
+          args: { ...args, group_id: 'чужая группа' },
+        }
+      },
+    },
+    'mock',
+  )
+  const answer = await assistant(
+    'owner',
+    'student-jwt',
+    'chat',
+    'Покажи расписание на 2026-11-30',
+    new AbortController().signal,
+  )
+  assert.equal(calls, 1)
+  assert.match(answer?.metadata?.blocks[0]?.title ?? '', /261-322/)
+  assert(routes.some((url) => url.pathname.endsWith('/schedule_calendar')))
+})

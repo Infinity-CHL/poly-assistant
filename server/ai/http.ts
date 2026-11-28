@@ -1,0 +1,322 @@
+import { once } from 'node:events'
+import {
+  createServer,
+  type IncomingMessage,
+  type ServerResponse,
+} from 'node:http'
+import { readTurn } from './context.ts'
+import type { createEngine } from './engine.ts'
+import type { AssistantMetadata } from '../../src/shared/lib/assistant-response.ts'
+import {
+  asksUniversityKnowledge,
+  type createKnowledgeRetrieval,
+} from './knowledge/rag.ts'
+import type { createScheduleIntelligence } from './schedule/intelligence.ts'
+import type { ChatStore } from './store.ts'
+import {
+  ChatError,
+  type ChatErrorCode,
+  type ChatEvent,
+  type FinalStatus,
+} from './types.ts'
+
+interface AssistantDependencies {
+  ownerId: string
+  messageChars: number
+  verifyUser: (token: string, signal: AbortSignal) => Promise<string | null>
+  chat: ReturnType<typeof createEngine>
+  store?: ChatStore
+  retrieveKnowledge?: ReturnType<typeof createKnowledgeRetrieval>
+  schedule?: ReturnType<typeof createScheduleIntelligence>
+}
+
+const errors: Record<ChatErrorCode, readonly [number, string]> = {
+  unauthorized: [401, 'Войди в аккаунт, чтобы открыть чат.'],
+  forbidden: [403, 'У этого запроса нет доступа к чату.'],
+  invalid_request: [400, 'Проверь формат и размер сообщения.'],
+  rate_limited: [429, 'Дождись окончания генерации.'],
+  quota_exceeded: [429, 'Дневной лимит исчерпан. Попробуй завтра.'],
+  timeout: [504, 'Поли не успел ответить. Попробуй снова.'],
+  provider_unavailable: [503, 'Поли временно не может ответить.'],
+  missing_configuration: [503, 'Чат пока недоступен.'],
+  chat_not_found: [404, 'Диалог не найден.'],
+  chat_limit: [
+    409,
+    'Достигнут лимит диалогов. Можно удалить ненужный диалог или продолжить существующий.',
+  ],
+  message_limit: [
+    409,
+    'Достигнут лимит сообщений в этом диалоге. Начни новый чат.',
+  ],
+  context_limit: [400, 'Сократи сообщение и попробуй снова.'],
+  storage_unavailable: [503, 'Не удалось сохранить диалог. Попробуй позже.'],
+}
+
+function json(response: ServerResponse, status: number, body: unknown) {
+  response.writeHead(status, {
+    'Content-Type': 'application/json; charset=utf-8',
+  })
+  response.end(JSON.stringify(body))
+}
+
+function errorCode(error: unknown): ChatErrorCode {
+  if (error instanceof ChatError) return error.code
+  return error instanceof Error && error.name === 'TimeoutError'
+    ? 'timeout'
+    : 'provider_unavailable'
+}
+
+const bodyLimit = 32 * 1024
+
+async function readBody(request: IncomingMessage): Promise<unknown> {
+  if (
+    request.headers['content-type']?.split(';')[0]?.trim().toLowerCase() !==
+      'application/json' ||
+    Number(request.headers['content-length']) > bodyLimit
+  )
+    throw new ChatError('invalid_request')
+
+  const chunks: Buffer[] = []
+  let size = 0
+  for await (const chunk of request.iterator({ destroyOnReturn: false })) {
+    const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)
+    size += bytes.length
+    if (size > bodyLimit) throw new ChatError('invalid_request')
+    chunks.push(bytes)
+  }
+  try {
+    return JSON.parse(
+      new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks)),
+    )
+  } catch {
+    throw new ChatError('invalid_request')
+  }
+}
+
+export function createAssistantServer(
+  deps: AssistantDependencies | undefined,
+  allowedOrigins: ReadonlySet<string>,
+) {
+  let active: { attemptId: string; cancel: AbortController } | undefined
+
+  async function handle(request: IncomingMessage, response: ServerResponse) {
+    response.setHeader('Cache-Control', 'no-store')
+    response.setHeader('Vary', 'Origin')
+    const disconnect = new AbortController()
+    response.once('close', () => {
+      if (!response.writableFinished) disconnect.abort()
+    })
+    function emit(event: ChatEvent) {
+      if (!response.destroyed)
+        return response.write('data: ' + JSON.stringify(event) + '\n\n')
+      return false
+    }
+
+    try {
+      if (
+        !/^(?:localhost|127\.0\.0\.1)(?::\d+)?$/i.test(
+          request.headers.host ?? '',
+        )
+      )
+        throw new ChatError('forbidden')
+      const origin = request.headers.origin
+      if (origin) {
+        if (!allowedOrigins.has(origin)) throw new ChatError('forbidden')
+        response.setHeader('Access-Control-Allow-Origin', origin)
+        response.setHeader('Access-Control-Allow-Methods', 'POST')
+        response.setHeader(
+          'Access-Control-Allow-Headers',
+          'Authorization, Content-Type',
+        )
+      }
+
+      const stop = request.url === '/api/assistant/chat/stop'
+      if (!stop && request.url !== '/api/assistant/chat') {
+        return json(response, 404, {
+          code: 'invalid_request',
+          message: 'Маршрут не найден.',
+        })
+      }
+      if (request.method === 'OPTIONS' && origin) {
+        response.writeHead(204)
+        return response.end()
+      }
+      if (request.method !== 'POST') {
+        response.setHeader('Allow', 'POST, OPTIONS')
+        return json(response, 405, {
+          code: 'invalid_request',
+          message: 'Используй POST.',
+        })
+      }
+
+      const token =
+        /^Bearer ([A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)$/i.exec(
+          request.headers.authorization ?? '',
+        )?.[1]
+      if (!token) throw new ChatError('unauthorized')
+      if (!deps) throw new ChatError('missing_configuration')
+      const owner = await deps.verifyUser(
+        token,
+        AbortSignal.any([disconnect.signal, AbortSignal.timeout(5_000)]),
+      )
+      if (!owner) throw new ChatError('unauthorized')
+      if (owner !== deps.ownerId) throw new ChatError('forbidden')
+
+      const input = await readBody(request)
+      if (stop) {
+        if (
+          !input ||
+          typeof input !== 'object' ||
+          !('attemptId' in input) ||
+          typeof input.attemptId !== 'string'
+        ) {
+          throw new ChatError('invalid_request')
+        }
+        if (active?.attemptId === input.attemptId) active.cancel.abort()
+        response.writeHead(204)
+        return response.end()
+      }
+
+      const turn = readTurn(input, deps.messageChars)
+      if (!deps.store) throw new ChatError('missing_configuration')
+      if (active) throw new ChatError('rate_limited')
+      disconnect.signal.throwIfAborted()
+
+      const cancellation = new AbortController()
+      const deadline = AbortSignal.timeout(90_000)
+      const signal = AbortSignal.any([
+        disconnect.signal,
+        cancellation.signal,
+        deadline,
+      ])
+      active = { attemptId: turn.attemptId, cancel: cancellation }
+      try {
+        const saved = await deps.store.begin(owner, turn)
+        if (!response.destroyed) {
+          response.writeHead(200, {
+            'Content-Type': 'text/event-stream; charset=utf-8',
+            'X-Accel-Buffering': 'no',
+          })
+          emit({
+            type: 'start',
+            chatId: saved.chatId,
+            answerId: saved.answerId,
+          })
+        }
+        if (!saved.run) {
+          if (saved.text) emit({ type: 'delta', text: saved.text })
+          emit({
+            type: 'end',
+            status: saved.status === 'pending' ? 'interrupted' : saved.status,
+          })
+          return response.end()
+        }
+
+        let metadata: AssistantMetadata | undefined
+        let text = ''
+        let status: FinalStatus = 'completed'
+        let code: ChatErrorCode | undefined
+        try {
+          signal.throwIfAborted()
+          const query = saved.history.at(-1)?.content ?? ''
+          const { chat, retrieveKnowledge, schedule } = deps
+          const accessToken = token
+          const verifiedOwner = owner
+          async function* answer() {
+            const scheduled = await schedule?.(
+              verifiedOwner,
+              accessToken,
+              saved.chatId,
+              query,
+              signal,
+            )
+            if (scheduled) {
+              metadata = scheduled.metadata
+              yield scheduled.text
+              return
+            }
+            if (!retrieveKnowledge || !asksUniversityKnowledge(query)) {
+              yield* chat(saved.history, signal)
+              return
+            }
+            const ground = await retrieveKnowledge(
+              accessToken,
+              query,
+              signal,
+            ).catch(() => null)
+            signal.throwIfAborted()
+            if (ground === null) {
+              yield 'Не получилось проверить университетскую базу знаний. Попробуй позже или открой раздел «Документы».'
+              return
+            }
+            if (!ground) {
+              yield 'В проверенной базе знаний не нашлось материала по этому вопросу. Если уточнишь, какая справка или процедура нужна, я попробую найти подходящую инструкцию.'
+              return
+            }
+            metadata = ground.metadata
+            yield* chat(saved.history, signal, ground.evidence)
+          }
+
+          for await (const chunk of answer()) {
+            signal.throwIfAborted()
+            const delta = chunk.replaceAll('\0', '')
+            if (text.length + delta.length > 16_000)
+              throw new ChatError('provider_unavailable')
+            text += delta
+            if (delta && !emit({ type: 'delta', text: delta }))
+              await once(response, 'drain', { signal })
+          }
+          signal.throwIfAborted()
+          if (!text.trim()) throw new ChatError('provider_unavailable')
+        } catch (error) {
+          status =
+            cancellation.signal.aborted || disconnect.signal.aborted
+              ? 'interrupted'
+              : 'error'
+          code =
+            status === 'error'
+              ? deadline.aborted
+                ? 'timeout'
+                : errorCode(error)
+              : undefined
+        }
+        if (status !== 'completed') metadata = undefined
+        await deps.store.finish(
+          owner,
+          turn,
+          saved.answerId,
+          status,
+          text,
+          metadata,
+        )
+        emit({ type: 'end', status, code, metadata })
+        response.end()
+      } finally {
+        active = undefined
+      }
+    } catch (error) {
+      if (response.destroyed) return
+      const code = errorCode(error)
+      if (response.headersSent) {
+        emit({ type: 'end', status: 'error', code })
+        response.end()
+        return
+      }
+      const [status, message] = errors[code]
+      if (!request.complete || !request.readableEnded)
+        response.setHeader('Connection', 'close')
+      json(response, status, { code, message })
+    }
+  }
+
+  return createServer(
+    {
+      headersTimeout: 10_000,
+      requestTimeout: 15_000,
+      connectionsCheckingInterval: 1_000,
+    },
+    (request, response) => {
+      void handle(request, response)
+    },
+  )
+}

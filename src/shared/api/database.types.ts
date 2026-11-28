@@ -84,13 +84,22 @@ export type Database = {
       }
       chat_messages: {
         Row: {
+          assistant_metadata: Json | null
           chat_id: string
           content: string
+          attempt_id: string | null
+          generation_started_at: string | null
+          reply_to: string | null
+          status: string
           created_at: string
           id: string
           role: Database['public']['Enums']['chat_message_role']
         }
         Insert: {
+          attempt_id?: string | null
+          generation_started_at?: string | null
+          reply_to?: string | null
+          status?: string
           chat_id: string
           content: string
           created_at?: string
@@ -98,6 +107,10 @@ export type Database = {
           role?: Database['public']['Enums']['chat_message_role']
         }
         Update: {
+          attempt_id?: string | null
+          generation_started_at?: string | null
+          reply_to?: string | null
+          status?: string
           chat_id?: string
           content?: string
           created_at?: string
@@ -105,6 +118,13 @@ export type Database = {
           role?: Database['public']['Enums']['chat_message_role']
         }
         Relationships: [
+          {
+            foreignKeyName: 'chat_messages_reply_to_fkey'
+            columns: ['reply_to']
+            isOneToOne: true
+            referencedRelation: 'chat_messages'
+            referencedColumns: ['id']
+          },
           {
             foreignKeyName: 'chat_messages_chat_id_fkey'
             columns: ['chat_id']
