@@ -25,7 +25,7 @@ export function PwaUpdate() {
 
   return (
     <aside
-      className="pwa-update rounded-lg border border-border bg-background p-3 shadow-lg"
+      className="pwa-update rounded-lg border border-border bg-surface p-4 shadow-sm"
       aria-label="Обновление приложения"
     >
       <p className="text-sm font-medium" role="status">

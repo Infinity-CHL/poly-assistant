@@ -2,48 +2,100 @@ import { lazy } from 'react'
 import { createBrowserRouter } from 'react-router'
 import { routes } from '@/shared/config/routes'
 import { AppLayout } from '@/widgets/app-layout'
+import {
+  AuthLayout,
+  OnboardingGuard,
+  ProtectedRoute,
+  PublicOnlyRoute,
+} from '@/features/auth'
 
 export const router = createBrowserRouter([
   {
-    Component: AppLayout,
+    Component: AuthLayout,
     children: [
-      { path: routes.home, Component: lazy(() => import('@/pages/home')) },
-      { path: routes.login, Component: lazy(() => import('@/pages/login')) },
       {
-        path: routes.register,
-        Component: lazy(() => import('@/pages/register')),
+        Component: PublicOnlyRoute,
+        children: [
+          {
+            path: routes.login,
+            Component: lazy(() => import('@/pages/login')),
+          },
+          {
+            path: routes.register,
+            Component: lazy(() => import('@/pages/register')),
+          },
+          {
+            path: routes.forgotPassword,
+            Component: lazy(() => import('@/pages/forgot-password')),
+          },
+        ],
       },
       {
-        path: routes.onboarding,
-        Component: lazy(() => import('@/pages/onboarding')),
+        path: routes.authCallback,
+        Component: lazy(() => import('@/pages/auth-callback')),
       },
       {
-        path: routes.assistant,
-        Component: lazy(() => import('@/pages/assistant')),
-      },
-      { path: routes.chat, Component: lazy(() => import('@/pages/chat')) },
-      {
-        path: routes.schedule,
-        Component: lazy(() => import('@/pages/schedule')),
-      },
-      { path: routes.tasks, Component: lazy(() => import('@/pages/tasks')) },
-      {
-        path: routes.navigation,
-        Component: lazy(() => import('@/pages/navigation')),
+        path: routes.resetPassword,
+        Component: lazy(() => import('@/pages/reset-password')),
       },
       {
-        path: routes.documents,
-        Component: lazy(() => import('@/pages/documents')),
-      },
-      {
-        path: routes.notifications,
-        Component: lazy(() => import('@/pages/notifications')),
-      },
-      {
-        path: routes.profile,
-        Component: lazy(() => import('@/pages/profile')),
+        Component: OnboardingGuard,
+        children: [
+          {
+            path: routes.onboarding,
+            Component: lazy(() => import('@/pages/onboarding')),
+          },
+        ],
       },
       { path: '*', Component: lazy(() => import('@/pages/not-found')) },
+    ],
+  },
+  {
+    Component: ProtectedRoute,
+    children: [
+      {
+        Component: AppLayout,
+        children: [
+          { path: routes.home, Component: lazy(() => import('@/pages/home')) },
+          {
+            path: routes.assistant,
+            Component: lazy(() => import('@/pages/assistant')),
+          },
+          { path: routes.chat, Component: lazy(() => import('@/pages/chat')) },
+          {
+            path: routes.schedule,
+            Component: lazy(() => import('@/pages/schedule')),
+          },
+          {
+            path: routes.tasks,
+            Component: lazy(() => import('@/pages/tasks')),
+          },
+          {
+            path: routes.navigation,
+            Component: lazy(() => import('@/pages/navigation')),
+          },
+          {
+            path: routes.documents,
+            Component: lazy(() => import('@/pages/documents')),
+          },
+          {
+            path: routes.notifications,
+            Component: lazy(() => import('@/pages/notifications')),
+          },
+          {
+            path: routes.more,
+            Component: lazy(() => import('@/pages/more')),
+          },
+          {
+            path: routes.settings,
+            Component: lazy(() => import('@/pages/settings')),
+          },
+          {
+            path: routes.profile,
+            Component: lazy(() => import('@/pages/profile')),
+          },
+        ],
+      },
     ],
   },
 ])

@@ -1,0 +1,92 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { matchesGroup } from '../../src/entities/schedule/model/group-search.ts'
+import { matchesDocument } from '../../src/entities/knowledge/model/search.ts'
+import {
+  campusCodeForRoom,
+  campusLocation,
+  campusMatches,
+} from '../../src/entities/campus/model/campus.ts'
+import {
+  matchesTaskFilter,
+  nearestDeadlines,
+} from '../../src/entities/task/model/task.ts'
+import { summarizeCoverage } from '../../src/widgets/schedule/model/coverage.ts'
+
+test('group search preserves Cyrillic and normalizes the dash', () => {
+  assert.equal(matchesGroup('26А-321', 'а–32'), true)
+  assert.equal(matchesGroup('26А-321', '26а-321'), true)
+  assert.equal(matchesGroup('26А-321', '26К'), false)
+})
+test('knowledge search finds titles, keywords, and paraphrases even with punctuation', () => {
+  const doc = {
+    title: 'Восстановление пропуска',
+    question: 'Что делать с пропуском?',
+    keywords: ['дубликат'],
+    alternative_questions: ['Потерял карточку студента'],
+  }
+  assert.equal(matchesDocument(doc, 'карточку, потерял'), true)
+  assert.equal(matchesDocument(doc, 'дубликат пропуска'), true)
+  assert.equal(matchesDocument(doc, '!'), false)
+  assert.equal(matchesDocument(doc, 'дубликат справки'), false)
+})
+test('campus prefixes are recognized only in room codes and map links preserve the official address', () => {
+  assert.equal(campusCodeForRoom('ав5307'), 'av')
+  assert.equal(campusCodeForRoom('ПК-506'), 'pk')
+  assert.equal(campusCodeForRoom('Спортзал'), undefined)
+  assert.equal(campusMatches('Большая Семёновская, 38', 'семеновская 38'), true)
+  const url = new URL(campusLocation('Москва, ул. Прянишникова, 2А', true))
+  assert.equal(
+    url.searchParams.get('destination'),
+    'Москва, ул. Прянишникова, 2А',
+  )
+})
+test('overdue requires an active task and reached deadline', () => {
+  const now = Date.parse('2026-11-28T12:00:00Z')
+  const pending = { status: 'pending' as const, due_at: '2026-11-28T12:00:00Z' }
+  assert.equal(matchesTaskFilter(pending, 'overdue', now), true)
+  assert.equal(
+    matchesTaskFilter({ ...pending, status: 'completed' }, 'overdue', now),
+    false,
+  )
+  assert.equal(
+    matchesTaskFilter({ ...pending, due_at: null }, 'overdue', now),
+    false,
+  )
+})
+test('weekly coverage allows adjoining intervals and exposes a gap', () => {
+  const slice = (
+    period_start: string,
+    period_end: string,
+    last_synced_at = '2026-11-28T12:00:00Z',
+  ) => ({ period_start, period_end, last_synced_at })
+  const first = slice('2026-11-20', '2026-11-25', '2026-11-27T12:00:00Z')
+  const last = slice('2026-11-25', '2026-12-01')
+  assert.deepEqual(
+    summarizeCoverage([last, first], '2026-11-23', '2026-11-30'),
+    { complete: true, oldestSync: first.last_synced_at },
+  )
+  assert.equal(
+    summarizeCoverage(
+      [first, slice('2026-11-26', '2026-11-30')],
+      '2026-11-23',
+      '2026-11-30',
+    ).complete,
+    false,
+  )
+})
+
+test('dashboard deadlines include dated active tasks and exclude completed or undated tasks', () => {
+  const pending = { status: 'pending' as const }
+  const early = { ...pending, due_at: '2026-11-28T12:00:00Z' }
+  const late = { ...pending, due_at: '2026-11-30T12:00:00Z' }
+  assert.deepEqual(
+    nearestDeadlines([
+      late,
+      { ...pending, due_at: null },
+      early,
+      { status: 'completed', due_at: '2026-11-27T12:00:00Z' },
+    ]),
+    [early, late],
+  )
+})

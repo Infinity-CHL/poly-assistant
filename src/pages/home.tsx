@@ -1,39 +1,352 @@
 import { Link } from 'react-router'
+import { useMinuteClock } from '@/shared/lib/use-minute-clock'
+import { useQuery } from '@tanstack/react-query'
+import { useAuth } from '@/features/auth'
+import { inboxQuery } from '@/entities/notification'
+import { nearestDeadlines, tasksQuery } from '@/entities/task'
+import { scheduleQueries } from '@/entities/schedule'
+import { brand } from '@/shared/config/brand'
 import { routes } from '@/shared/config/routes'
-import { PageHeading } from '@/shared/ui/page-heading'
+import {
+  greetStudent,
+  moscowDay,
+  moscowDateLabel,
+  moscowClock,
+} from '@/shared/lib/student-date'
+import { universityLinks } from '@/shared/lib/university-links'
+import { Button, ButtonLink } from '@/shared/ui/button'
+import { Icon, type IconName } from '@/shared/ui/icon'
+import { SectionHeader } from '@/shared/ui/page-heading'
+import { PolyPersona } from '@/shared/ui/poly-persona'
+import { Badge, Card } from '@/shared/ui/surfaces'
+import { LoadingState } from '@/shared/ui/states'
+
+const shortcuts: {
+  to: string
+  title: string
+  description: string
+  icon: IconName
+  color: string
+}[] = [
+  {
+    to: routes.tasks,
+    title: 'Задачи',
+    description: 'Учебные дела',
+    icon: 'tasks',
+    color: 'bg-tasks-surface text-tasks-foreground',
+  },
+  {
+    to: routes.documents,
+    title: 'Документы',
+    description: 'Справки и инструкции',
+    icon: 'documents',
+    color: 'bg-documents-surface text-documents-foreground',
+  },
+  {
+    to: routes.navigation,
+    title: 'Навигация',
+    description: 'Корпуса и аудитории',
+    icon: 'navigation',
+    color: 'bg-navigation-surface text-navigation-foreground',
+  },
+]
 
 export default function HomePage() {
+  const { user, profile } = useAuth()
+  const id = user?.id ?? ''
+  const groupId = profile?.group_id ?? ''
+  const group = useQuery({
+    ...scheduleQueries.groups(id),
+    enabled: Boolean(id && groupId),
+    select: (items) => items.find((item) => item.id === groupId),
+    staleTime: 60_000,
+  })
+  const next = useQuery({
+    ...scheduleQueries.next(id, {
+      groupId,
+      subgroupId: profile?.subgroup_id ?? undefined,
+    }),
+    enabled: Boolean(id && groupId),
+  })
+  const now = new Date(useMinuteClock())
+  const day = moscowDay(now)
+  const selection = { groupId, subgroupId: profile?.subgroup_id ?? undefined }
+  const todaysLessons = useQuery({
+    ...scheduleQueries.day(id, selection, day),
+    enabled: Boolean(id && groupId),
+  })
+  const todayCoverage = useQuery({
+    ...scheduleQueries.coverage(id, groupId, day),
+    enabled: Boolean(id && groupId),
+  })
+  const tasks = useQuery({ ...tasksQuery(id), enabled: Boolean(id) })
+  const inbox = useQuery({ ...inboxQuery(id), enabled: Boolean(id) })
+  const active = tasks.data?.filter((task) => task.status === 'pending')
+  const deadlines = nearestDeadlines(tasks.data ?? [])
+  const lesson = next.data
+
   return (
-    <PageHeading title="Главная">
-      <p>
-        Расписание, учебные задачи и университетские сервисы в одном приложении.
-      </p>
-      <ul className="mt-4 flex flex-wrap gap-x-4 gap-y-2">
-        <li>
-          <Link
-            className="inline-flex min-h-11 items-center underline"
-            to={routes.login}
-          >
-            Войти
-          </Link>
-        </li>
-        <li>
-          <Link
-            className="inline-flex min-h-11 items-center underline"
-            to={routes.register}
-          >
-            Зарегистрироваться
-          </Link>
-        </li>
-        <li>
-          <Link
-            className="inline-flex min-h-11 items-center underline"
-            to={routes.onboarding}
-          >
-            Знакомство с приложением
-          </Link>
-        </li>
-      </ul>
-    </PageHeading>
+    <div className="grid gap-6 lg:gap-8">
+      <header>
+        <time
+          dateTime={moscowDay(now)}
+          className="mb-2 block text-sm font-medium text-muted-foreground first-letter:uppercase"
+        >
+          {moscowDateLabel(now)}
+        </time>
+        <h1 className="text-display font-semibold tracking-tight wrap-anywhere">
+          {greetStudent(now)}
+          {profile?.display_name ? ', ' + profile.display_name : ''}
+        </h1>
+        <div className="mt-3">
+          <Badge tone="brand">
+            {group.isPending
+              ? 'Загружаем группу…'
+              : group.data
+                ? 'Группа ' + group.data.code
+                : 'Группа недоступна'}
+          </Badge>
+        </div>
+      </header>
+      <section className="relative isolate flex min-h-56 items-center overflow-hidden rounded-xl bg-assistant-surface px-4 py-6 sm:min-h-64 sm:px-8 lg:px-10">
+        <div className="relative z-10 min-w-0 max-w-[72%] md:max-w-lg">
+          <h2 className="text-h1 font-semibold tracking-tight">
+            {brand.assistantName} рядом
+          </h2>
+          <p className="mt-2 max-w-[31ch] text-sm text-foreground sm:text-base">
+            Пары, справки и жизнь в Политехе в одном месте.
+          </p>
+          <ButtonLink to={routes.assistant} className="mt-5">
+            Спроси {brand.assistantName}
+            <Icon name="arrow" className="size-4" />
+          </ButtonLink>
+        </div>
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute right-0 bottom-4 grid h-full w-[44%] place-items-end text-accent-foreground sm:inset-y-0 sm:right-4 sm:place-items-center"
+        >
+          <PolyPersona
+            state="greeting"
+            size={230}
+            className="relative w-full max-w-30 sm:max-w-56"
+          />
+        </div>
+      </section>
+      <section>
+        <SectionHeader
+          title="Твой день"
+          action={
+            <Link
+              className="inline-flex min-h-11 items-center gap-1 rounded-md text-sm font-semibold text-accent-foreground hover:underline"
+              to={routes.schedule}
+            >
+              Все пары <Icon name="right" className="size-4" />
+            </Link>
+          }
+        />
+        <Card className="flex items-start gap-3 sm:gap-4">
+          <span className="grid size-11 shrink-0 place-items-center rounded-md bg-schedule-surface text-schedule-foreground">
+            <Icon name="schedule" variant="bold-duotone" className="size-6" />
+          </span>
+          <div className="min-w-0 space-y-1 wrap-anywhere">
+            <h3 className="text-h3 font-semibold">Ближайшее занятие</h3>
+            {next.isPending ? (
+              <LoadingState label="Загружаем расписание…" />
+            ) : next.isError ? (
+              <div className="text-destructive">
+                <p role="alert">Не удалось загрузить расписание.</p>
+                <Button
+                  variant="outline"
+                  className="mt-2"
+                  onClick={() => void next.refetch()}
+                >
+                  Повторить
+                </Button>
+              </div>
+            ) : lesson ? (
+              <>
+                <Link
+                  className="inline-flex min-h-11 items-center font-semibold text-accent-foreground underline"
+                  to={
+                    routes.schedule +
+                    (lesson.starts_at
+                      ? '?date=' + moscowDay(new Date(lesson.starts_at))
+                      : '')
+                  }
+                >
+                  {lesson.subject_name ?? 'Занятие'}
+                </Link>
+                {lesson.starts_at && (
+                  <p className="text-sm text-muted-foreground tabular-nums">
+                    {moscowDateLabel(new Date(lesson.starts_at))},{' '}
+                    {moscowClock(lesson.starts_at)}
+                  </p>
+                )}
+              </>
+            ) : (
+              <>
+                <p className="text-sm text-muted-foreground">
+                  Данные о ближайшей паре пока не загружены.
+                </p>
+                <a
+                  href={universityLinks.schedule}
+                  className="inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-accent-foreground hover:underline"
+                >
+                  Официальное расписание{' '}
+                  <Icon name="external" className="size-4" />
+                </a>
+              </>
+            )}
+          </div>
+        </Card>
+      </section>
+      <section>
+        <div className="grid gap-2 sm:grid-cols-3">
+          <StatusLink
+            to={routes.schedule}
+            title="Пар сегодня"
+            value={
+              todaysLessons.isError || todayCoverage.isError
+                ? 'Не удалось загрузить'
+                : todaysLessons.isPending || todayCoverage.isPending
+                  ? 'Загрузка…'
+                  : todayCoverage.data || todaysLessons.data?.length
+                    ? String(
+                        todaysLessons.data?.filter(
+                          (item) => item.status === 'scheduled',
+                        ).length ?? 0,
+                      )
+                    : 'Данных пока нет'
+            }
+          />
+          <StatusLink
+            to={routes.tasks}
+            title="Активные задачи"
+            value={
+              tasks.isError
+                ? 'Не удалось загрузить'
+                : active
+                  ? String(active.length)
+                  : 'Загрузка…'
+            }
+          />
+          <StatusLink
+            to={routes.notifications}
+            title="Непрочитанные"
+            value={
+              inbox.isError
+                ? 'Не удалось загрузить'
+                : inbox.data
+                  ? String(inbox.data.unread)
+                  : 'Загрузка…'
+            }
+          />
+        </div>
+      </section>
+      <section>
+        <SectionHeader
+          title="Дедлайны"
+          action={
+            <Link
+              to={routes.tasks}
+              className="inline-flex min-h-11 items-center font-semibold text-accent-foreground"
+            >
+              Все задачи
+            </Link>
+          }
+        />
+        <Card>
+          {tasks.isPending ? (
+            <LoadingState label="Загружаем задачи…" />
+          ) : tasks.isError ? (
+            <p role="alert">
+              Не удалось загрузить дедлайны.{' '}
+              <Button variant="outline" onClick={() => void tasks.refetch()}>
+                Повторить
+              </Button>
+            </p>
+          ) : deadlines?.length ? (
+            <ul className="grid gap-2">
+              {deadlines.map((task) => (
+                <li
+                  key={task.id}
+                  className="flex flex-wrap justify-between gap-2"
+                >
+                  <Link
+                    to={routes.tasks}
+                    className="inline-flex min-h-11 items-center font-semibold text-accent-foreground wrap-anywhere"
+                  >
+                    {task.title}
+                  </Link>
+                  <time
+                    className="inline-flex min-h-11 items-center text-sm text-muted-foreground tabular-nums"
+                    dateTime={task.due_at}
+                  >
+                    {moscowDateLabel(new Date(task.due_at))},{' '}
+                    {moscowClock(task.due_at)}
+                  </time>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-muted-foreground">
+              У активных задач пока нет дедлайнов.
+            </p>
+          )}
+        </Card>
+      </section>
+      <section>
+        <SectionHeader title="Быстрый доступ" />
+        <ul className="grid gap-2 sm:grid-cols-3 sm:gap-3">
+          {shortcuts.map(({ to, title, description, icon, color }) => (
+            <li key={to} className="min-w-0">
+              <Link
+                to={to}
+                className="flex min-h-18 items-center gap-3 rounded-lg border border-border bg-surface p-3 transition-colors hover:bg-muted sm:min-h-32 sm:flex-col sm:items-start"
+              >
+                <span
+                  className={
+                    'grid size-10 shrink-0 place-items-center rounded-md ' +
+                    color
+                  }
+                >
+                  <Icon name={icon} variant="bold-duotone" className="size-6" />
+                </span>
+                <span className="min-w-0 flex-1 wrap-anywhere">
+                  <span className="block font-semibold">{title}</span>
+                  <span className="block text-sm text-muted-foreground">
+                    {description}
+                  </span>
+                </span>
+                <Icon
+                  name="right"
+                  className="text-muted-foreground sm:hidden"
+                />
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </section>
+    </div>
+  )
+}
+
+function StatusLink({
+  to,
+  title,
+  value,
+}: {
+  to: string
+  title: string
+  value: string
+}) {
+  return (
+    <Link
+      to={to}
+      className="grid min-h-16 gap-1 rounded-lg border border-border bg-surface px-3 py-2 hover:bg-muted"
+    >
+      <span className="text-sm text-muted-foreground">{title}</span>
+      <span className="font-semibold tabular-nums">{value}</span>
+    </Link>
   )
 }

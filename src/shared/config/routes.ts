@@ -2,6 +2,9 @@ export const routes = {
   home: '/',
   login: '/login',
   register: '/register',
+  forgotPassword: '/forgot-password',
+  resetPassword: '/reset-password',
+  authCallback: '/auth/callback',
   onboarding: '/onboarding',
   assistant: '/assistant',
   chat: '/assistant/:chatId',
@@ -11,4 +14,6 @@ export const routes = {
   documents: '/documents',
   notifications: '/notifications',
   profile: '/profile',
+  more: '/more',
+  settings: '/settings',
 } as const

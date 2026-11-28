@@ -1,0 +1,75 @@
+import {addCalendarDays, isoWeekday} from '@/shared/lib/moscow-date'
+import { queryOptions } from '@tanstack/react-query'
+import { getSupabaseClient } from '@/shared/api/supabase'
+import {
+  createScheduleReader,
+  type ScheduleMode,
+  type ScheduleSelection,
+} from './reader'
+
+function reader() {
+  const client = getSupabaseClient()
+  if (!client) throw new Error('Supabase не настроен')
+  return createScheduleReader(client)
+}
+
+export const scheduleQueries = {
+  groups: (viewerId: string) =>
+    queryOptions({
+      queryKey: ['schedule', viewerId, 'groups'],
+      staleTime: 5 * 60_000,
+      queryFn: () => reader().groups(),
+    }),
+
+  day: (viewerId: string, selection: ScheduleSelection, date: string) =>
+    queryOptions({
+      queryKey: ['schedule', viewerId, 'day', selection, date],
+      queryFn: () => reader().day(selection, date),
+    }),
+
+  week: (viewerId: string, selection: ScheduleSelection, date: string) => {
+    const monday = addCalendarDays(date, 1 - isoWeekday(date))
+    return queryOptions({
+      queryKey: ['schedule', viewerId, 'week', selection, monday],
+      queryFn: () => reader().week(selection, monday),
+    })
+  },
+
+  next: (viewerId: string, selection: ScheduleSelection) =>
+    queryOptions({
+      queryKey: ['schedule', viewerId, 'next', selection],
+      queryFn: () => reader().next(selection),
+    }),
+
+  session: (
+    viewerId: string,
+    selection: ScheduleSelection,
+    start: string,
+    end: string,
+  ) =>
+    queryOptions({
+      queryKey: ['schedule', viewerId, 'session', selection, start, end],
+      queryFn: () => reader().session(selection, start, end),
+    }),
+
+  subgroupNames: (ids: string[]) =>
+    queryOptions({
+      queryKey: ['schedule', 'subgroup-names', ids],
+      queryFn: () => reader().subgroupNames(ids),
+    }),
+  coverageRange: (
+    viewerId: string,
+    groupId: string,
+    start: string,
+    end: string,
+  ) =>
+    queryOptions({
+      queryKey: ['schedule', viewerId, 'coverage-range', groupId, start, end],
+      queryFn: () => reader().coverageRange(groupId, start, end),
+    }),
+  lastSync: (viewerId: string, groupId: string, mode: ScheduleMode) =>
+    queryOptions({
+      queryKey: ['schedule', viewerId, 'last-sync', groupId, mode],
+      queryFn: () => reader().lastSync(groupId, mode),
+    }),
+}

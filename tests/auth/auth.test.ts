@@ -1,0 +1,151 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import type { Session, SupabaseClient } from '@supabase/supabase-js'
+import type { Database } from '../../src/shared/api/database.types.ts'
+import {
+  accountChanged,
+  authMessage,
+  guardDecision,
+  isComplete,
+  safeDestination,
+  sessionEvent,
+  validEmail,
+  validName,
+  validPassword,
+} from '../../src/features/auth/model/auth-rules.ts'
+import { createAuthService } from '../../src/features/auth/api/service.ts'
+
+test('credentials and return routes are validated', () => {
+  assert.equal(validEmail('student@example.invalid'), true)
+  assert.equal(validEmail('missing@'), false)
+  assert.equal(validName('   '), false)
+  assert.equal(validPassword('short'), false)
+  assert.equal(validPassword('ёж'.repeat(30)), false)
+  assert.equal(validPassword('password-1'), true)
+  assert.equal(safeDestination('/assistant/abc-123?x=1'), '/assistant/abc-123')
+  for (const route of [
+    '//example.invalid',
+    'https://example.invalid',
+    '/\\evil',
+    '/%2fevil',
+    '/login',
+    '/auth/callback',
+  ])
+    assert.equal(safeDestination(route), '/')
+})
+
+test('guards handle startup, errors, onboarding, recovery and completed profiles', () => {
+  const state = {
+    loading: false,
+    signedIn: false,
+    recovery: false,
+    pending: false,
+    failed: false,
+    complete: false,
+  }
+  assert.equal(guardDecision({ ...state, loading: true }, 'private'), 'loading')
+  assert.equal(guardDecision(state, 'private'), 'login')
+  assert.equal(guardDecision(state, 'public'), 'allow')
+  const signedIn = { ...state, signedIn: true }
+  assert.equal(guardDecision({ ...signedIn, failed: true }, 'private'), 'error')
+  assert.equal(
+    guardDecision({ ...signedIn, pending: true }, 'private'),
+    'loading',
+  )
+  assert.equal(guardDecision(signedIn, 'private'), 'onboarding')
+  assert.equal(guardDecision(signedIn, 'onboarding'), 'allow')
+  assert.equal(
+    guardDecision({ ...signedIn, complete: true }, 'onboarding'),
+    'home',
+  )
+  assert.equal(
+    guardDecision({ ...signedIn, recovery: true }, 'private'),
+    'reset',
+  )
+  assert.equal(isComplete(null), false)
+  assert.equal(isComplete({ display_name: 'Тест', group_id: '42' }), true)
+})
+
+test('initial SDK session, refresh, recovery and logout preserve account boundaries', () => {
+  const first = { user: { id: 'a' } } as Session
+  const second = { user: { id: 'b' } } as Session
+  const initial = sessionEvent(
+    { loaded: false, session: null, recovery: false },
+    'INITIAL_SESSION',
+    first,
+  )
+  assert.deepEqual(initial, { loaded: true, session: first, recovery: false })
+  const recovery = sessionEvent(initial, 'PASSWORD_RECOVERY', first)
+  assert.equal(sessionEvent(recovery, 'TOKEN_REFRESHED', first).recovery, true)
+  assert.equal(sessionEvent(recovery, 'SIGNED_IN', second).recovery, false)
+  assert.equal(sessionEvent(recovery, 'SIGNED_OUT', null).session, null)
+  assert.equal(accountChanged(undefined, 'a'), false)
+  assert.equal(accountChanged('a', 'a'), false)
+  assert.equal(accountChanged('a', 'b'), true)
+  assert.equal(accountChanged('b', null), true)
+})
+
+test('auth service uses SDK operations and keeps recovery responses neutral', async () => {
+  Object.defineProperty(globalThis, 'window', {
+    configurable: true,
+    value: { location: new URL('http://localhost:5173/') },
+  })
+  const calls: unknown[] = []
+  const denied = { code: 'invalid_credentials' }
+  const client = {
+    auth: {
+      signUp: async (input: unknown) => {
+        calls.push(input)
+        return { data: { session: null }, error: null }
+      },
+      signInWithPassword: async (input: { email: string }) => {
+        calls.push(input)
+        return { error: input.email === 'bad@example.invalid' ? denied : null }
+      },
+      signOut: async (input: unknown) => {
+        calls.push(input)
+        return { error: null }
+      },
+      resetPasswordForEmail: async () => ({
+        error: { code: 'user_not_found' },
+      }),
+      updateUser: async (input: unknown) => {
+        calls.push(input)
+        return { error: null }
+      },
+      exchangeCodeForSession: async () => ({
+        error: null,
+        data: { redirectType: 'recovery' },
+      }),
+    },
+  } as unknown as SupabaseClient<Database>
+  try {
+    const service = createAuthService(client)
+    assert.equal(
+      await service.signUp(' Имя ', 'good@example.invalid', 'password-1'),
+      false,
+    )
+    assert.deepEqual(calls[0], {
+      email: 'good@example.invalid',
+      password: 'password-1',
+      options: {
+        emailRedirectTo: 'http://localhost:5173/auth/callback',
+        data: { display_name: 'Имя' },
+      },
+    })
+    await service.signIn('good@example.invalid', 'password-1')
+    await assert.rejects(
+      service.signIn('bad@example.invalid', 'password-1'),
+      denied,
+    )
+    assert.match(authMessage(denied), /Неверный/)
+    assert.match(authMessage({ code: 'email_not_confirmed' }), /подтвердите/)
+    await service.requestReset('unknown@example.invalid')
+    await service.exchange('test-code')
+    await service.updatePassword('updated-password')
+    await service.signOut()
+    assert.deepEqual(calls.at(-1), { scope: 'local' })
+  } finally {
+    Reflect.deleteProperty(globalThis, 'window')
+  }
+})

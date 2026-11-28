@@ -1,0 +1,104 @@
+{
+  "status": "ok",
+  "grid": {
+    "1": {
+      "1": [
+        {
+          "sbj": "Учебная дисциплина",
+          "teacher": "Преподаватель",
+          "teachers": [
+            {
+              "id": 1,
+              "name": "Преподаватель"
+            }
+          ],
+          "dts": "14 Сен - 08 Ноя",
+          "df": "2026-09-14",
+          "dt": "2026-11-08",
+          "auditories": [
+            {
+              "title": "<a href=\"https://example.invalid/\" target=\"_blank\">📷 Webinar</a>",
+              "color": "#00F"
+            }
+          ],
+          "shortRooms": [],
+          "location": "[скрыто]",
+          "type": "Лекция",
+          "week": "",
+          "align": "center",
+          "e_link": null
+        }
+      ]
+    },
+    "4": {
+      "1": [
+        {
+          "sbj": "Учебная дисциплина",
+          "teacher": "Преподаватель",
+          "teachers": [
+            {
+              "id": 2,
+              "name": "Преподаватель"
+            },
+            {
+              "id": 3,
+              "name": "Преподаватель"
+            },
+            {
+              "id": 4,
+              "name": "Преподаватель"
+            },
+            {
+              "id": 5,
+              "name": "Преподаватель"
+            },
+            {
+              "id": 6,
+              "name": "Преподаватель"
+            }
+          ],
+          "dts": "14 Сен - 25 Окт",
+          "df": "2026-09-14",
+          "dt": "2026-10-25",
+          "auditories": [
+            {
+              "title": "ав5307",
+              "color": "#d69ad5"
+            },
+            {
+              "title": "ав5301",
+              "color": "#d69ad5"
+            },
+            {
+              "title": "ав2508",
+              "color": "#d69ad5"
+            },
+            {
+              "title": "ав4607",
+              "color": "#d69ad5"
+            },
+            {
+              "title": "ав5511",
+              "color": "#d69ad5"
+            }
+          ],
+          "shortRooms": ["ав5307", "ав5301", "ав2508", "ав4607", "ав5511"],
+          "location": "[скрыто]",
+          "type": "Практика",
+          "week": "",
+          "align": "center",
+          "e_link": null
+        }
+      ]
+    }
+  },
+  "group": {
+    "title": "261-322",
+    "course": 1,
+    "dateFrom": "2026-09-14",
+    "dateTo": "2027-01-10",
+    "evening": 0,
+    "comment": null
+  },
+  "isSession": false
+}

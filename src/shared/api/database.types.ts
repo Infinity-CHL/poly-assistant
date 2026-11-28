@@ -188,6 +188,18 @@ export type Database = {
           category_id: string
           content: string
           id: string
+          knowledge_alternatives: string[] | null
+          knowledge_answer: Json | null
+          knowledge_fingerprint: string | null
+          knowledge_is_demo: boolean
+          knowledge_keywords: string[] | null
+          knowledge_question: string | null
+          knowledge_review_note: string | null
+          knowledge_review_status: string | null
+          knowledge_source_id: string | null
+          knowledge_source_section: string | null
+          knowledge_updated_on: string | null
+          knowledge_verified_on: string | null
           published_at: string | null
           slug: string
           source_url: string | null
@@ -198,6 +210,18 @@ export type Database = {
           category_id: string
           content: string
           id?: string
+          knowledge_alternatives?: string[] | null
+          knowledge_answer?: Json | null
+          knowledge_fingerprint?: string | null
+          knowledge_is_demo?: boolean
+          knowledge_keywords?: string[] | null
+          knowledge_question?: string | null
+          knowledge_review_note?: string | null
+          knowledge_review_status?: string | null
+          knowledge_source_id?: string | null
+          knowledge_source_section?: string | null
+          knowledge_updated_on?: string | null
+          knowledge_verified_on?: string | null
           published_at?: string | null
           slug: string
           source_url?: string | null
@@ -208,6 +232,18 @@ export type Database = {
           category_id?: string
           content?: string
           id?: string
+          knowledge_alternatives?: string[] | null
+          knowledge_answer?: Json | null
+          knowledge_fingerprint?: string | null
+          knowledge_is_demo?: boolean
+          knowledge_keywords?: string[] | null
+          knowledge_question?: string | null
+          knowledge_review_note?: string | null
+          knowledge_review_status?: string | null
+          knowledge_source_id?: string | null
+          knowledge_source_section?: string | null
+          knowledge_updated_on?: string | null
+          knowledge_verified_on?: string | null
           published_at?: string | null
           slug?: string
           source_url?: string | null
@@ -222,12 +258,60 @@ export type Database = {
             referencedRelation: 'document_categories'
             referencedColumns: ['id']
           },
+          {
+            foreignKeyName: 'documents_knowledge_source_fkey'
+            columns: ['knowledge_source_id', 'source_url']
+            isOneToOne: false
+            referencedRelation: 'knowledge_documents'
+            referencedColumns: ['source_id', 'source_url']
+          },
+          {
+            foreignKeyName: 'documents_knowledge_source_fkey'
+            columns: ['knowledge_source_id', 'source_url']
+            isOneToOne: false
+            referencedRelation: 'knowledge_sources'
+            referencedColumns: ['id', 'url']
+          },
         ]
+      }
+      knowledge_sources: {
+        Row: {
+          availability: string
+          checked_on: string
+          id: string
+          publisher: string
+          purpose: string
+          reuse_policy: string
+          title: string
+          url: string
+        }
+        Insert: {
+          availability: string
+          checked_on: string
+          id: string
+          publisher: string
+          purpose: string
+          reuse_policy: string
+          title: string
+          url: string
+        }
+        Update: {
+          availability?: string
+          checked_on?: string
+          id?: string
+          publisher?: string
+          purpose?: string
+          reuse_policy?: string
+          title?: string
+          url?: string
+        }
+        Relationships: []
       }
       notifications: {
         Row: {
           body: string
           created_at: string
+          dedupe_key: string | null
           id: string
           owner_id: string
           read_at: string | null
@@ -236,6 +320,7 @@ export type Database = {
         Insert: {
           body: string
           created_at?: string
+          dedupe_key?: string | null
           id?: string
           owner_id: string
           read_at?: string | null
@@ -244,6 +329,7 @@ export type Database = {
         Update: {
           body?: string
           created_at?: string
+          dedupe_key?: string | null
           id?: string
           owner_id?: string
           read_at?: string | null
@@ -373,6 +459,66 @@ export type Database = {
           },
         ]
       }
+      schedule_lesson_rooms: {
+        Row: {
+          kind: string
+          label: string
+          lesson_id: string
+          position: number
+          room_id: string | null
+        }
+        Insert: {
+          kind: string
+          label: string
+          lesson_id: string
+          position: number
+          room_id?: string | null
+        }
+        Update: {
+          kind?: string
+          label?: string
+          lesson_id?: string
+          position?: number
+          room_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'schedule_lesson_rooms_lesson_id_fkey'
+            columns: ['lesson_id']
+            isOneToOne: false
+            referencedRelation: 'demo_schedule'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'schedule_lesson_rooms_lesson_id_fkey'
+            columns: ['lesson_id']
+            isOneToOne: false
+            referencedRelation: 'official_schedule'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'schedule_lesson_rooms_lesson_id_fkey'
+            columns: ['lesson_id']
+            isOneToOne: false
+            referencedRelation: 'schedule_calendar'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'schedule_lesson_rooms_lesson_id_fkey'
+            columns: ['lesson_id']
+            isOneToOne: false
+            referencedRelation: 'schedule_lessons'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'schedule_lesson_rooms_room_id_fkey'
+            columns: ['room_id']
+            isOneToOne: false
+            referencedRelation: 'rooms'
+            referencedColumns: ['id']
+          },
+        ]
+      }
       schedule_lesson_subgroups: {
         Row: {
           audience: Database['public']['Enums']['lesson_audience']
@@ -411,6 +557,13 @@ export type Database = {
             foreignKeyName: 'schedule_lesson_subgroups_lesson_id_group_id_audience_fkey'
             columns: ['lesson_id', 'group_id', 'audience']
             isOneToOne: false
+            referencedRelation: 'schedule_calendar'
+            referencedColumns: ['id', 'group_id', 'audience']
+          },
+          {
+            foreignKeyName: 'schedule_lesson_subgroups_lesson_id_group_id_audience_fkey'
+            columns: ['lesson_id', 'group_id', 'audience']
+            isOneToOne: false
             referencedRelation: 'schedule_lessons'
             referencedColumns: ['id', 'group_id', 'audience']
           },
@@ -423,6 +576,42 @@ export type Database = {
           },
         ]
       }
+      schedule_lesson_teachers: {
+        Row: {
+          data_source_id: string
+          group_id: string
+          lesson_id: string
+          teacher_id: string
+        }
+        Insert: {
+          data_source_id: string
+          group_id: string
+          lesson_id: string
+          teacher_id: string
+        }
+        Update: {
+          data_source_id?: string
+          group_id?: string
+          lesson_id?: string
+          teacher_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'schedule_lesson_teachers_lesson_id_data_source_id_group_id_fkey'
+            columns: ['lesson_id', 'data_source_id', 'group_id']
+            isOneToOne: false
+            referencedRelation: 'schedule_lessons'
+            referencedColumns: ['id', 'data_source_id', 'group_id']
+          },
+          {
+            foreignKeyName: 'schedule_lesson_teachers_teacher_id_data_source_id_fkey'
+            columns: ['teacher_id', 'data_source_id']
+            isOneToOne: false
+            referencedRelation: 'teachers'
+            referencedColumns: ['id', 'data_source_id']
+          },
+        ]
+      }
       schedule_lessons: {
         Row: {
           audience: Database['public']['Enums']['lesson_audience']
@@ -432,6 +621,7 @@ export type Database = {
           external_id_scope: string | null
           group_id: string
           id: string
+          lesson_type: string | null
           location_label: string | null
           published_at: string | null
           room_id: string | null
@@ -452,6 +642,7 @@ export type Database = {
           external_id_scope?: string | null
           group_id: string
           id?: string
+          lesson_type?: string | null
           location_label?: string | null
           published_at?: string | null
           room_id?: string | null
@@ -472,6 +663,7 @@ export type Database = {
           external_id_scope?: string | null
           group_id?: string
           id?: string
+          lesson_type?: string | null
           location_label?: string | null
           published_at?: string | null
           room_id?: string | null
@@ -511,6 +703,105 @@ export type Database = {
             columns: ['subject_id']
             isOneToOne: false
             referencedRelation: 'subjects'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      schedule_scope_lessons: {
+        Row: {
+          data_source_id: string
+          group_id: string
+          lesson_id: string
+          payload: Json
+          scope_id: string
+        }
+        Insert: {
+          data_source_id: string
+          group_id: string
+          lesson_id: string
+          payload: Json
+          scope_id: string
+        }
+        Update: {
+          data_source_id?: string
+          group_id?: string
+          lesson_id?: string
+          payload?: Json
+          scope_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'schedule_scope_lessons_lesson_id_data_source_id_group_id_fkey'
+            columns: ['lesson_id', 'data_source_id', 'group_id']
+            isOneToOne: false
+            referencedRelation: 'schedule_lessons'
+            referencedColumns: ['id', 'data_source_id', 'group_id']
+          },
+          {
+            foreignKeyName: 'schedule_scope_lessons_scope_id_data_source_id_group_id_fkey'
+            columns: ['scope_id', 'data_source_id', 'group_id']
+            isOneToOne: false
+            referencedRelation: 'schedule_sync_scopes'
+            referencedColumns: ['id', 'data_source_id', 'group_id']
+          },
+        ]
+      }
+      schedule_sync_scopes: {
+        Row: {
+          bell_profile: number
+          data_source_id: string
+          grid_shape: string
+          group_id: string
+          id: string
+          last_changed_at: string
+          last_started_at: string
+          last_synced_at: string
+          mode: string
+          occurrence_count: number
+          period_end: string
+          period_start: string
+        }
+        Insert: {
+          bell_profile: number
+          data_source_id: string
+          grid_shape: string
+          group_id: string
+          id?: string
+          last_changed_at: string
+          last_started_at: string
+          last_synced_at: string
+          mode: string
+          occurrence_count: number
+          period_end: string
+          period_start: string
+        }
+        Update: {
+          bell_profile?: number
+          data_source_id?: string
+          grid_shape?: string
+          group_id?: string
+          id?: string
+          last_changed_at?: string
+          last_started_at?: string
+          last_synced_at?: string
+          mode?: string
+          occurrence_count?: number
+          period_end?: string
+          period_start?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'schedule_sync_scopes_data_source_id_fkey'
+            columns: ['data_source_id']
+            isOneToOne: false
+            referencedRelation: 'data_sources'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'schedule_sync_scopes_group_id_fkey'
+            columns: ['group_id']
+            isOneToOne: false
+            referencedRelation: 'academic_groups'
             referencedColumns: ['id']
           },
         ]
@@ -600,6 +891,7 @@ export type Database = {
           due_at: string | null
           id: string
           owner_id: string
+          priority: string
           status: Database['public']['Enums']['task_status']
           title: string
           updated_at: string
@@ -610,6 +902,7 @@ export type Database = {
           due_at?: string | null
           id?: string
           owner_id?: string
+          priority?: string
           status?: Database['public']['Enums']['task_status']
           title: string
           updated_at?: string
@@ -620,11 +913,41 @@ export type Database = {
           due_at?: string | null
           id?: string
           owner_id?: string
+          priority?: string
           status?: Database['public']['Enums']['task_status']
           title?: string
           updated_at?: string
         }
         Relationships: []
+      }
+      teachers: {
+        Row: {
+          data_source_id: string
+          external_id: string
+          id: string
+          name: string
+        }
+        Insert: {
+          data_source_id: string
+          external_id: string
+          id?: string
+          name: string
+        }
+        Update: {
+          data_source_id?: string
+          external_id?: string
+          id?: string
+          name?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'teachers_data_source_id_fkey'
+            columns: ['data_source_id']
+            isOneToOne: false
+            referencedRelation: 'data_sources'
+            referencedColumns: ['id']
+          },
+        ]
       }
     }
     Views: {
@@ -670,6 +993,27 @@ export type Database = {
           },
         ]
       }
+      knowledge_documents: {
+        Row: {
+          alternative_questions: string[] | null
+          answer: Json | null
+          category: string | null
+          id: string | null
+          keywords: string[] | null
+          published_at: string | null
+          question: string | null
+          search_text: string | null
+          source_id: string | null
+          source_publisher: string | null
+          source_section: string | null
+          source_title: string | null
+          source_updated_on: string | null
+          source_url: string | null
+          title: string | null
+          verified_on: string | null
+        }
+        Relationships: []
+      }
       official_schedule: {
         Row: {
           audience: Database['public']['Enums']['lesson_audience'] | null
@@ -712,9 +1056,54 @@ export type Database = {
           },
         ]
       }
+      schedule_calendar: {
+        Row: {
+          audience: Database['public']['Enums']['lesson_audience'] | null
+          ends_at: string | null
+          group_id: string | null
+          id: string | null
+          in_session: boolean | null
+          lesson_type: string | null
+          location_label: string | null
+          locations: Json | null
+          room_id: string | null
+          source_url: string | null
+          starts_at: string | null
+          status: Database['public']['Enums']['lesson_status'] | null
+          subgroup_ids: string[] | null
+          subject_id: string | null
+          subject_name: string | null
+          synced_at: string | null
+          teacher_name: string | null
+          teachers: Json | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'schedule_lessons_group_id_fkey'
+            columns: ['group_id']
+            isOneToOne: false
+            referencedRelation: 'academic_groups'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'schedule_lessons_room_id_fkey'
+            columns: ['room_id']
+            isOneToOne: false
+            referencedRelation: 'rooms'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'schedule_lessons_subject_id_fkey'
+            columns: ['subject_id']
+            isOneToOne: false
+            referencedRelation: 'subjects'
+            referencedColumns: ['id']
+          },
+        ]
+      }
     }
     Functions: {
-      [_ in never]: never
+      refresh_student_notifications: { Args: never; Returns: number }
     }
     Enums: {
       chat_message_role: 'user' | 'assistant'

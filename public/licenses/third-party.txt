@@ -1,0 +1,11 @@
+Ресурсы оформления Poly Assistant
+
+Onest Variable — Copyright 2021 The Onest Project Authors.
+SIL Open Font License 1.1. Полный текст: onest-OFL.txt.
+https://github.com/simpals/onest
+
+Solar Icons — 480 Design. Creative Commons Attribution 4.0 International.
+Выбранные SVG экспортированы из Iconify в локальный спрайт.
+https://www.figma.com/community/file/1166831539721848736
+https://icon-sets.iconify.design/solar/
+https://creativecommons.org/licenses/by/4.0/

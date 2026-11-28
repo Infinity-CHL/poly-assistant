@@ -9,6 +9,11 @@
     },
     { "handle": "filesystem" },
     {
+      "src": "/auth/callback",
+      "methods": ["GET", "HEAD"],
+      "dest": "/index.html"
+    },
+    {
       "src": "/(?!(?:api|auth|rest|storage|functions|assets|icons)(?:/|$))(?!.*\\.[^/]+$).*",
       "methods": ["GET", "HEAD"],
       "dest": "/index.html"

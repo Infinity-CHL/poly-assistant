@@ -1,0 +1,77 @@
+{
+  "status": "ok",
+  "grid": {
+    "2026-11-09": {
+      "5": [
+        {
+          "dts": "09 Ноя 2026",
+          "df": "2026-11-09",
+          "dt": "2026-11-09",
+          "sbj": "Учебная дисциплина",
+          "teacher": "Преподаватель",
+          "teachers": [
+            {
+              "id": 11,
+              "name": "Преподаватель"
+            }
+          ],
+          "auditories": [
+            {
+              "title": "<a href=\"https://example.invalid/\" target=\"_blank\">📷 Webinar</a>",
+              "color": "#00F"
+            }
+          ],
+          "shortRooms": [],
+          "location": "[скрыто]",
+          "type": "Лекция",
+          "e_link": null
+        }
+      ]
+    },
+    "2026-11-24": {
+      "6": [
+        {
+          "dts": "24 Ноя 2026",
+          "df": "2026-11-24",
+          "dt": "2026-11-24",
+          "sbj": "Учебная дисциплина",
+          "teacher": "Преподаватель",
+          "teachers": [
+            {
+              "id": 12,
+              "name": "Преподаватель"
+            }
+          ],
+          "auditories": [
+            {
+              "title": "<a href=\"https://example.invalid/\" target=\"_blank\">📷 Webinar</a>",
+              "color": "#00F"
+            }
+          ],
+          "shortRooms": [],
+          "location": "[скрыто]",
+          "type": "Экзамен",
+          "e_link": null
+        }
+      ]
+    },
+    "2026-11-15": {
+      "1": [],
+      "2": [],
+      "3": [],
+      "4": [],
+      "5": [],
+      "6": [],
+      "7": []
+    }
+  },
+  "group": {
+    "title": "243-322",
+    "course": 3,
+    "dateFrom": "2026-11-09",
+    "dateTo": "2026-12-03",
+    "evening": 0,
+    "comment": null
+  },
+  "isSession": true
+}

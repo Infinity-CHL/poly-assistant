@@ -6,7 +6,7 @@
   "tailwind": {
     "config": "",
     "css": "src/app/styles.css",
-    "baseColor": "slate",
+    "baseColor": "neutral",
     "cssVariables": true
   },
   "aliases": {
@@ -15,6 +15,5 @@
     "ui": "@/shared/ui",
     "lib": "@/shared/lib",
     "hooks": "@/shared/hooks"
-  },
-  "iconLibrary": "lucide"
+  }
 }

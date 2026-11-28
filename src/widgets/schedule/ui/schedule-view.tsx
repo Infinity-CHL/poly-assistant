@@ -1,0 +1,323 @@
+import { useMinuteClock } from '@/shared/lib/use-minute-clock'
+import { useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { campusQuery, verifiedCampuses } from '@/entities/campus'
+import {
+  scheduleQueries,
+  type ScheduleEntry,
+  type ScheduleSelection,
+} from '@/entities/schedule'
+import {
+  addCalendarDays,
+  isoWeekday,
+  moscowInstant,
+} from '@/shared/lib/moscow-date'
+import { moscowDateLabel, moscowDay } from '@/shared/lib/student-date'
+import { universityLinks } from '@/shared/lib/university-links'
+import { Button, IconButton } from '@/shared/ui/button'
+import { Input } from '@/shared/ui/fields'
+import { Icon } from '@/shared/ui/icon'
+import { Card } from '@/shared/ui/surfaces'
+import { EmptyState, ErrorState, LoadingState } from '@/shared/ui/states'
+import { scheduleAvailability } from '../model/availability'
+import { summarizeCoverage } from '../model/coverage'
+import { LessonCard } from './lesson-card'
+
+const shortDate = new Intl.DateTimeFormat('ru-RU', {
+  day: 'numeric',
+  month: 'short',
+  timeZone: 'Europe/Moscow',
+})
+const syncDate = new Intl.DateTimeFormat('ru-RU', {
+  dateStyle: 'medium',
+  timeStyle: 'short',
+  timeZone: 'Europe/Moscow',
+})
+const display = (day: string) => new Date(moscowInstant(day))
+type Mode = 'day' | 'week' | 'exams'
+const modes: Record<Mode, string> = {
+  day: 'День',
+  week: 'Неделя',
+  exams: 'Экзамены',
+}
+const weekdays = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс']
+const scheduleLink =
+  'inline-flex min-h-11 items-center gap-2 rounded-md text-sm font-semibold text-accent-foreground underline underline-offset-4'
+
+function LessonGroups({ lessons }: { lessons: ScheduleEntry[] }) {
+  const campuses = useQuery(campusQuery)
+  const names = campuses.data?.buildings.length
+    ? campuses.data.buildings
+    : verifiedCampuses
+  const rooms = campuses.data?.rooms ?? []
+  const subgroupIds = [
+    ...new Set(lessons.flatMap((lesson) => lesson.subgroup_ids ?? [])),
+  ].sort()
+  const subgroups = useQuery({
+    ...scheduleQueries.subgroupNames(subgroupIds),
+    enabled: subgroupIds.length > 0,
+  })
+  const subgroupNames = new Map(
+    subgroups.data?.map((group) => [group.id, group.code]),
+  )
+  const byDay = new Map<string, ScheduleEntry[]>()
+  for (const lesson of lessons) {
+    const day = lesson.starts_at ? moscowDay(new Date(lesson.starts_at)) : ''
+    const entries = byDay.get(day)
+    if (entries) entries.push(lesson)
+    else byDay.set(day, [lesson])
+  }
+  return (
+    <div className="grid gap-4">
+      {[...byDay].map(([day, entries]) => (
+        <section key={day} className="grid gap-2">
+          <h2 className="text-h3 font-semibold first-letter:uppercase">
+            {day ? moscowDateLabel(display(day)) : 'Дата не указана'}
+          </h2>
+          <ul className="grid gap-2">
+            {entries.map((lesson, index) => (
+              <li key={lesson.id ?? index}>
+                <LessonCard
+                  lesson={lesson}
+                  campuses={names}
+                  rooms={rooms}
+                  subgroupNames={subgroupNames}
+                />
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+    </div>
+  )
+}
+
+export function ScheduleView({
+  viewerId,
+  selection,
+  initialDate,
+}: {
+  viewerId: string
+  selection: ScheduleSelection
+  initialDate?: string
+}) {
+  const now = useMinuteClock()
+  const today = moscowDay(new Date(now))
+  const [date, setDate] = useState(initialDate ?? today)
+  const [mode, setMode] = useState<Mode>('day')
+  const monday = addCalendarDays(date, 1 - isoWeekday(date))
+  const start = mode === 'week' ? monday : date
+  const end = addCalendarDays(start, mode === 'week' ? 7 : 1)
+  const examScope = useQuery({
+    ...scheduleQueries.lastSync(viewerId, selection.groupId, 'session'),
+    enabled: mode === 'exams',
+  })
+  const examStart = examScope.data?.period_start
+  const examEnd = examScope.data?.period_end
+  const range =
+    mode === 'exams'
+      ? scheduleQueries.session(
+          viewerId,
+          selection,
+          examStart ?? start,
+          examEnd ?? end,
+        )
+      : mode === 'week'
+        ? scheduleQueries.week(viewerId, selection, date)
+        : scheduleQueries.day(viewerId, selection, date)
+  const lessons = useQuery({
+    ...range,
+    enabled: mode !== 'exams' || Boolean(examStart && examEnd),
+  })
+  const coverage = useQuery({
+    ...scheduleQueries.coverageRange(viewerId, selection.groupId, start, end),
+    enabled: mode !== 'exams',
+  })
+  const summary = summarizeCoverage(coverage.data ?? [], start, end)
+  const rows = lessons.data ?? []
+  const syncedAt =
+    mode === 'exams' ? examScope.data?.last_synced_at : summary.oldestSync
+  const hasCoverage =
+    mode === 'exams' ? Boolean(examScope.data) : summary.complete
+  const stale =
+    !!syncedAt &&
+    scheduleAvailability({
+      pending: false,
+      failed: false,
+      syncedAt,
+      entries: rows.length,
+      now,
+    }) === 'stale'
+  const loading =
+    mode === 'exams'
+      ? examScope.isPending || Boolean(examScope.data && lessons.isPending)
+      : lessons.isPending || coverage.isPending
+  const failed =
+    mode === 'exams'
+      ? examScope.isError || lessons.isError
+      : lessons.isError || coverage.isError
+
+  return (
+    <div className="grid max-w-[54rem] gap-4">
+      <div
+        role="group"
+        aria-label="Режим расписания"
+        className="flex flex-wrap gap-2"
+      >
+        {(Object.entries(modes) as [Mode, string][]).map(([key, label]) => (
+          <Button
+            key={key}
+            variant={mode === key ? 'secondary' : 'ghost'}
+            aria-pressed={mode === key}
+            onClick={() => setMode(key)}
+          >
+            {label}
+          </Button>
+        ))}
+      </div>
+      {mode !== 'exams' && (
+        <Card className="grid gap-3 px-2 sm:px-6">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center">
+              <IconButton
+                aria-label="Предыдущая неделя"
+                onClick={() => setDate(addCalendarDays(date, -7))}
+              >
+                <Icon name="left" />
+              </IconButton>
+              <span className="text-sm font-semibold tabular-nums">
+                {shortDate.format(display(monday))} —{' '}
+                {shortDate.format(display(addCalendarDays(monday, 6)))}
+              </span>
+              <IconButton
+                aria-label="Следующая неделя"
+                onClick={() => setDate(addCalendarDays(date, 7))}
+              >
+                <Icon name="right" />
+              </IconButton>
+            </div>
+            <label className="flex min-w-0 items-center gap-2">
+              <span className="sr-only">Выбрать дату</span>
+              <Input
+                className="w-auto max-w-full"
+                type="date"
+                value={date}
+                onChange={(event) => {
+                  if (/^\d{4}-\d{2}-\d{2}$/.test(event.target.value))
+                    setDate(event.target.value)
+                }}
+              />
+            </label>
+          </div>
+          <div className="flex flex-wrap gap-1">
+            <Button
+              variant="ghost"
+              onClick={() => {
+                setDate(today)
+                setMode('day')
+              }}
+            >
+              Сегодня
+            </Button>
+            <Button
+              variant="ghost"
+              onClick={() => {
+                setDate(addCalendarDays(today, 1))
+                setMode('day')
+              }}
+            >
+              Завтра
+            </Button>
+          </div>
+          <div
+            role="group"
+            aria-label="Дни недели"
+            className="grid grid-cols-5 gap-1 min-[390px]:grid-cols-7"
+          >
+            {weekdays.map((weekday, index) => {
+              const day = addCalendarDays(monday, index)
+              return (
+                <Button
+                  key={weekday}
+                  variant={day === date ? 'secondary' : 'ghost'}
+                  className="min-w-11 flex-col gap-0 px-0 text-xs"
+                  aria-pressed={day === date}
+                  aria-current={day === today ? 'date' : undefined}
+                  onClick={() => {
+                    setDate(day)
+                    setMode('day')
+                  }}
+                >
+                  <span>{weekday}</span>
+                  <span>{Number(day.slice(-2))}</span>
+                  <span className="sr-only">
+                    {moscowDateLabel(display(day))}
+                  </span>
+                </Button>
+              )
+            })}
+          </div>
+        </Card>
+      )}
+      {mode === 'exams' && examStart && examEnd && (
+        <p className="text-muted-foreground">
+          {shortDate.format(display(examStart))} —{' '}
+          {shortDate.format(display(addCalendarDays(examEnd, -1)))}
+        </p>
+      )}
+      {loading && <LoadingState label="Загружаем расписание…" />}
+      {failed && (
+        <ErrorState
+          message="Не удалось обновить расписание."
+          retry={() => {
+            if (mode === 'exams') {
+              void examScope.refetch()
+              if (examStart) void lessons.refetch()
+            } else void Promise.all([coverage.refetch(), lessons.refetch()])
+          }}
+        />
+      )}
+      {!loading && syncedAt && (
+        <p
+          role="status"
+          className={
+            'rounded-md px-3 py-2 text-sm ' +
+            (stale
+              ? 'bg-warning-surface text-warning'
+              : 'bg-info-surface text-info')
+          }
+        >
+          {stale ? 'Данные могли измениться. ' : ''}Обновлено{' '}
+          <time dateTime={syncedAt}>{syncDate.format(new Date(syncedAt))}</time>
+          {!hasCoverage && rows.length > 0 ? ' · Период покрыт частично' : ''}
+        </p>
+      )}
+      {rows.length > 0 && <LessonGroups lessons={rows} />}
+      {!loading && !failed && !rows.length && (
+        <EmptyState
+          icon="schedule"
+          title={
+            hasCoverage
+              ? 'На этот период занятий нет'
+              : 'Расписание на этот период не загружено'
+          }
+          description={
+            hasCoverage
+              ? 'Выбери другую дату.'
+              : 'Проверь расписание группы на сайте университета.'
+          }
+        />
+      )}
+      <a
+        className={scheduleLink}
+        href={
+          mode === 'exams'
+            ? universityLinks.schedule + 'session'
+            : universityLinks.schedule
+        }
+      >
+        Официальное расписание <Icon name="external" className="size-4" />
+      </a>
+    </div>
+  )
+}

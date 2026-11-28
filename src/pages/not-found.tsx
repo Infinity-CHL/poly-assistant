@@ -1,17 +1,22 @@
 import { Link } from 'react-router'
 import { routes } from '@/shared/config/routes'
-import { PageHeading } from '@/shared/ui/page-heading'
+import { PageHeader } from '@/shared/ui/page-heading'
+import { PolyPersona } from '@/shared/ui/poly-persona'
 
 export default function NotFoundPage() {
   return (
-    <PageHeading title="Страница не найдена">
-      <p>Проверьте адрес или вернитесь на главную.</p>
+    <>
+      <PolyPersona size={90} state="offline" className="mb-3" />
+      <PageHeader
+        title="Страница не найдена"
+        description="Проверь адрес или вернись на главную."
+      />
       <Link
-        className="mt-4 inline-flex min-h-11 items-center underline"
+        className="inline-flex min-h-11 items-center rounded-md font-semibold text-accent-foreground underline"
         to={routes.home}
       >
         На главную
       </Link>
-    </PageHeading>
+    </>
   )
 }

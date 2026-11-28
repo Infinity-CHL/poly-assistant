@@ -1,0 +1,202 @@
+[
+  {
+    "id": "university",
+    "title": "Московский Политех — официальный сайт",
+    "url": "https://mospolytech.ru/",
+    "publisher": "Московский Политех",
+    "purpose": "Основной портал и маршруты к сервисам",
+    "checkedOn": "2026-11-27",
+    "availability": "available",
+    "reusePolicy": "Краткий пересказ проверенных фактов со ссылкой. Открытая лицензия на массовое копирование не подтверждена."
+  },
+  {
+    "id": "mfc-services",
+    "title": "Услуги Многофункционального центра",
+    "url": "https://mospolytech.ru/obuchauschimsya/uslugi-mnogofunkcionalnogo-centra/",
+    "publisher": "Московский Политех",
+    "purpose": "Справки и заявления",
+    "checkedOn": "2026-11-27",
+    "availability": "available",
+    "reusePolicy": "Краткий пересказ проверенных фактов со ссылкой. Открытая лицензия на массовое копирование не подтверждена."
+  },
+  {
+    "id": "mfc",
+    "title": "Многофункциональный центр",
+    "url": "https://mospolytech.ru/obuchauschimsya/mnogofunkcionalnyy-centr/",
+    "publisher": "Московский Политех",
+    "purpose": "Учебные отделения и контакты",
+    "checkedOn": "2026-11-27",
+    "availability": "available",
+    "reusePolicy": "Краткий пересказ проверенных фактов со ссылкой. Открытая лицензия на массовое копирование не подтверждена."
+  },
+  {
+    "id": "admitted",
+    "title": "Информация для поступивших",
+    "url": "https://mospolytech.ru/postupayushchim/priem-v-universitet/informaciya-dlya-postupivshikh/",
+    "publisher": "Московский Политех",
+    "purpose": "Учётная запись, группа и начало учёбы",
+    "checkedOn": "2026-11-27",
+    "availability": "available",
+    "reusePolicy": "Краткий пересказ проверенных фактов со ссылкой. Открытая лицензия на массовое копирование не подтверждена."
+  },
+  {
+    "id": "schedules",
+    "title": "Расписания",
+    "url": "https://mospolytech.ru/obuchauschimsya/raspisaniya/",
+    "publisher": "Московский Политех",
+    "purpose": "Занятия, аттестация, корпуса и графики",
+    "checkedOn": "2026-11-27",
+    "availability": "available",
+    "reusePolicy": "Краткий пересказ проверенных фактов со ссылкой. Открытая лицензия на массовое копирование не подтверждена."
+  },
+  {
+    "id": "housing",
+    "title": "Общежития Московского Политеха",
+    "url": "https://mospolytech.ru/obschejitiya/",
+    "publisher": "Московский Политех",
+    "purpose": "Общежития, стоимость и документы",
+    "checkedOn": "2026-11-27",
+    "availability": "available",
+    "reusePolicy": "Краткий пересказ проверенных фактов со ссылкой. Открытая лицензия на массовое копирование не подтверждена."
+  },
+  {
+    "id": "housing-procedure",
+    "title": "Порядок оформления документов в общежитие",
+    "url": "https://mospolytech.ru/obschejitiya/poryadok-oformleniya-dokumentov/",
+    "publisher": "Московский Политех",
+    "purpose": "Заселение, переселение и выезд",
+    "checkedOn": "2026-11-27",
+    "availability": "available",
+    "reusePolicy": "Краткий пересказ проверенных фактов со ссылкой. Открытая лицензия на массовое копирование не подтверждена."
+  },
+  {
+    "id": "contacts",
+    "title": "Адреса и контакты",
+    "url": "https://mospolytech.ru/ob-universitete/adresa-i-kontakty/",
+    "publisher": "Московский Политех",
+    "purpose": "Адреса площадок и служебные контакты",
+    "checkedOn": "2026-11-27",
+    "availability": "available",
+    "reusePolicy": "Краткий пересказ проверенных фактов со ссылкой. Открытая лицензия на массовое копирование не подтверждена."
+  },
+  {
+    "id": "regulations",
+    "title": "Документы Московского Политеха",
+    "url": "https://mospolytech.ru/document/",
+    "publisher": "Московский Политех",
+    "purpose": "Локальные нормативные акты",
+    "checkedOn": "2026-11-27",
+    "availability": "available",
+    "reusePolicy": "Краткий пересказ проверенных фактов со ссылкой. Открытая лицензия на массовое копирование не подтверждена."
+  },
+  {
+    "id": "support",
+    "title": "База знаний техподдержки Московского Политеха",
+    "url": "https://help.mospolytech.ru/kb",
+    "publisher": "Московский Политех",
+    "purpose": "Публичные инструкции цифровых сервисов",
+    "checkedOn": "2026-11-27",
+    "availability": "available",
+    "reusePolicy": "Краткий пересказ проверенных фактов со ссылкой. Открытая лицензия на массовое копирование не подтверждена."
+  },
+  {
+    "id": "account",
+    "title": "Личный кабинет студента и сотрудника",
+    "url": "https://help.mospolytech.ru/article/129",
+    "publisher": "Московский Политех",
+    "purpose": "Инструкция по входу и работе с кабинетом",
+    "checkedOn": "2026-11-27",
+    "availability": "available",
+    "reusePolicy": "Краткий пересказ проверенных фактов со ссылкой. Открытая лицензия на массовое копирование не подтверждена."
+  },
+  {
+    "id": "unified-account",
+    "title": "Единая учётная запись",
+    "url": "https://help.mospolytech.ru/article/117",
+    "publisher": "Московский Политех",
+    "purpose": "Назначение ЕУЗ и инструкции",
+    "checkedOn": "2026-11-27",
+    "availability": "available",
+    "reusePolicy": "Краткий пересказ проверенных фактов со ссылкой. Открытая лицензия на массовое копирование не подтверждена."
+  },
+  {
+    "id": "campus-map",
+    "title": "ПолиНа — карта корпусов",
+    "url": "https://mpunav.ru/",
+    "publisher": "Проект «ПолиНа», поддержка АСИНЕКС",
+    "purpose": "Интерактивный поиск помещений и маршрутов",
+    "checkedOn": "2026-11-27",
+    "availability": "available",
+    "reusePolicy": "Краткий пересказ проверенных фактов со ссылкой. Открытая лицензия на массовое копирование не подтверждена."
+  },
+  {
+    "id": "campus-map-about",
+    "title": "О сервисе «Политех Навигация»",
+    "url": "https://mpunav.ru/about?lang=ru",
+    "publisher": "Проект «ПолиНа», поддержка АСИНЕКС",
+    "purpose": "Оператор и возможности навигатора",
+    "checkedOn": "2026-11-27",
+    "availability": "available",
+    "reusePolicy": "Краткий пересказ проверенных фактов со ссылкой. Открытая лицензия на массовое копирование не подтверждена."
+  },
+  {
+    "id": "learning",
+    "title": "СДО Московского Политеха",
+    "url": "https://online.mospolytech.ru/",
+    "publisher": "Московский Политех",
+    "purpose": "Вход в систему дистанционного обучения",
+    "checkedOn": "2026-11-27",
+    "availability": "available",
+    "reusePolicy": "Краткий пересказ проверенных фактов со ссылкой. Открытая лицензия на массовое копирование не подтверждена."
+  },
+  {
+    "id": "study-changes",
+    "title": "Изменение условий обучения и восстановление",
+    "url": "https://mospolytech.ru/obuchauschimsya/izmenenie-uslovij-obucheniya-i-vosstanovlenie/",
+    "publisher": "Московский Политех",
+    "purpose": "Академический отпуск и изменение условий обучения",
+    "checkedOn": "2026-11-27",
+    "availability": "available",
+    "reusePolicy": "Краткий пересказ проверенных фактов со ссылкой. Открытая лицензия на массовое копирование не подтверждена."
+  },
+  {
+    "id": "support-portal",
+    "title": "Портал технической поддержки Московского Политеха",
+    "url": "https://help.mospolytech.ru/",
+    "publisher": "Московский Политех",
+    "purpose": "Поиск инструкции и подача обращения",
+    "checkedOn": "2026-11-27",
+    "availability": "available",
+    "reusePolicy": "Краткий пересказ проверенных фактов со ссылкой. Открытая лицензия на массовое копирование не подтверждена."
+  },
+  {
+    "id": "map-announcement",
+    "title": "Навигатор «Полина»",
+    "url": "https://mospolytech.ru/news/navigator-polina-pomozhet-abiturientam-moskovskogo-politekha-orientirovatsya-v-vuze/",
+    "publisher": "Московский Политех",
+    "purpose": "Университетская публикация о навигаторе",
+    "checkedOn": "2026-11-27",
+    "availability": "available",
+    "reusePolicy": "Краткий пересказ проверенных фактов со ссылкой. Открытая лицензия на массовое копирование не подтверждена."
+  },
+  {
+    "id": "support-announcement",
+    "title": "О работе цифровых сервисов Московского Политеха",
+    "url": "https://mospolytech.ru/news/o-rabote-tsifrovykh-servisov-moskovskogo-politekha-posle-globalnogo-sboya/",
+    "publisher": "Московский Политех",
+    "purpose": "Подтверждение официального портала поддержки и статусов сервисов",
+    "checkedOn": "2026-11-27",
+    "availability": "available",
+    "reusePolicy": "Краткий пересказ проверенных фактов со ссылкой. Открытая лицензия на массовое копирование не подтверждена."
+  },
+  {
+    "id": "recovery",
+    "title": "Логин и пароль от единой учётной записи",
+    "url": "https://help.mospolytech.ru/article/219",
+    "publisher": "Московский Политех",
+    "purpose": "Публичная инструкция при утрате доступа",
+    "checkedOn": "2026-11-27",
+    "availability": "available",
+    "reusePolicy": "Краткий пересказ проверенных фактов со ссылкой. Открытая лицензия на массовое копирование не подтверждена."
+  }
+]

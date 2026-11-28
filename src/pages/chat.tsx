@@ -1,12 +1,5 @@
-import { useParams } from 'react-router'
-import { PageHeading } from '@/shared/ui/page-heading'
+import { AssistantView } from '@/widgets/assistant'
 
 export default function ChatPage() {
-  const { chatId } = useParams<'chatId'>()
-
-  return (
-    <PageHeading title="Диалог">
-      <p>Диалог {chatId}. История сообщений пока недоступна.</p>
-    </PageHeading>
-  )
+  return <AssistantView conversation />
 }

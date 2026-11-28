@@ -13,8 +13,19 @@
     "verbatimModuleSyntax": true,
     "forceConsistentCasingInFileNames": true,
     "noEmit": true,
-    "types": ["vite/client", "vite-plugin-pwa/react", "node"],
+    "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true,
+    "types": ["vite/client", "vite-plugin-pwa/react", "node", "emscripten"],
     "paths": { "@/*": ["./src/*"] }
   },
-  "include": ["src", "vite.config.ts"]
+  "include": [
+    "src",
+    "server",
+    "tests/schedule",
+    "tests/knowledge",
+    "tests/auth",
+    "tests/design",
+    "tests/student",
+    "vite.config.ts"
+  ]
 }

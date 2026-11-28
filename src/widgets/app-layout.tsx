@@ -1,69 +1,198 @@
-import { Suspense } from 'react'
-import {
-  Bell,
-  Bot,
-  CalendarDays,
-  ClipboardList,
-  FileText,
-  House,
-  MapPin,
-  UserRound,
-} from 'lucide-react'
-import { Link, NavLink, Outlet } from 'react-router'
+import {isAccessError, isTemporaryQueryError} from '@/shared/api/query-errors'
+import { useQuery } from '@tanstack/react-query'
+import { inboxQuery } from '@/entities/notification'
+import { Suspense, useSyncExternalStore } from 'react'
+import { Link, NavLink, Outlet, useLocation } from 'react-router'
+import { useAuth } from '@/features/auth'
+import { brand } from '@/shared/config/brand'
 import { routes } from '@/shared/config/routes'
 import { cn } from '@/shared/lib/utils'
+import { BrandLogo } from '@/shared/ui/brand-logo'
+import { Icon, type IconName } from '@/shared/ui/icon'
+import { PolyPersona } from '@/shared/ui/poly-persona'
+import { Avatar } from '@/shared/ui/surfaces'
+import { LoadingState, OfflineState } from '@/shared/ui/states'
 
-const links = [
-  { to: routes.home, label: 'Главная', icon: House },
-  { to: routes.assistant, label: 'Ассистент', icon: Bot },
-  { to: routes.schedule, label: 'Расписание', icon: CalendarDays },
-  { to: routes.tasks, label: 'Задачи', icon: ClipboardList },
-  { to: routes.navigation, label: 'Навигация', icon: MapPin },
-  { to: routes.documents, label: 'Документы', icon: FileText },
-  { to: routes.notifications, label: 'Уведомления', icon: Bell },
-  { to: routes.profile, label: 'Профиль', icon: UserRound },
+type Destination = { to: string; label: string; icon: IconName | 'persona' }
+const primary: Destination[] = [
+  { to: routes.home, label: 'Главная', icon: 'home' },
+  { to: routes.schedule, label: 'Пары', icon: 'schedule' },
+  { to: routes.assistant, label: brand.assistantName, icon: 'persona' },
+  { to: routes.tasks, label: 'Задачи', icon: 'tasks' },
 ]
+const secondary: Destination[] = [
+  { to: routes.documents, label: 'Документы', icon: 'documents' },
+  { to: routes.navigation, label: 'Навигация', icon: 'navigation' },
+  { to: routes.notifications, label: 'Уведомления', icon: 'notifications' },
+  { to: routes.profile, label: 'Профиль', icon: 'profile' },
+  { to: routes.settings, label: 'Настройки', icon: 'settings' },
+]
+const mobile = [
+  ...primary,
+  { to: routes.more, label: 'Ещё', icon: 'more' } satisfies Destination,
+]
+const pageTitles = [...primary, ...secondary, { to: routes.more, label: 'Ещё' }]
+
+function subscribeConnection(listener: () => void) {
+  window.addEventListener('online', listener)
+  window.addEventListener('offline', listener)
+  return () => {
+    window.removeEventListener('online', listener)
+    window.removeEventListener('offline', listener)
+  }
+}
+
+function MenuLinks({
+  links,
+  mobile = false,
+}: {
+  links: Destination[]
+  mobile?: boolean
+}) {
+  return (
+    <ul className={cn(mobile ? 'grid grid-cols-5 gap-0.5' : 'grid gap-1')}>
+      {links.map(({ to, label, icon }) => (
+        <li key={to} className="min-w-0">
+          <NavLink
+            to={to}
+            end={to === routes.home}
+            className={({ isActive }) =>
+              cn(
+                'flex min-w-0 items-center rounded-lg',
+                mobile
+                  ? 'min-h-14 flex-col justify-center gap-0.5 px-0.5 py-1 text-center text-xs leading-tight'
+                  : 'min-h-11 gap-3 px-3 text-sm',
+                isActive
+                  ? 'bg-accent font-semibold text-accent-foreground'
+                  : 'font-medium hover:bg-muted hover:text-foreground',
+                !isActive && (mobile ? 'text-foreground' : 'text-muted-foreground'),
+              )
+            }
+          >
+            {({ isActive }) => (
+              <>
+                {icon === 'persona' ? (
+                  <PolyPersona
+                    state="greeting"
+                    size={mobile ? 34 : 27}
+                    className="-my-0.5"
+                  />
+                ) : (
+                  <Icon
+                    name={icon}
+                    variant={isActive ? 'bold-duotone' : 'linear'}
+                    className="size-[22px]"
+                  />
+                )}
+                <span>{label}</span>
+              </>
+            )}
+          </NavLink>
+        </li>
+      ))}
+    </ul>
+  )
+}
 
 export function AppLayout() {
+  const { profile, user } = useAuth()
+  const inbox = useQuery({
+    ...inboxQuery(user?.id ?? ''),
+    enabled: Boolean(user),
+    refetchInterval: query => query.state.error && !isTemporaryQueryError(query.state.error) ? false : 60_000,
+  })
+  const unread = isAccessError(inbox.error) ? 0 : (inbox.data?.unread ?? 0)
+  const location = useLocation()
+  const online = useSyncExternalStore(
+    subscribeConnection,
+    () => navigator.onLine,
+  )
+  const title =
+    pageTitles.find(({ to }) => to === location.pathname)?.label ??
+    (location.pathname.startsWith(routes.assistant + '/')
+      ? brand.assistantName
+      : brand.displayName)
+
   return (
     <div className="app-layout">
       <a
         href="#main-content"
-        className="sr-only focus:not-sr-only focus:absolute focus:z-30 focus:bg-background focus:p-3"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-40 focus:rounded-md focus:bg-surface focus:p-3"
       >
         К содержимому
       </a>
-      <header className="app-header border-b border-border bg-background py-3 font-semibold">
-        <Link to={routes.home}>Poly Assistant</Link>
+      <aside className="app-desktop-nav flex-col border-r border-border bg-surface p-4">
+        <Link
+          to={routes.home}
+          className="mb-8 inline-flex w-fit rounded-md px-2"
+          aria-label={brand.displayName + ' — главная'}
+        >
+          <BrandLogo />
+        </Link>
+        <nav aria-label="Основная навигация" className="grid gap-6">
+          <MenuLinks links={primary} />
+          <MenuLinks links={secondary} />
+        </nav>
+        <p className="mt-auto px-3 pt-8 text-xs text-muted-foreground">
+          {brand.tagline}
+        </p>
+      </aside>
+      <header className="app-header border-b border-border bg-surface">
+        <div className="mx-auto flex min-h-16 max-w-[69rem] items-center justify-between gap-3">
+          <Link
+            to={routes.home}
+            className="inline-flex shrink-0 rounded-md lg:hidden"
+            aria-label={brand.displayName + ' — главная'}
+          >
+            <BrandLogo />
+          </Link>
+          <span className="hidden text-sm font-semibold lg:block">{title}</span>
+          <div className="ml-auto flex items-center gap-1 sm:gap-3">
+            <Link
+              to={routes.notifications}
+              className="relative grid size-11 place-items-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
+            >
+              <Icon name="notifications" className="size-[22px]" />
+              <span className="sr-only">
+                Уведомления{unread > 0 ? ', непрочитано ' : ''}
+              </span>
+              {unread > 0 && (
+                <span className="absolute top-0 right-0 min-w-4 rounded-full bg-primary px-1 text-center text-[0.625rem] leading-4 font-semibold text-primary-foreground">
+                  {unread > 99 ? '99+' : unread}
+                </span>
+              )}
+            </Link>
+            <Link
+              to={routes.profile}
+              className="grid size-11 place-items-center rounded-full hover:bg-muted"
+            >
+              <Avatar name={profile?.display_name} decorative={false} />
+              <span className="sr-only">Профиль</span>
+            </Link>
+          </div>
+        </div>
       </header>
       <nav
-        className="app-nav border-border bg-background"
+        className="app-mobile-nav border-t border-border bg-surface"
         aria-label="Основная навигация"
       >
-        <ul className="grid grid-cols-4 gap-1 md:grid-cols-1">
-          {links.map(({ to, label, icon: Icon }) => (
-            <li key={to} className="min-w-0">
-              <NavLink
-                to={to}
-                end={to === routes.home}
-                className={({ isActive }) =>
-                  cn(
-                    'flex min-h-11 flex-col items-center justify-center gap-0.5 rounded-md py-1 text-center text-[0.6875rem] leading-tight wrap-anywhere hover:bg-accent focus-visible:outline-2 md:flex-row md:justify-start md:gap-2 md:px-3 md:text-sm',
-                    isActive && 'bg-accent font-semibold',
-                  )
-                }
-              >
-                <Icon className="size-4 shrink-0" aria-hidden="true" />
-                <span>{label}</span>
-              </NavLink>
-            </li>
-          ))}
-        </ul>
+        <MenuLinks links={mobile} mobile />
       </nav>
-      <main id="main-content" tabIndex={-1} className="app-main min-w-0 py-6">
-        <Suspense fallback={<p role="status">Загрузка страницы…</p>}>
-          <Outlet />
-        </Suspense>
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className="app-main min-w-0 py-6 sm:py-8 lg:py-8"
+      >
+        <div className="mx-auto max-w-[69rem]">
+          {!online && (
+            <div className="mb-4">
+              <OfflineState />
+            </div>
+          )}
+          <Suspense fallback={<LoadingState label="Загружаем страницу…" />}>
+            <Outlet />
+          </Suspense>
+        </div>
       </main>
     </div>
   )

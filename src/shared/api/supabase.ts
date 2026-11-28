@@ -9,6 +9,15 @@ export function getSupabaseClient(): SupabaseClient<Database> | undefined {
 
   if (!url || !key) return undefined
 
-  client ??= createClient<Database>(url, key)
+  client ??= createClient<Database>(url, key, {
+    auth: { flowType: 'pkce', detectSessionInUrl: false },
+    db: { retry: false },
+  })
+  return client
+}
+
+export function requireSupabaseClient() {
+  const client = getSupabaseClient()
+  if (!client) throw new Error('Подключение недоступно')
   return client
 }
