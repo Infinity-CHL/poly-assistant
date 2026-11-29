@@ -71,6 +71,8 @@ test('ранжирование ищет справку по перефразир
     assert.equal(matches[0]?.title, 'Справка о статусе обучающегося')
     const context = groundKnowledge(matches)
     assert(context?.metadata.sources[0]?.url.startsWith('https://'))
+    assert(context?.text)
+    assert.doesNotMatch(context.text, /Госуслуг/)
   }
   assert.equal(asksUniversityKnowledge('Объясни замыкания JavaScript'), false)
   assert.deepEqual(
@@ -79,25 +81,23 @@ test('ранжирование ищет справку по перефразир
   )
 })
 
-test('движок передаёт только выбранные сведения и продолжает выдавать фрагменты', async () => {
+test('движок продолжает выдавать фрагменты для общего вопроса', async () => {
   const chat = createEngine(
     {
-      countTokens: async (_, texts) => texts.map(() => 10),
       async *streamText(_, messages) {
-        assert.match(messages.at(-1)?.content ?? '', /проверенная карточка/)
+        assert.match(messages.at(-1)?.content ?? '', /Объясни двоичный поиск/)
         assert.equal(messages.filter(({ role }) => role === 'system').length, 1)
         yield 'Первый '
         yield 'фрагмент'
       },
     },
     'mock',
-    1000,
+    12288,
     300,
   )
   const stream = chat(
-    [{ role: 'user', content: 'Вопрос о справке' }],
+    [{ role: 'user', content: 'Объясни двоичный поиск' }],
     new AbortController().signal,
-    'проверенная карточка',
   )
   assert.equal((await stream.next()).value, 'Первый ')
   assert.equal((await stream.next()).value, 'фрагмент')

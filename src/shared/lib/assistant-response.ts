@@ -11,6 +11,8 @@ interface BlockContent {
   summary?: string
   items?: BlockRow[]
   href?: string
+  mapHref?: string
+  routeHref?: string
 }
 
 export type ScheduleBlock = BlockContent & { type: 'schedule' }
@@ -42,6 +44,19 @@ export interface AssistantMetadata {
     campus?: string
     document?: string
     topic?: BlockKind
+    compound?:
+      | 'agenda'
+      | 'task_window'
+      | 'next_campus'
+      | 'campus_day'
+      | 'document_window'
+    tool?: string
+    filter?: string
+    lesson?: string
+    subject?: string
+    subjects?: string[]
+    taskIds?: string[]
+    documentIds?: string[]
   }
 }
 
@@ -73,6 +88,16 @@ export function object(value: unknown): Record<string, unknown> {
   return value as Record<string, unknown>
 }
 
+function mapLink(value: unknown, path: '/maps/search/' | '/maps/dir/') {
+  if (typeof value !== 'string') return undefined
+  const safe = verifiedHttps(value)
+  if (!safe) return undefined
+  const url = new URL(safe)
+  return url.origin === 'https://www.google.com' && url.pathname === path
+    ? safe
+    : undefined
+}
+
 export function readAssistantMetadata(
   value: unknown,
 ): AssistantMetadata | undefined {
@@ -81,7 +106,8 @@ export function readAssistantMetadata(
     return undefined
   const blocks: AssistantBlock[] = []
   for (const item of data.blocks.slice(0, 8)) {
-    const { type, title, summary, items, href } = object(item)
+    const { type, title, summary, items, href, mapHref, routeHref } =
+      object(item)
     if (
       typeof type !== 'string' ||
       !kinds.includes(type) ||
@@ -108,6 +134,12 @@ export function readAssistantMetadata(
               : []
           })
         : undefined,
+      ...(type === 'campus'
+        ? {
+            mapHref: mapLink(mapHref, '/maps/search/'),
+            routeHref: mapLink(routeHref, '/maps/dir/'),
+          }
+        : {}),
       href:
         typeof href === 'string'
           ? routes.has(href)
@@ -134,10 +166,31 @@ export function readAssistantMetadata(
       : []
   })
   const context = object(data.context)
+  const short = (value: unknown, limit: number) =>
+    typeof value === 'string' && value.length <= limit ? value : undefined
+  const list = (value: unknown, limit: number, size: number) =>
+    Array.isArray(value)
+      ? value.slice(0, size).flatMap((item) => short(item, limit) ?? [])
+      : undefined
   return {
     blocks,
     sources,
     context: {
+      compound:
+        context.compound === 'agenda' ||
+        context.compound === 'task_window' ||
+        context.compound === 'next_campus' ||
+        context.compound === 'campus_day' ||
+        context.compound === 'document_window'
+          ? context.compound
+          : undefined,
+      tool: short(context.tool, 40),
+      filter: short(context.filter, 24),
+      lesson: short(context.lesson, 80),
+      subject: short(context.subject, 240),
+      subjects: list(context.subjects, 240, 16),
+      taskIds: list(context.taskIds, 80, 12),
+      documentIds: list(context.documentIds, 100, 2),
       periodEnd:
         typeof context.periodEnd === 'string'
           ? context.periodEnd.slice(0, 10)

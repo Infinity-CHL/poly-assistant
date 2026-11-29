@@ -1,0 +1,99 @@
+import { Link } from 'react-router'
+import type { AssistantMetadata } from '@/shared/lib/assistant-response'
+import { ButtonLink } from '@/shared/ui/button'
+import { Icon } from '@/shared/ui/icon'
+
+export function StudentCards({ metadata }: { metadata: AssistantMetadata }) {
+  const blocks = metadata.blocks.filter(
+    ({ type }) =>
+      type === 'schedule' ||
+      type === 'lesson' ||
+      type === 'free_time' ||
+      type === 'tasks' ||
+      type === 'campus',
+  )
+  if (!blocks.length) return null
+  return (
+    <div className="mt-3 grid gap-2">
+      {blocks.map((block) => (
+        <section
+          key={block.title}
+          className="rounded-lg border border-border bg-surface p-3"
+          aria-label={block.title}
+        >
+          <h3 className="flex items-center gap-2 font-semibold">
+            <Icon
+              name={
+                block.type === 'tasks'
+                  ? 'tasks'
+                  : block.type === 'campus'
+                    ? 'navigation'
+                    : 'schedule'
+              }
+              className="size-4 shrink-0"
+            />{' '}
+            {block.title}
+          </h3>
+          {block.summary && (
+            <p className="mt-2 text-sm wrap-anywhere">{block.summary}</p>
+          )}
+          {!!block.items?.length && (
+            <ul className="mt-2 grid gap-2">
+              {block.items.map(({ title, detail }, index) => (
+                <li key={index} className="border-t border-border pt-2">
+                  <p className="font-medium wrap-anywhere">{title}</p>
+                  {detail && (
+                    <p className="text-xs wrap-anywhere text-muted-foreground">
+                      {detail}
+                    </p>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+          {block.type === 'campus' && (block.mapHref || block.routeHref) && (
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              {block.mapHref && (
+                <ButtonLink
+                  variant="outline"
+                  to={block.mapHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  На карте <Icon name="external" className="size-4" />
+                </ButtonLink>
+              )}
+              {block.routeHref && (
+                <ButtonLink
+                  variant="secondary"
+                  to={block.routeHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Построить маршрут <Icon name="external" className="size-4" />
+                </ButtonLink>
+              )}
+            </div>
+          )}
+          {(block.href === '/schedule' ||
+            block.href === '/profile' ||
+            block.href === '/tasks' ||
+            block.href === '/navigation') && (
+            <Link
+              to={block.href}
+              className="mt-2 inline-block font-medium underline"
+            >
+              {block.href === '/profile'
+                ? 'Открыть профиль'
+                : block.href === '/tasks'
+                  ? 'Открыть учебный план'
+                  : block.href === '/navigation'
+                    ? 'Открыть раздел «Кампусы»'
+                    : 'Открыть раздел «Пары»'}
+            </Link>
+          )}
+        </section>
+      ))}
+    </div>
+  )
+}

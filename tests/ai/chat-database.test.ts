@@ -139,6 +139,14 @@ test('миграция сохраняет завершённый и прерва
         JSON.stringify({
           blocks: [
             { type: 'document', title: 'Справка' },
+            { type: 'tasks', title: 'Мои задачи', href: '/tasks' },
+            {
+              type: 'campus',
+              title: 'Павла Корчагина',
+              href: '/navigation',
+              mapHref:
+                'https://www.google.com/maps/search/?api=1&query=Павла+Корчагина',
+            },
             {
               type: 'schedule',
               title: 'Расписание · 261-322',
@@ -146,6 +154,12 @@ test('миграция сохраняет завершённый и прерва
             },
           ],
           sources: [],
+          context: {
+            compound: 'agenda',
+            topic: 'schedule',
+            date: '2026-11-29',
+            periodEnd: '2026-11-30',
+          },
         }),
       ],
     )
@@ -245,6 +259,14 @@ test('миграция сохраняет завершённый и прерва
         assistant_metadata: {
           blocks: [
             { type: 'document', title: 'Справка' },
+            { type: 'tasks', title: 'Мои задачи', href: '/tasks' },
+            {
+              type: 'campus',
+              title: 'Павла Корчагина',
+              href: '/navigation',
+              mapHref:
+                'https://www.google.com/maps/search/?api=1&query=Павла+Корчагина',
+            },
             {
               type: 'schedule',
               title: 'Расписание · 261-322',
@@ -252,6 +274,12 @@ test('миграция сохраняет завершённый и прерва
             },
           ],
           sources: [],
+          context: {
+            compound: 'agenda',
+            topic: 'schedule',
+            date: '2026-11-29',
+            periodEnd: '2026-11-30',
+          },
         },
       },
     ])

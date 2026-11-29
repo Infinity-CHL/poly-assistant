@@ -5,6 +5,24 @@ import {
   type TurnRequest,
 } from './types.ts'
 
+const writeTasks =
+  /(?:^|[^\p{L}])(?:создай|создать|добавь|добавить|запиши|записать|заведи|поставь|внеси|удали|удалить|измени|изменить|обнови|обновить|перенеси|перенести|отметь|отметить|закрой|заверши)\s+(?:.{0,45}?\s)?(?:задач\p{L}*|дедлайн\p{L}*)(?=$|[^\p{L}])/u
+const send =
+  /(?:^|[^\p{L}])(?:отправь|подай|закажи|оформи|напомни|поставь|запланируй)\s+(?:.{0,40}?\s)?(?:уведомлени\p{L}*|напоминани\p{L}*|заявлени\p{L}*|справк\p{L}*|сообщени\p{L}*)(?=$|[^\p{L}])/u
+
+export function unsupportedAction(query: string) {
+  const text = query.normalize('NFKC').toLocaleLowerCase('ru')
+  if (
+    /^(?:а\s+)?как\s+/u.test(text.trim()) &&
+    !/[.!?]\s+\p{L}/u.test(text.trim())
+  )
+    return undefined
+  if (writeTasks.test(text))
+    return 'Через чат можно посмотреть задачи. Чтобы добавить или изменить их, открой раздел «Задачи».'
+  if (send.test(text))
+    return 'Я могу подсказать порядок действий. Отправка заявлений, заказ справок и настройка напоминаний через чат пока недоступны.'
+}
+
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 
 export function readTurn(input: unknown, maxChars: number): TurnRequest {

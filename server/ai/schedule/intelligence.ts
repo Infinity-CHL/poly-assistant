@@ -1,14 +1,19 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '../../../src/shared/api/database.types.ts'
-import { readAssistantMetadata } from '../../../src/shared/lib/assistant-response.ts'
+import type { AssistantMetadata } from '../../../src/shared/lib/assistant-response.ts'
 import { createScheduleReader } from '../../../src/entities/schedule/api/reader.ts'
 import {
   scheduleIntent,
+  type ScheduleIntent,
   validateScheduleArgs,
   type ScheduleArgs,
 } from './intent.ts'
 import { scheduleFunction } from './function.ts'
-import { runScheduleTool, type ScheduleAnswer } from './tools.ts'
+import {
+  runScheduleTool,
+  type ScheduleAnswer,
+  type LessonSelection,
+} from './tools.ts'
 
 type Provider = {
   selectScheduleFunction(
@@ -19,7 +24,7 @@ type Provider = {
   ): Promise<{ name: unknown; args: unknown } | undefined>
 }
 
-async function studentSchedule(
+export async function studentSchedule(
   client: SupabaseClient<Database>,
   owner: string,
   signal: AbortSignal,
@@ -64,20 +69,14 @@ export function createScheduleIntelligence(
   return async function (
     owner: string,
     token: string,
-    chatId: string,
     query: string,
     signal: AbortSignal,
+    previous?: AssistantMetadata['context'],
+    reference?: { intent: ScheduleIntent; selection?: LessonSelection },
   ): Promise<ScheduleAnswer | undefined> {
     const now = new Date()
-    const follow =
-      /^(?:а\s+)?(?:сегодня|завтра|послезавтра)[?!.\s]*$/iu.test(
-        query.trim(),
-      ) ||
-      /во\s+сколько|когда.{0,22}(?:втор|трет|четверт|пят|шест|седьм|восьм)/iu.test(
-        query,
-      )
-    let intent = scheduleIntent(query, now)
-    if (!intent && !follow) return undefined
+    const intent = reference?.intent ?? scheduleIntent(query, now, previous)
+    if (!intent) return undefined
     const client = createClient<Database>(url.href, publishableKey, {
       auth: {
         persistSession: false,
@@ -89,26 +88,6 @@ export function createScheduleIntelligence(
     })
 
     try {
-      if (follow) {
-        const previous = await client
-          .from('chat_messages')
-          .select('assistant_metadata')
-          .eq('chat_id', chatId)
-          .eq('role', 'assistant')
-          .eq('status', 'completed')
-          .order('created_at', { ascending: false })
-          .order('id', { ascending: false })
-          .limit(1)
-          .abortSignal(signal)
-          .maybeSingle()
-        if (previous.error) throw previous.error
-        intent = scheduleIntent(
-          query,
-          now,
-          readAssistantMetadata(previous.data?.assistant_metadata)?.context,
-        )
-      }
-      if (!intent) return undefined
       if (intent === 'clarify')
         return {
           text: 'Уточни дату или день недели. Сейчас я показываю расписание группы из твоего профиля.',
@@ -152,6 +131,7 @@ export function createScheduleIntelligence(
         args ?? intent.args,
         student,
         now,
+        reference?.selection,
       )
     } catch {
       signal.throwIfAborted()

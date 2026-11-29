@@ -4,13 +4,16 @@ import {
   type IncomingMessage,
   type ServerResponse,
 } from 'node:http'
-import { readTurn } from './context.ts'
+import { mayNeedPrevious, resolveFollowUp } from './follow-up.ts'
+import type { createCrossDomainTools } from './cross-domain.ts'
+import { readTurn, unsupportedAction } from './context.ts'
 import type { createEngine } from './engine.ts'
 import type { AssistantMetadata } from '../../src/shared/lib/assistant-response.ts'
 import {
   asksUniversityKnowledge,
   type createKnowledgeRetrieval,
 } from './knowledge/rag.ts'
+import type { createStudentIntelligence } from './student/intelligence.ts'
 import type { createScheduleIntelligence } from './schedule/intelligence.ts'
 import type { ChatStore } from './store.ts'
 import {
@@ -28,6 +31,8 @@ interface AssistantDependencies {
   store?: ChatStore
   retrieveKnowledge?: ReturnType<typeof createKnowledgeRetrieval>
   schedule?: ReturnType<typeof createScheduleIntelligence>
+  student?: ReturnType<typeof createStudentIntelligence>
+  crossDomain?: ReturnType<typeof createCrossDomainTools>
 }
 
 const errors: Record<ChatErrorCode, readonly [number, string]> = {
@@ -208,6 +213,7 @@ export function createAssistantServer(
           emit({
             type: 'end',
             status: saved.status === 'pending' ? 'interrupted' : saved.status,
+            metadata: saved.status === 'completed' ? saved.metadata : undefined,
           })
           return response.end()
         }
@@ -219,23 +225,77 @@ export function createAssistantServer(
         try {
           signal.throwIfAborted()
           const query = saved.history.at(-1)?.content ?? ''
-          const { chat, retrieveKnowledge, schedule } = deps
+          const { chat, retrieveKnowledge, schedule, student, crossDomain } =
+            deps
           const accessToken = token
           const verifiedOwner = owner
+          const previous =
+            !turn.newChat && mayNeedPrevious(query)
+              ? await deps.store?.previous?.(verifiedOwner, turn, signal)
+              : undefined
+          const followUp = resolveFollowUp(query, previous, new Date())
           async function* answer() {
-            const scheduled = await schedule?.(
+            const refusal = unsupportedAction(query)
+            if (refusal) {
+              yield refusal
+              return
+            }
+            const combined = await crossDomain?.(
               verifiedOwner,
               accessToken,
-              saved.chatId,
               query,
               signal,
             )
-            if (scheduled) {
-              metadata = scheduled.metadata
-              yield scheduled.text
+            if (combined) {
+              metadata = combined.metadata
+              yield combined.text
               return
             }
-            if (!retrieveKnowledge || !asksUniversityKnowledge(query)) {
+            if (followUp?.kind === 'clarify') {
+              yield followUp.text
+              return
+            }
+            const result =
+              followUp?.kind === 'student'
+                ? await student?.(
+                    verifiedOwner,
+                    accessToken,
+                    query,
+                    signal,
+                    followUp.input,
+                  )
+                : followUp?.kind === 'schedule'
+                  ? await schedule?.(
+                      verifiedOwner,
+                      accessToken,
+                      query,
+                      signal,
+                      previous?.metadata?.context,
+                      followUp,
+                    )
+                  : followUp?.kind === 'document'
+                    ? undefined
+                    : ((await student?.(
+                        verifiedOwner,
+                        accessToken,
+                        query,
+                        signal,
+                      )) ??
+                      (await schedule?.(
+                        verifiedOwner,
+                        accessToken,
+                        query,
+                        signal,
+                      )))
+            if (result) {
+              metadata = result.metadata
+              yield result.text
+              return
+            }
+            if (
+              !retrieveKnowledge ||
+              (followUp?.kind !== 'document' && !asksUniversityKnowledge(query))
+            ) {
               yield* chat(saved.history, signal)
               return
             }
@@ -243,6 +303,7 @@ export function createAssistantServer(
               accessToken,
               query,
               signal,
+              followUp?.kind === 'document' ? followUp.reference : undefined,
             ).catch(() => null)
             signal.throwIfAborted()
             if (ground === null) {
@@ -254,7 +315,7 @@ export function createAssistantServer(
               return
             }
             metadata = ground.metadata
-            yield* chat(saved.history, signal, ground.evidence)
+            yield ground.text
           }
 
           for await (const chunk of answer()) {

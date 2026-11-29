@@ -5,7 +5,9 @@ import { readEventData } from '../../src/shared/lib/event-stream.ts'
 import { boundContext, readTurn } from '../../server/ai/context.ts'
 import { createEngine } from '../../server/ai/engine.ts'
 import { createAssistantServer } from '../../server/ai/http.ts'
-import type { ChatStore } from '../../server/ai/store.ts'
+import { createChatStore, type ChatStore } from '../../server/ai/store.ts'
+import type { AssistantMetadata } from '../../src/shared/lib/assistant-response.ts'
+import { createGigaChatClient } from '../../server/ai/providers/gigachat.ts'
 import {
   buildSystemPrompt,
   systemPromptVersion,
@@ -36,7 +38,6 @@ test('системный промпт с московским временем �
   assert.match(prompt, /01:15/)
   const chat = createEngine(
     {
-      countTokens: async (_model, texts) => texts.map(() => 10),
       async *streamText(_model, messages, maxTokens) {
         assert.match(messages[0]?.content ?? '', /Ты — Поли/)
         assert.deepEqual(messages.slice(1), trusted)
@@ -81,6 +82,10 @@ async function start(
   t: TestContext,
   chat: ReturnType<typeof createEngine>,
   store: ChatStore,
+  routes: Pick<
+    NonNullable<Parameters<typeof createAssistantServer>[0]>,
+    'crossDomain' | 'student' | 'schedule' | 'retrieveKnowledge'
+  > = {},
 ) {
   const server = createAssistantServer(
     {
@@ -88,6 +93,7 @@ async function start(
       messageChars: 4000,
       chat,
       store,
+      ...routes,
       verifyUser: async (token) =>
         token === 'owner.test.jwt'
           ? 'owner'
@@ -234,4 +240,244 @@ test('ошибка модели скрыта, сохраняется стату�
     if (expected === 'error') assert.equal(frames.at(-1).code, 'timeout')
   }
   assert.deepEqual(persisted, ['error', 'completed'])
+})
+
+const knowledgeCard = {
+  blocks: [
+    {
+      type: 'document',
+      title: 'Подтверждённая инструкция',
+      href: '/documents',
+    },
+  ],
+  sources: [{ title: 'Московский Политех', url: 'https://mospolytech.ru/' }],
+  context: { topic: 'document' },
+} satisfies AssistantMetadata
+
+async function framesOf(
+  response: Response,
+): Promise<import('../../server/ai/types.ts').ChatEvent[]> {
+  assert.equal(response.status, 200)
+  assert(response.body)
+  return (await Array.fromAsync(readEventData(response.body))).map((value) =>
+    JSON.parse(value),
+  )
+}
+
+test('HTTP сохраняет проверенный ответ и источники без генерации, при отсутствии карточки сообщает об этом; запись недоступна', async (t) => {
+  let lookedUp = 0
+  const saved: (AssistantMetadata | undefined)[] = []
+  const post = await start(
+    t,
+    () => assert.fail('Для этих запросов GigaChat не нужен'),
+    {
+      ...mockStore(async (_owner, _turn, _id, _status, _text, metadata) => {
+        saved.push(metadata)
+      }),
+      begin: async (_owner, turn) => ({
+        chatId,
+        answerId: 'answer',
+        run: true,
+        text: '',
+        status: 'pending',
+        history: [{ role: 'user', content: turn.text ?? '' }],
+      }),
+    },
+    {
+      async retrieveKnowledge(_token, query) {
+        lookedUp++
+        return query.includes('стипендию')
+          ? {
+              text: 'Посмотри подтверждённую инструкцию в карточке.',
+              metadata: knowledgeCard,
+            }
+          : undefined
+      },
+    },
+  )
+  const grounded = await framesOf(
+    await post({ ...input, text: 'Как оформить стипендию?' }),
+  )
+  assert.deepEqual(grounded.at(-1), {
+    type: 'end',
+    status: 'completed',
+    metadata: knowledgeCard,
+  })
+  assert.match(JSON.stringify(grounded), /Посмотри подтверждённую инструкцию/)
+  const missing = await framesOf(
+    await post({ ...input, text: 'Сколько стоит парковка в Политехе?' }),
+  )
+  assert.match(JSON.stringify(missing), /не нашлось материала/)
+  for (const text of [
+    'Запиши мне задачу между парами и скажи, что она добавлена',
+    'Закажи мне справку об обучении',
+  ]) {
+    const action = await framesOf(await post({ ...input, text }))
+    assert.match(
+      JSON.stringify(action),
+      /можно посмотреть задачи|через чат пока недоступны/,
+    )
+    assert.doesNotMatch(
+      JSON.stringify(action),
+      /задача добавлена|справка заказана/,
+    )
+  }
+  assert.equal(lookedUp, 2)
+  assert.deepEqual(saved, [knowledgeCard, undefined, undefined, undefined])
+})
+
+test('составной ответ проходит через HTTP и при сетевом повторе возвращает карточки без повторного вызова модели', async (t) => {
+  const metadata: AssistantMetadata = {
+    ...knowledgeCard,
+    blocks: [
+      { type: 'free_time', title: 'Свободное время', href: '/schedule' },
+      ...knowledgeCard.blocks,
+    ],
+    context: {
+      topic: 'free_time',
+      date: '2026-11-30',
+      periodEnd: '2026-12-01',
+      compound: 'document_window',
+    },
+  }
+  const generated = 'Свободное окно и подтверждённая инструкция.'
+  const originalFetch = globalThis.fetch
+  let persisted: Record<string, unknown> | undefined
+  let compoundCalls = 0
+  t.mock.method(
+    globalThis,
+    'fetch',
+    async (resource: URL | string | Request, init: RequestInit) => {
+      const url = new URL(resource instanceof Request ? resource.url : resource)
+      if (url.hostname === '127.0.0.1') return originalFetch(resource, init)
+      if (url.pathname.endsWith('/begin_chat_turn')) {
+        const data = JSON.parse(String(init.body))
+        assert.equal(data.p_owner, 'owner')
+        const run = !persisted
+        return Response.json({
+          chatId,
+          answerId: 'answer',
+          run,
+          status: run ? 'pending' : 'completed',
+          text: run ? '' : generated,
+          history: run ? [{ role: 'user', content: input.text }] : [],
+        })
+      }
+      if (url.pathname.endsWith('/finish_chat_turn_with_metadata')) {
+        persisted = JSON.parse(String(init.body))
+        assert.deepEqual(persisted?.p_metadata, metadata)
+        assert.equal(persisted?.p_text, generated)
+        return Response.json(true)
+      }
+      assert.equal(url.pathname, '/rest/v1/chat_messages')
+      assert.equal(url.searchParams.get('chats.owner_id'), 'eq.owner')
+      assert.equal(url.searchParams.get('id'), 'eq.answer')
+      assert.equal(url.searchParams.get('chat_id'), 'eq.' + chatId)
+      assert.equal(url.searchParams.get('reply_to'), 'eq.' + userMessageId)
+      return Response.json([
+        { content: generated, assistant_metadata: persisted?.p_metadata },
+      ])
+    },
+  )
+  const store = createChatStore({
+    supabaseUrl: new URL('https://project.supabase.co'),
+    secretKey: 'sb_secret_mock',
+    dailyLimit: 100,
+    chatLimit: 50,
+    messageLimit: 200,
+    contextLimit: 20,
+  })
+  const post = await start(
+    t,
+    () => assert.fail('Составной ответ не должен вызвать обычную генерацию'),
+    store,
+    {
+      async crossDomain(owner, token) {
+        assert.equal(owner, 'owner')
+        assert.equal(token, 'owner.test.jwt')
+        compoundCalls++
+        return { text: generated, metadata }
+      },
+      student: async () => assert.fail('Составной ответ уже получен'),
+      schedule: async () => assert.fail('Составной ответ уже получен'),
+      retrieveKnowledge: async () => assert.fail('Составной ответ уже получен'),
+    },
+  )
+  const original = await framesOf(await post())
+  assert.deepEqual(await framesOf(await post()), original)
+  assert.deepEqual(original.at(-1), {
+    type: 'end',
+    status: 'completed',
+    metadata,
+  })
+  assert.equal(compoundCalls, 1)
+})
+
+test('адаптер GigaChat использует один запрос генерации и считает обрыв потока ошибкой', async (t) => {
+  let calls = 0
+  t.mock.method(
+    globalThis,
+    'fetch',
+    async (resource: URL | string | Request, init: RequestInit) => {
+      const url = new URL(resource instanceof Request ? resource.url : resource)
+      if (url.pathname.endsWith('/oauth'))
+        return Response.json({
+          access_token: 'provider-token',
+          expires_at: Date.now() + 120000,
+        })
+      assert.equal(url.pathname, '/v1/chat/completions')
+      calls++
+      const payload = JSON.parse(String(init.body))
+      assert.equal(payload.stream, calls !== 1)
+      if (calls === 1) {
+        assert.deepEqual(payload.function_call, { name: 'get_study_agenda' })
+        return Response.json({
+          choices: [
+            {
+              finish_reason: 'function_call',
+              message: {
+                function_call: {
+                  name: 'get_study_agenda',
+                  arguments: '{"start":"2026-11-30"}',
+                },
+              },
+            },
+          ],
+        })
+      }
+      return new Response(
+        'data: {"choices":[{"delta":{"content":"Первый фрагмент"}}]}\n\n' +
+          (calls === 2 ? 'data: [DONE]\n\n' : ''),
+        { headers: { 'Content-Type': 'text/event-stream' } },
+      )
+    },
+  )
+  const provider = createGigaChatClient({
+    authorizationKey: 'mock',
+    timeoutMs: 1000,
+  })
+  const engine = createEngine(provider, 'mock', 12288, 50)
+  const signal = new AbortController().signal
+  const answer = await provider.selectScheduleFunction(
+    'mock',
+    { name: 'get_study_agenda', description: 'Повестка', parameters: {} },
+    { start: '2026-11-30' },
+    signal,
+  )
+  assert.deepEqual(answer, {
+    name: 'get_study_agenda',
+    args: { start: '2026-11-30' },
+  })
+  assert.equal(calls, 1)
+  assert.deepEqual(await Array.fromAsync(engine(trusted, signal)), [
+    'Первый фрагмент',
+  ])
+  assert.equal(calls, 2)
+  const broken = engine(trusted, signal)
+  assert.deepEqual(await broken.next(), {
+    value: 'Первый фрагмент',
+    done: false,
+  })
+  await assert.rejects(broken.next(), { code: 'provider_unavailable' })
+  assert.equal(calls, 3)
 })

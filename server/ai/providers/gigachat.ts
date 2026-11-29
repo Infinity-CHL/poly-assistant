@@ -156,6 +156,54 @@ export function createGigaChatClient(config: GigaChatConfig) {
     }
   }
 
+  async function selectFunction(
+    model: string,
+    definitions: { name: string; description: string; parameters: object }[],
+    prompt: string,
+    signal: AbortSignal,
+    forced?: string,
+  ) {
+    const response = record(
+      await request(
+        'Генерация',
+        apiUrl + '/chat/completions',
+        {
+          method: 'POST',
+          headers: {
+            ...(await authHeaders(signal)),
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            model,
+            stream: false,
+            max_tokens: 256,
+            messages: [
+              {
+                role: 'user',
+                content: prompt,
+              },
+            ],
+            functions: definitions,
+            function_call: forced ? { name: forced } : 'auto',
+          }),
+        },
+        signal,
+      ),
+    )
+    const choice = Array.isArray(response.choices)
+      ? record(response.choices[0])
+      : {}
+    if (choice.finish_reason !== 'function_call') return undefined
+    const call = record(record(choice.message).function_call)
+    return {
+      name: call.name,
+      args:
+        typeof call.arguments === 'string'
+          ? (JSON.parse(call.arguments) as unknown)
+          : call.arguments,
+    }
+  }
+
   return {
     async authenticate() {
       await getToken()
@@ -271,53 +319,22 @@ export function createGigaChatClient(config: GigaChatConfig) {
       throw new ChatError('provider_unavailable')
     },
 
-    async selectScheduleFunction(
+    selectFunction,
+
+    selectScheduleFunction(
       model: string,
       definition: { name: string; description: string; parameters: object },
       args: object,
       signal: AbortSignal,
     ) {
-      const response = record(
-        await request(
-          'Генерация',
-          apiUrl + '/chat/completions',
-          {
-            method: 'POST',
-            headers: {
-              ...(await authHeaders(signal)),
-              'Content-Type': 'application/json',
-            },
-            body: JSON.stringify({
-              model,
-              stream: false,
-              max_tokens: 256,
-              messages: [
-                {
-                  role: 'user',
-                  content:
-                    'Вызови предложенную функцию с аргументами из JSON: ' +
-                    JSON.stringify(args),
-                },
-              ],
-              functions: [definition],
-              function_call: { name: definition.name },
-            }),
-          },
-          signal,
-        ),
+      return selectFunction(
+        model,
+        [definition],
+        'Вызови предложенную функцию с аргументами из JSON: ' +
+          JSON.stringify(args),
+        signal,
+        definition.name,
       )
-      const choice = Array.isArray(response.choices)
-        ? record(response.choices[0])
-        : {}
-      if (choice.finish_reason !== 'function_call') return undefined
-      const call = record(record(choice.message).function_call)
-      return {
-        name: call.name,
-        args:
-          typeof call.arguments === 'string'
-            ? (JSON.parse(call.arguments) as unknown)
-            : call.arguments,
-      }
     },
 
     async generateText(

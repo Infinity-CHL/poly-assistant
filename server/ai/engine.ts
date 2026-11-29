@@ -3,11 +3,6 @@ import { buildSystemPrompt } from './system-prompt.ts'
 import type { ChatMessage, ProviderMessage } from './types.ts'
 
 interface StreamingProvider {
-  countTokens(
-    model: string,
-    texts: readonly string[],
-    signal: AbortSignal,
-  ): Promise<readonly number[]>
   streamText(
     model: string,
     messages: readonly ProviderMessage[],
@@ -25,27 +20,13 @@ export function createEngine(
   return async function* (
     history: readonly ChatMessage[],
     signal: AbortSignal,
-    evidence?: string,
   ) {
-    const last = history.at(-1)
-    const grounded =
-      evidence && last?.role === 'user'
-        ? [
-            ...history.slice(0, -1),
-            {
-              ...last,
-              content:
-                last.content +
-                '\n\nСправочные данные из проверенной базы знаний (JSON):\n' +
-                evidence,
-            },
-          ]
-        : history
+    // Use a conservative UTF-8 budget locally to avoid a second GigaChat API call.
     const messages = await boundContext(
       buildSystemPrompt(new Date()),
-      grounded,
+      history.slice(-8),
       inputTokens,
-      (texts) => provider.countTokens(model, texts, signal),
+      async (texts) => texts.map((text) => Buffer.byteLength(text, 'utf8')),
     )
     yield* provider.streamText(model, messages, outputTokens, signal)
   }

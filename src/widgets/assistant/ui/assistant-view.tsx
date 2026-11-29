@@ -6,7 +6,7 @@ import { Icon } from '@/shared/ui/icon'
 import { PolyPersona } from '@/shared/ui/poly-persona'
 import { ChatHistory, Modal } from './chat-history'
 import type { AssistantMetadata } from '@/shared/lib/assistant-response'
-import { ScheduleCards } from './schedule-cards'
+import { StudentCards } from './student-cards'
 import { KnowledgeCards } from './knowledge-cards'
 import { AssistantMarkdown } from './markdown'
 
@@ -65,7 +65,7 @@ function Answer({
       {content && <AssistantMarkdown text={content} />}
       {metadata && (
         <>
-          <ScheduleCards metadata={metadata} />
+          <StudentCards metadata={metadata} />
           <KnowledgeCards metadata={metadata} />
         </>
       )}

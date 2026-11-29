@@ -2,11 +2,16 @@ import { createClient } from '@supabase/supabase-js'
 import type { Database } from '../../../src/shared/api/database.types.ts'
 import type { AssistantMetadata } from '../../../src/shared/lib/assistant-response.ts'
 import { createKnowledgeReader } from '../../../src/entities/knowledge/api/reader.ts'
-import { normalize, rankKnowledge } from './retrieval.ts'
+import {
+  knowledgeQuery,
+  normalize,
+  rankKnowledge,
+  verifiedDocument,
+} from './retrieval.ts'
 
 export interface KnowledgeGrounding {
-  evidence: string
   metadata: AssistantMetadata
+  text: string
 }
 
 const topic =
@@ -21,10 +26,14 @@ export function groundKnowledge(
   docs: ReturnType<typeof rankKnowledge>,
 ): KnowledgeGrounding | undefined {
   const best = docs.slice(0, 2)
-  if (!best.length) return undefined
+  const first = best[0]
+  if (!first) return undefined
 
   return {
-    evidence: JSON.stringify(best),
+    text:
+      best.length === 1
+        ? first.summary + ' Подробности — в карточке.'
+        : 'Нашлось несколько подходящих инструкций. Уточни, какая нужна.',
     metadata: {
       blocks: best.map((document) => ({
         type: 'document',
@@ -41,13 +50,48 @@ export function groundKnowledge(
           ]),
         ).values(),
       ],
-      context: {},
+      context: {
+        topic: 'document',
+        document: best.length === 1 ? best[0]?.id : undefined,
+        documentIds: best.map((doc) => doc.id),
+      },
     },
   }
 }
 
+function answerFromDocument(
+  document: NonNullable<ReturnType<typeof verifiedDocument>>,
+  query: string,
+): KnowledgeGrounding | undefined {
+  const ground = groundKnowledge([document])
+  if (!ground) return undefined
+  const steps = document.steps
+  const ordering = /заказать|оформить|подать/u.test(normalize(query))
+  const options = ordering
+    ? steps.filter((step) =>
+        /заказ|оформ|под(ай|ач)|кабинет/u.test(normalize(step)),
+      )
+    : []
+  const body = options.length ? options : steps
+  return {
+    ...ground,
+    text: [
+      document.summary,
+      body.length ? body.map((step) => '- ' + step).join('\n') : '',
+      ...document.notes,
+    ]
+      .filter(Boolean)
+      .join('\n\n'),
+  }
+}
+
 export function createKnowledgeRetrieval(url: URL, publishableKey: string) {
-  return async function (token: string, query: string, signal: AbortSignal) {
+  return async function (
+    token: string,
+    query: string,
+    signal: AbortSignal,
+    reference?: { id?: string; title?: string },
+  ) {
     const client = createClient<Database>(url.href, publishableKey, {
       auth: {
         persistSession: false,
@@ -57,9 +101,28 @@ export function createKnowledgeRetrieval(url: URL, publishableKey: string) {
       accessToken: async () => token,
       db: { retry: false },
     })
-    const rows = await createKnowledgeReader(client, signal).list({
-      limit: 100,
+    const reader = createKnowledgeReader(client, signal)
+    const rows = reference?.id
+      ? [await reader.byId(reference.id)]
+      : await reader.list({ limit: 100 })
+    if (!reference) {
+      const ranked = rankKnowledge(
+        rows.filter((row) => row !== null),
+        query,
+      )
+      const canonical =
+        knowledgeQuery(query) !== query &&
+        ranked.find((doc) => doc.id === 'enrollment-certificate')
+      return canonical
+        ? answerFromDocument(canonical, query)
+        : groundKnowledge(ranked)
+    }
+    const matches = rows.flatMap((row) => {
+      if (!row || (reference.title && row.title !== reference.title)) return []
+      const doc = verifiedDocument(row)
+      return doc ? [doc] : []
     })
-    return groundKnowledge(rankKnowledge(rows, query))
+    const document = matches.length === 1 ? matches[0] : undefined
+    return document ? answerFromDocument(document, query) : undefined
   }
 }

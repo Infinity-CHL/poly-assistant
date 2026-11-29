@@ -25,9 +25,24 @@ export interface StudentSchedule {
   subgroupId?: string
 }
 
+export interface ScheduleFacts {
+  lessons: ScheduleEntry[]
+  windows: { start: Date; end: Date }[]
+  missingDays: string[]
+  stale: boolean
+  unconfirmed: boolean
+}
+
 export interface ScheduleAnswer {
   text: string
   metadata?: AssistantMetadata
+  facts?: ScheduleFacts
+}
+
+export interface LessonSelection {
+  id?: string
+  subject?: string
+  detail?: 'teacher' | 'location'
 }
 
 const time = new Intl.DateTimeFormat('ru-RU', {
@@ -109,6 +124,8 @@ export async function runScheduleTool(
   args: ScheduleArgs,
   student: StudentSchedule,
   now: Date,
+  selection?: LessonSelection,
+  collectFacts = false,
 ): Promise<ScheduleAnswer> {
   let { start, end } = args
   const label = labels[name]
@@ -137,6 +154,17 @@ export async function runScheduleTool(
       reader.coverageRange(student.groupId, start, end, 'session'),
     ])
     scopes = scopesByMode.flat()
+    if (collectFacts && next?.starts_at && lessonDay) {
+      const simultaneous = (
+        await reader.between(student, lessonDay, addCalendarDays(lessonDay, 1))
+      ).filter(
+        (row) =>
+          row.status === 'scheduled' &&
+          row.starts_at === next.starts_at &&
+          row.id !== next.id,
+      )
+      raw.push(...simultaneous)
+    }
   } else {
     const session = name === 'get_exam_schedule'
     const [rows, coverageRows] = await Promise.all([
@@ -155,7 +183,11 @@ export async function runScheduleTool(
   }
 
   const { missingDays, sync } = coverage(scopes, start, end)
-  const available = reliableLessons(raw)
+  const available = reliableLessons(raw).filter(
+    ({ row }) =>
+      (!selection?.id || row.id === selection.id) &&
+      (!selection?.subject || row.subject_name === selection.subject),
+  )
   const lessons = args.firstExam
     ? available
         .filter(
@@ -192,6 +224,7 @@ export async function runScheduleTool(
       .filter(Boolean)
       .join(' · '),
   })
+  let referenced = lessons.length === 1 ? lessons[0] : undefined
   const firstLesson = lessons[0]
   const shownDate =
     firstLesson && name === 'get_next_lesson'
@@ -201,22 +234,22 @@ export async function runScheduleTool(
   const when = exactDay
     ? dayLabel(args.start)
     : dayLabel(start) + ' — ' + dayLabel(addCalendarDays(end, -1))
-  let text: string
-  let items: AssistantBlock['items'] = lessons.slice(0, 16).map(rowItem)
-  if (name === 'get_free_time') {
-    items = []
+  const windows: ScheduleFacts['windows'] = []
+  const freeItems: NonNullable<AssistantBlock['items']> = []
+  if (name === 'get_free_time' || collectFacts) {
     for (let d = start; d < end; d = addCalendarDays(d, 1)) {
       if (missingDays.includes(d)) continue
       const daily = lessons.filter((lesson) => moscowDate(lesson.start) === d)
       if (!daily.length) {
-        items.push({ title: dayLabel(d) + ' · занятий в расписании нет' })
+        freeItems.push({ title: dayLabel(d) + ' · занятий в расписании нет' })
         continue
       }
       let previousEnd = daily[0]?.end
       for (const lesson of daily.slice(1)) {
         if (!previousEnd) break
-        if (lesson.start > previousEnd)
-          items.push({
+        if (lesson.start > previousEnd) {
+          windows.push({ start: previousEnd, end: lesson.start })
+          freeItems.push({
             title:
               dayLabel(d) +
               ', ' +
@@ -224,13 +257,19 @@ export async function runScheduleTool(
               '–' +
               time.format(lesson.start),
             detail:
-              Math.round(
+              Math.floor(
                 (lesson.start.getTime() - previousEnd.getTime()) / 60_000,
               ) + ' мин между занятиями',
           })
+        }
         if (lesson.end > previousEnd) previousEnd = lesson.end
       }
     }
+  }
+  let text: string
+  let items: AssistantBlock['items'] = lessons.slice(0, 16).map(rowItem)
+  if (name === 'get_free_time') {
+    items = freeItems
     text = !sync
       ? 'На этот период расписание не импортировано, поэтому определить свободное время нельзя.'
       : items.length
@@ -242,6 +281,7 @@ export async function runScheduleTool(
     const selected = lessons.filter(({ start }) => start.toISOString() === slot)
     items = selected.map(rowItem)
     const first = selected[0]
+    referenced = selected.length === 1 ? first : undefined
     text = first
       ? args.ordinal +
         '-я пара ' +
@@ -263,6 +303,25 @@ export async function runScheduleTool(
         text.charAt(0).toLowerCase() +
         text.slice(1) +
         ' Номер пары может отличаться у твоей подгруппы.'
+  } else if (selection && !lessons.length) {
+    text =
+      'В актуальном расписании за этот период выбранное занятие не найдено.'
+  } else if (selection && referenced) {
+    const row = referenced.row
+    const detail =
+      selection.detail === 'teacher'
+        ? row.teacher_name
+          ? 'Преподаватель — ' + row.teacher_name
+          : 'Преподаватель в расписании не указан'
+        : selection.detail === 'location'
+          ? row.location_label
+            ? 'Место занятия — ' + row.location_label
+            : 'Место занятия в расписании не указано'
+          : dateLabel.format(referenced.start) +
+            ', ' +
+            timing(referenced) +
+            (row.location_label ? ' · ' + row.location_label : '')
+    text = row.subject_name + ' · ' + detail + '.'
   } else if (lessons.length) {
     const first = lessons[0]
     text =
@@ -304,6 +363,7 @@ export async function runScheduleTool(
       .flatMap(({ synced_at }) => (synced_at ? [synced_at] : []))
       .sort()
       .at(-1)
+  const stale = Boolean(saved && now.getTime() - Date.parse(saved) > maxAge)
   const note = [
     missingDays.length && sync ? 'Часть периода не покрыта импортом.' : '',
     unconfirmed
@@ -312,9 +372,7 @@ export async function runScheduleTool(
         : 'Подгруппа не подтверждена. Часть занятий может относиться к другой подгруппе.'
       : '',
     saved
-      ? (now.getTime() - Date.parse(saved) > maxAge
-          ? 'Данные могут быть устаревшими. '
-          : '') +
+      ? (stale ? 'Данные могут быть устаревшими. ' : '') +
         'Последнее обновление: ' +
         stamp.format(new Date(saved)) +
         ' (Москва).'
@@ -328,6 +386,23 @@ export async function runScheduleTool(
     .join(' ')
   return {
     text: note ? text + ' ' + note : text,
+    ...(collectFacts
+      ? {
+          facts: {
+            lessons: lessons.map((lesson) => lesson.row),
+            windows,
+            missingDays,
+            stale,
+            unconfirmed:
+              unconfirmed ||
+              raw.some(
+                (row) =>
+                  row.status === 'scheduled' &&
+                  !available.some((lesson) => lesson.row === row),
+              ),
+          },
+        }
+      : {}),
     metadata: {
       blocks: [
         {
@@ -351,6 +426,27 @@ export async function runScheduleTool(
           label.type === 'lesson' ? addCalendarDays(shownDate, 1) : args.end,
         group: student.group,
         topic: label.type,
+        tool: name,
+        lesson:
+          name !== 'get_free_time'
+            ? (referenced?.row.id ?? undefined)
+            : undefined,
+        subject:
+          name !== 'get_free_time'
+            ? (referenced?.row.subject_name ?? selection?.subject ?? undefined)
+            : undefined,
+        subjects:
+          name !== 'get_free_time'
+            ? [
+                ...new Set(
+                  lessons
+                    .slice(0, 16)
+                    .flatMap(({ row }) =>
+                      row.subject_name ? [row.subject_name] : [],
+                    ),
+                ),
+              ]
+            : undefined,
       },
     },
   }

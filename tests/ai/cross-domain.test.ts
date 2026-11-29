@@ -1,0 +1,333 @@
+import assert from 'node:assert/strict'
+import { test, type TestContext } from 'node:test'
+import {
+  crossDomainPlan,
+  createCrossDomainTools,
+} from '../../server/ai/cross-domain.ts'
+import { resolveFollowUp } from '../../server/ai/follow-up.ts'
+import { readAssistantMetadata } from '../../src/shared/lib/assistant-response.ts'
+import type { ScheduleEntry } from '../../src/entities/schedule/api/reader.ts'
+
+const now = new Date('2026-11-29T07:00:00Z')
+const signal = new AbortController().signal
+const url = new URL('https://project.supabase.co')
+const owner = 'verified-owner'
+const token = 'owner-jwt'
+const group = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+const subgroup = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
+const task = {
+  id: 'task',
+  title: 'Лабораторная работа',
+  status: 'pending',
+  priority: 'high',
+  due_at: '2026-11-30T08:00:00Z',
+}
+const classes: Partial<ScheduleEntry>[] = [
+  {
+    id: 'first',
+    starts_at: '2026-11-30T06:00:00Z',
+    ends_at: '2026-11-30T07:00:00Z',
+    status: 'scheduled',
+    audience: 'group',
+    subject_name: 'Математика',
+    location_label: 'ПК-201',
+  },
+  {
+    id: 'second',
+    starts_at: '2026-11-30T08:30:00Z',
+    ends_at: '2026-11-30T10:00:00Z',
+    status: 'scheduled',
+    audience: 'group',
+    subject_name: 'Физика',
+    location_label: 'А-110',
+  },
+]
+const coverage = [
+  {
+    period_start: '2026-11-29',
+    period_end: '2026-12-08',
+    last_synced_at: '2026-11-28T10:00:00Z',
+  },
+]
+
+function scenario(
+  t: TestContext,
+  options: {
+    schedule?: Partial<ScheduleEntry>[]
+    unavailable?: 'schedule' | 'tasks' | 'document'
+    empty?: boolean
+    unknown?: boolean
+    missing?: boolean
+    stale?: boolean
+  } = {},
+) {
+  t.mock.timers.enable({ apis: ['Date'], now })
+  const requests: URL[] = []
+  const called: string[] = []
+  const rows = options.schedule ?? classes
+  t.mock.method(
+    globalThis,
+    'fetch',
+    async (input: URL | string | Request, init: RequestInit) => {
+      const request = new URL(input instanceof Request ? input.url : input)
+      requests.push(request)
+      const current = new Headers(init.headers).get('authorization')
+      assert(current === 'Bearer ' + token || current === 'Bearer other-jwt')
+      const table = request.pathname.split('/').at(-1)
+      if (table === 'profiles') {
+        const queryOwner = current === 'Bearer ' + token ? owner : 'other-owner'
+        assert.equal(request.searchParams.get('id'), 'eq.' + queryOwner)
+        return Response.json(
+          queryOwner === owner
+            ? [
+                {
+                  group_id: group,
+                  subgroup_id: options.unknown ? null : subgroup,
+                },
+              ]
+            : [],
+        )
+      }
+      if (table === 'tasks') {
+        const queryOwner = current === 'Bearer ' + token ? owner : 'other-owner'
+        assert.equal(request.searchParams.get('owner_id'), 'eq.' + queryOwner)
+        assert.equal(request.searchParams.get('status'), 'eq.pending')
+        if (options.unavailable === 'tasks')
+          return Response.json({ message: 'temporary' }, { status: 503 })
+        return Response.json(
+          queryOwner === owner && !options.empty ? [task] : [],
+        )
+      }
+      assert.equal(current, 'Bearer ' + token)
+      if (table === 'academic_groups') {
+        assert.equal(request.searchParams.get('id'), 'eq.' + group)
+        return Response.json([{ code: '261-322' }])
+      }
+      if (table === 'academic_subgroups') {
+        assert.equal(request.searchParams.get('group_id'), 'eq.' + group)
+        return Response.json([{ id: subgroup }])
+      }
+      assert.equal(request.searchParams.get('group_id'), 'eq.' + group)
+      if (table === 'schedule_calendar') {
+        if (options.unavailable === 'schedule')
+          return Response.json({ message: 'temporary' }, { status: 503 })
+        if (!options.unknown)
+          assert.match(
+            request.searchParams.get('or') ?? '',
+            new RegExp(subgroup),
+          )
+        return Response.json(
+          request.searchParams.get('limit') === '1' ? rows.slice(0, 1) : rows,
+        )
+      }
+      if (table === 'schedule_sync_scopes')
+        return Response.json(
+          options.missing
+            ? []
+            : options.stale
+              ? [{ ...coverage[0], last_synced_at: '2026-11-01T00:00:00Z' }]
+              : coverage,
+        )
+      throw new Error('Unexpected table: ' + table)
+    },
+  )
+  const run = createCrossDomainTools(
+    url,
+    'sb_publishable_mock',
+    {
+      async selectScheduleFunction(_model, tool, args) {
+        called.push(tool.name)
+        assert.deepEqual(Object.keys(args), ['start', 'end'])
+        assert.doesNotMatch(
+          JSON.stringify({ tool, args }),
+          /verified-owner|owner-jwt|Лабораторная|261-322/,
+        )
+        return { name: tool.name, args: { ...args, owner_id: 'other-owner' } }
+      },
+    },
+    'mock',
+    async (accessToken) => {
+      assert.equal(accessToken, token)
+      if (options.unavailable === 'document') throw new Error('offline')
+      return {
+        text: 'Запрос через МФЦ.',
+        metadata: {
+          blocks: [
+            {
+              type: 'document',
+              title: 'Справка об обучении',
+              summary: 'Запрос через МФЦ',
+              href: '/documents',
+            },
+          ],
+          sources: [{ title: 'МФЦ', url: 'https://mospolytech.ru/' }],
+          context: { topic: 'document', document: 'enrollment-certificate' },
+        },
+      }
+    },
+  )
+  return {
+    requests,
+    called,
+    run: (query: string) => run(owner, token, query, signal),
+    other: (query: string) => run('other-owner', 'other-jwt', query, signal),
+  }
+}
+
+test('составные намерения распознают повестку, корпуса, окна для задач и справок', () => {
+  for (const [query, mode] of [
+    ['Что меня ждёт завтра?', 'agenda'],
+    ['Что у меня сегодня по учёбе?', 'agenda'],
+    ['Помоги спланировать завтрашний день.', 'agenda'],
+    ['Какие у меня пары и дедлайны на неделе?', 'agenda'],
+    ['Когда мне лучше выполнить лабораторную?', 'task_window'],
+    ['Успею ли я сделать задание между парами?', 'task_window'],
+    ['Где будет моя следующая пара?', 'next_campus'],
+    ['Как добраться до корпуса следующей пары?', 'next_campus'],
+    ['В каких корпусах у меня завтра занятия?', 'campus_day'],
+    ['Нужно ли мне завтра менять корпус?', 'campus_day'],
+    ['Когда у меня будет время получить справку?', 'document_window'],
+    ['Как получить справку и когда у меня окно?', 'document_window'],
+  ])
+    assert.equal(crossDomainPlan(query ?? '', now)?.mode, mode, query)
+  const tomorrow = crossDomainPlan('Помоги спланировать завтрашний день.', now)
+  assert(tomorrow && !('clarify' in tomorrow))
+  assert.deepEqual(tomorrow.args, { start: '2026-11-30', end: '2026-12-01' })
+  assert.equal(
+    crossDomainPlan('Что мне нужно сделать для получения справки?', now),
+    undefined,
+  )
+  assert.equal(
+    crossDomainPlan('Создай задачу на завтра между парами', now),
+    undefined,
+  )
+})
+
+test('расписание и дедлайны за московский день используют один вызов и восстанавливают обе карточки и контекст', async (t) => {
+  const { run, requests, called } = scenario(t)
+  const result = await run('Что меня ждёт завтра?')
+  const metadata = readAssistantMetadata(
+    JSON.parse(JSON.stringify(result?.metadata)),
+  )
+  assert.deepEqual(
+    metadata?.blocks.map((block) => block.type),
+    ['schedule', 'tasks'],
+  )
+  assert.deepEqual(called, ['get_study_agenda'])
+  assert.match(metadata?.blocks[1]?.items?.[0]?.detail ?? '', /11:00.*Высокий/)
+  assert.deepEqual(
+    requests
+      .find((request) => request.pathname.endsWith('/tasks'))
+      ?.searchParams.getAll('due_at'),
+    ['gte.2026-11-29T21:00:00.000Z', 'lt.2026-11-30T21:00:00.000Z'],
+  )
+  assert.equal(metadata?.context.compound, 'agenda')
+  assert.deepEqual(
+    resolveFollowUp(
+      'А когда у меня будет свободное время?',
+      { question: 'Что меня ждёт завтра?', answer: 'Готово', metadata },
+      now,
+    ),
+    {
+      kind: 'schedule',
+      intent: {
+        name: 'get_free_time',
+        args: { start: '2026-11-30', end: '2026-12-01' },
+      },
+    },
+  )
+})
+
+test('окно для задачи обрезается дедлайном, учитывает указанное время и уточняет неизвестную длительность', async (t) => {
+  const { run } = scenario(t)
+  const result = await run('Когда мне лучше выполнить лабораторную завтра?')
+  assert.match(result?.text ?? '', /Сколько времени тебе понадобится/)
+  const window = result?.metadata?.blocks.find(
+    (block) => block.type === 'free_time',
+  )?.items?.[0]
+  assert.match(window?.title ?? '', /10:00–11:00/)
+  assert.match(window?.detail ?? '', /60 мин/)
+  const another = await run(
+    'Успею ли я сделать задание завтра между парами? Нужно 90 минут.',
+  )
+  assert.match(another?.text ?? '', /не найдено подходящих окон/)
+  assert(!another?.metadata?.blocks.some((block) => block.type === 'free_time'))
+})
+
+test('ближайшая пара сопоставляется с корпусом, дневной переход вычисляется по расписанию', async (t) => {
+  const { run } = scenario(t)
+  const next = await run('Как добраться до корпуса следующей пары?')
+  assert.match(
+    next?.metadata?.blocks.find((block) => block.type === 'campus')?.summary ??
+      '',
+    /Корчагина, 22/,
+  )
+  assert.match(
+    next?.metadata?.blocks.find((block) => block.type === 'campus')
+      ?.routeHref ?? '',
+    /maps\/dir\//,
+  )
+  const day = await run('Нужно ли мне завтра менять корпус?')
+  assert.match(day?.text ?? '', /потребуется переход/)
+  assert.equal(
+    day?.metadata?.blocks.filter((block) => block.type === 'campus').length,
+    2,
+  )
+})
+
+test('для дистанционной пары не строится маршрут, а неподтверждённая подгруппа отмечается', async (t) => {
+  const { run } = scenario(t, {
+    unknown: true,
+    schedule: [
+      { ...classes[0], audience: 'unknown', location_label: 'Дистанционно' },
+    ],
+  })
+  const result = await run('Где будет моя следующая пара?')
+  assert.match(result?.text ?? '', /дистанционное.*не нужен/)
+  assert.match(result?.text ?? '', /Подгруппа не подтверждена/)
+  assert(!result?.metadata?.blocks.some((block) => block.type === 'campus'))
+})
+
+test('справка и свободное время сохраняются с источником и ограничением по доступности услуги', async (t) => {
+  const { run } = scenario(t)
+  const result = await run('Как получить справку завтра и когда у меня окно?')
+  assert.deepEqual(
+    result?.metadata?.blocks.map((block) => block.type),
+    ['free_time', 'document'],
+  )
+  assert.equal(result?.metadata?.context.document, 'enrollment-certificate')
+  assert.match(result?.text ?? '', /окно в расписании не подтверждает/)
+  assert(result?.metadata?.sources.some((source) => source.title === 'МФЦ'))
+})
+
+test('при сбое источника доступны дедлайны, у другого пользователя своё расписание и пустой список', async (t) => {
+  const { run, other } = scenario(t, { unavailable: 'schedule' })
+  const result = await run('Что меня ждёт завтра?')
+  assert.match(result?.text ?? '', /Расписание временно недоступно/)
+  assert.deepEqual(
+    result?.metadata?.blocks.map((block) => block.type),
+    ['tasks'],
+  )
+  const empty = await other('Что меня ждёт завтра?')
+  assert.match(empty?.text ?? '', /нет активных задач/)
+  assert.equal(empty?.metadata?.blocks.length, 0)
+  assert.doesNotMatch(JSON.stringify(empty), /Лабораторная/)
+})
+
+test('отсутствующий импорт отличается от пустых задач и отсутствия занятий', async (t) => {
+  const { run } = scenario(t, { empty: true, missing: true, schedule: [] })
+  const result = await run('Что меня ждёт завтра?')
+  assert.match(
+    result?.text ?? '',
+    /расписание на этот период не импортировано/i,
+  )
+  assert.match(result?.text ?? '', /нет активных задач/)
+  assert.doesNotMatch(result?.text ?? '', /занятий нет/)
+})
+
+test('устаревшее расписание не выдаёт маршрут к ближайшей паре', async (t) => {
+  const { run } = scenario(t, { stale: true })
+  const result = await run('Где будет моя следующая пара?')
+  assert.match(result?.text ?? '', /устаревшими/)
+  assert(!result?.metadata?.blocks.some((block) => block.type === 'campus'))
+})

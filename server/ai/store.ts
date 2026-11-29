@@ -1,4 +1,8 @@
-import type { AssistantMetadata } from '../../src/shared/lib/assistant-response.ts'
+import {
+  object,
+  readAssistantMetadata,
+  type AssistantMetadata,
+} from '../../src/shared/lib/assistant-response.ts'
 import {
   ChatError,
   type ChatMessage,
@@ -13,10 +17,16 @@ export interface Turn {
   text: string
   status: FinalStatus | 'pending'
   history: ChatMessage[]
+  metadata?: AssistantMetadata
 }
 
 export interface ChatStore {
   begin(ownerId: string, turn: TurnRequest): Promise<Turn>
+  previous?(
+    ownerId: string,
+    turn: TurnRequest,
+    signal: AbortSignal,
+  ): Promise<PreviousTurn | undefined>
   finish(
     ownerId: string,
     turn: TurnRequest,
@@ -25,6 +35,12 @@ export interface ChatStore {
     text: string,
     metadata?: AssistantMetadata,
   ): Promise<void>
+}
+
+export interface PreviousTurn {
+  question: string
+  answer: string
+  metadata?: AssistantMetadata
 }
 
 interface StoreConfig {
@@ -110,6 +126,37 @@ export function createChatStore(config: StoreConfig): ChatStore {
     return result
   }
 
+  async function ownedMessages(
+    ownerId: string,
+    chatId: string,
+    select: string,
+    filters: Record<string, string>,
+    signal?: AbortSignal,
+  ) {
+    const url = new URL('/rest/v1/chat_messages', config.supabaseUrl)
+    url.search = new URLSearchParams({
+      ...filters,
+      select: select + ',chats!inner(owner_id)',
+      chat_id: 'eq.' + chatId,
+      'chats.owner_id': 'eq.' + ownerId,
+    }).toString()
+    const timeout = AbortSignal.timeout(8_000)
+    try {
+      const response = await fetch(url, {
+        headers: { apikey: config.secretKey },
+        redirect: 'error',
+        signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+      })
+      if (!response.ok) throw new ChatError('storage_unavailable')
+      const rows: unknown = await response.json()
+      if (!Array.isArray(rows)) throw new ChatError('storage_unavailable')
+      return rows.map(object)
+    } catch {
+      signal?.throwIfAborted()
+      throw new ChatError('storage_unavailable')
+    }
+  }
+
   return {
     async begin(ownerId, turn) {
       const result = await rpc('begin_chat_turn', {
@@ -143,7 +190,53 @@ export function createChatStore(config: StoreConfig): ChatStore {
       ) {
         throw new ChatError('storage_unavailable')
       }
-      return { run, chatId, answerId, text, status, history }
+      let metadata: AssistantMetadata | undefined
+      if (!run && status === 'completed') {
+        const [answer] = await ownedMessages(
+          ownerId,
+          chatId,
+          'content,assistant_metadata',
+          {
+            id: 'eq.' + answerId,
+            reply_to: 'eq.' + turn.userMessageId,
+            role: 'eq.assistant',
+            status: 'eq.completed',
+            limit: '1',
+          },
+        )
+        if (answer?.content === text)
+          metadata = readAssistantMetadata(answer.assistant_metadata)
+      }
+      return { run, chatId, answerId, text, status, history, metadata }
+    },
+    async previous(ownerId, turn, signal) {
+      const messages = await ownedMessages(
+        ownerId,
+        turn.chatId,
+        'id,role,content,status,reply_to,assistant_metadata',
+        { order: 'created_at.desc,id.desc', limit: '4' },
+        signal,
+      )
+      const current = messages.findIndex(
+        (row) => row.id === turn.userMessageId && row.role === 'user',
+      )
+      if (current < 0) return undefined
+      const answer = messages[current + 1]
+      const question = messages[current + 2]
+      if (
+        question?.role !== 'user' ||
+        answer?.role !== 'assistant' ||
+        answer.status !== 'completed' ||
+        answer.reply_to !== question.id ||
+        typeof question.content !== 'string' ||
+        typeof answer.content !== 'string'
+      )
+        return undefined
+      return {
+        question: question.content,
+        answer: answer.content,
+        metadata: readAssistantMetadata(answer.assistant_metadata),
+      }
     },
     async finish(ownerId, turn, answerId, status, text, metadata) {
       const payload = {

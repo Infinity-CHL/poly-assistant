@@ -218,7 +218,6 @@ test('backend берёт группу и подтверждённую подгр
   const answer = await assistant(
     'owner',
     'student-jwt',
-    'chat',
     'Покажи расписание на 2026-11-30',
     new AbortController().signal,
   )

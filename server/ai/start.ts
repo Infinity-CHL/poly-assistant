@@ -1,9 +1,11 @@
+import { createCrossDomainTools } from './cross-domain.ts'
 import { loadAssistantConfig, loadGigaChatConfig } from './config.ts'
 import { createEngine } from './engine.ts'
 import { createAssistantServer } from './http.ts'
 import { createGigaChatClient } from './providers/gigachat.ts'
 import { createKnowledgeRetrieval } from './knowledge/rag.ts'
 import { createScheduleIntelligence } from './schedule/intelligence.ts'
+import { createStudentIntelligence } from './student/intelligence.ts'
 import { createChatStore } from './store.ts'
 import { ChatError } from './types.ts'
 
@@ -16,18 +18,32 @@ function loadDependencies() {
       console.error(
         'Укажи серверный SUPABASE_SECRET_KEY в .env.server.local для истории чата.',
       )
+    const retrieveKnowledge = createKnowledgeRetrieval(
+      config.supabaseUrl,
+      config.publishableKey,
+    )
     return {
       ...settings,
+      crossDomain: createCrossDomainTools(
+        config.supabaseUrl,
+        config.publishableKey,
+        provider,
+        config.model,
+        retrieveKnowledge,
+      ),
+      student: createStudentIntelligence(
+        config.supabaseUrl,
+        config.publishableKey,
+        provider,
+        config.model,
+      ),
       schedule: createScheduleIntelligence(
         config.supabaseUrl,
         config.publishableKey,
         provider,
         config.model,
       ),
-      retrieveKnowledge: createKnowledgeRetrieval(
-        config.supabaseUrl,
-        config.publishableKey,
-      ),
+      retrieveKnowledge,
       store: secretKey
         ? createChatStore({ ...settings, secretKey })
         : undefined,

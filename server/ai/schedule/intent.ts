@@ -77,10 +77,18 @@ export function scheduleIntent(
   previous?: AssistantMetadata['context'],
 ): ScheduleIntent | undefined {
   const text = query.toLowerCase().replaceAll('ё', 'е').trim()
+  const contextualOrdinal =
+    previous?.date &&
+    /^(?:а\s+)?(?:во сколько|когда|где|кто ведет|аудитория)\s/u.test(text)
   const ordinalWord =
-    /(?:^|\s)(перв\p{L}*|втор\p{L}*|трет\p{L}*|четверт\p{L}*|пят\p{L}*|шест\p{L}*|седьм\p{L}*|восьм\p{L}*|[1-8](?:-я|-ой)?)\s+пар/u.exec(
+    (/(?:^|\s)(перв\p{L}*|втор\p{L}*|трет\p{L}*|четверт\p{L}*|пят\p{L}*|шест\p{L}*|седьм\p{L}*|восьм\p{L}*|[1-8](?:-я|-ой)?)\s+пар/u.exec(
       text,
-    )?.[1]
+    ) ??
+      (contextualOrdinal
+        ? /(?:^|\s)(перв\p{L}*|втор\p{L}*|трет\p{L}*|четверт\p{L}*|пят\p{L}*|шест\p{L}*|седьм\p{L}*|восьм\p{L}*|[1-8](?:-я|-ой)?)[?!.\s]*$/u.exec(
+            text,
+          )
+        : null))?.[1]
   const ordinal = ordinalWord
     ? /^\d/.test(ordinalWord)
       ? Number(ordinalWord[0])
@@ -182,14 +190,14 @@ export function scheduleIntent(
   const name =
     free || (scheduleFollow && previous?.topic === 'free_time')
       ? 'get_free_time'
-      : exam
+      : exam || (scheduleFollow && previous?.tool === 'get_exam_schedule')
         ? 'get_exam_schedule'
         : next && !ordinal
           ? 'get_next_lesson'
           : 'get_schedule'
   const end = addCalendarDays(
     start,
-    name === 'get_exam_schedule' && !explicit && !relative && !week
+    name === 'get_exam_schedule' && !explicit && !relative && !week && !ordinal
       ? 120
       : week
         ? 7
