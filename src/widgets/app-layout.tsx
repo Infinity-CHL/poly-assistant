@@ -66,6 +66,7 @@ function MenuLinks({
           <NavLink
             to={to}
             end={to === routes.home}
+            aria-label={mobile && icon === 'persona' ? label : undefined}
             className={({ isActive }) =>
               cn(
                 'flex min-w-0 items-center rounded-lg',
@@ -85,7 +86,7 @@ function MenuLinks({
                 {icon === 'persona' ? (
                   <PolyPersona
                     state="greeting"
-                    size={mobile ? 34 : 27}
+                    size={mobile ? 42 : 27}
                     className="-my-0.5"
                   />
                 ) : (
@@ -95,7 +96,7 @@ function MenuLinks({
                     className="size-[22px]"
                   />
                 )}
-                <span>{label}</span>
+                {(!mobile || icon !== 'persona') && <span>{label}</span>}
               </>
             )}
           </NavLink>
@@ -183,13 +184,6 @@ export function AppLayout() {
       </aside>
       <header className="app-header border-b border-border bg-surface">
         <div className="mx-auto flex min-h-16 max-w-[69rem] items-center justify-between gap-3">
-          <Link
-            to={routes.home}
-            className="inline-flex shrink-0 rounded-md lg:hidden"
-            aria-label={brand.displayName + ' — главная'}
-          >
-            <BrandLogo />
-          </Link>
           <HeaderTitle className="min-w-0 text-sm font-semibold wrap-anywhere">
             {title}
           </HeaderTitle>

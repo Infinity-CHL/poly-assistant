@@ -17,7 +17,7 @@ import {
   moscowClock,
 } from '@/shared/lib/student-date'
 import { universityLinks } from '@/shared/lib/university-links'
-import { Button } from '@/shared/ui/button'
+import { Button, IconButton } from '@/shared/ui/button'
 import { Icon, type IconName } from '@/shared/ui/icon'
 import { SectionHeader } from '@/shared/ui/page-heading'
 import { PolyPersona } from '@/shared/ui/poly-persona'
@@ -92,29 +92,36 @@ export default function HomePage() {
 
   return (
     <div className="grid gap-6 lg:gap-8">
-      <header>
-        <time
-          dateTime={moscowDay(now)}
-          className="mb-2 block text-sm font-medium text-muted-foreground first-letter:uppercase"
-        >
-          {moscowDateLabel(now)}
-        </time>
-        <h1 className="text-display font-semibold tracking-tight wrap-anywhere">
-          {greetStudent(now)}
-          {profile?.display_name ? ', ' + profile.display_name : ''}
-        </h1>
-        <div className="mt-3">
-          <Badge tone="brand">
-            {group.isPending
-              ? 'Загружаем группу…'
-              : group.data
-                ? 'Группа ' + group.data.code
-                : 'Группа недоступна'}
-          </Badge>
+      <header className="flex items-center gap-3 sm:gap-6">
+        <div className="min-w-0 flex-1">
+          <time
+            dateTime={moscowDay(now)}
+            className="mb-2 block text-sm font-medium text-muted-foreground first-letter:uppercase"
+          >
+            {moscowDateLabel(now)}
+          </time>
+          <h1 className="text-display font-semibold tracking-tight wrap-anywhere">
+            {greetStudent(now)}
+            {profile?.display_name ? ', ' + profile.display_name : ''}
+          </h1>
+          <div className="mt-3">
+            <Badge tone="brand">
+              {group.isPending
+                ? 'Загружаем группу…'
+                : group.data
+                  ? 'Группа ' + group.data.code
+                  : 'Группа недоступна'}
+            </Badge>
+          </div>
         </div>
+        <PolyPersona
+          state="greeting"
+          size={112}
+          className="w-20 shrink-0 sm:w-28"
+        />
       </header>
-      <section className="relative isolate flex min-h-56 items-center overflow-hidden rounded-xl bg-assistant-surface px-4 py-6 sm:min-h-64 sm:px-8 lg:px-10">
-        <div className="relative z-10 min-w-0 max-w-[72%] md:max-w-lg">
+      <section className="rounded-xl bg-assistant-surface px-4 py-6 sm:px-8 lg:px-10">
+        <div className="min-w-0 max-w-lg">
           <h2 className="text-h1 font-semibold tracking-tight">
             {brand.assistantName} рядом
           </h2>
@@ -122,7 +129,7 @@ export default function HomePage() {
             Пары, справки и жизнь в Политехе в одном месте.
           </p>
           <form
-            className="mt-4 grid min-w-0 justify-items-start gap-2"
+            className="mt-4 flex min-w-0 items-center rounded-full border border-control-border bg-surface p-1 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-focus"
             onSubmit={(event) => {
               event.preventDefault()
               void navigate(routes.assistant)
@@ -134,25 +141,19 @@ export default function HomePage() {
             <Input
               id="home-assistant-draft"
               placeholder="Напиши вопрос…"
+              className="flex-1 rounded-full border-0 bg-transparent focus-visible:outline-none"
               value={draft}
               maxLength={maxMessageLength}
               onChange={(event) => setDraft(event.target.value)}
             />
-            <Button type="submit">
-              Спроси {brand.assistantName}
-              <Icon name="arrow" className="size-4" />
-            </Button>
+            <IconButton
+              type="submit"
+              variant="default"
+              aria-label="Отправить вопрос Поли"
+            >
+              <Icon name="send" />
+            </IconButton>
           </form>
-        </div>
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute right-0 bottom-4 grid h-full w-[44%] place-items-end text-accent-foreground sm:inset-y-0 sm:right-4 sm:place-items-center"
-        >
-          <PolyPersona
-            state="greeting"
-            size={230}
-            className="relative w-full max-w-30 sm:max-w-56"
-          />
         </div>
       </section>
       <section>

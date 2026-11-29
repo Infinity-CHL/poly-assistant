@@ -88,9 +88,7 @@ export function CredentialsForm({ mode }: { mode: Mode }) {
 
   return (
     <section className="space-y-5">
-      {(registration || mode === 'login') && (
-        <PolyPersona state="greeting" size={72} className="-mb-2 lg:hidden" />
-      )}
+      <PolyPersona state="greeting" size={72} className="-mb-2" />
       <h1 className="text-h1 font-semibold tracking-tight">{titles[mode]}</h1>
       {!auth.configured && <p role="alert">Вход сейчас недоступен.</p>}
       {message && (
