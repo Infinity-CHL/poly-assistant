@@ -1,4 +1,9 @@
 import {
+  uuidPattern as uuid,
+  type TaskActionRequest,
+} from '../../src/shared/lib/task-action.ts'
+import { object } from '../../src/shared/lib/assistant-response.ts'
+import {
   ChatError,
   type ChatMessage,
   type ProviderMessage,
@@ -10,6 +15,12 @@ const writeTasks =
 const send =
   /(?:^|[^\p{L}])(?:отправь|подай|закажи|оформи|напомни|поставь|запланируй)\s+(?:.{0,40}?\s)?(?:уведомлени\p{L}*|напоминани\p{L}*|заявлени\p{L}*|справк\p{L}*|сообщени\p{L}*)(?=$|[^\p{L}])/u
 
+export function unsupportedExternalAction(query: string) {
+  const text = query.normalize('NFKC').toLocaleLowerCase('ru').trim()
+  if (!/^(?:а\s+)?как\s+/u.test(text) && send.test(text))
+    return 'Я могу подсказать порядок действий. Отправка заявлений, заказ справок и настройка напоминаний через чат пока недоступны.'
+}
+
 export function unsupportedAction(query: string) {
   const text = query.normalize('NFKC').toLocaleLowerCase('ru')
   if (
@@ -19,11 +30,26 @@ export function unsupportedAction(query: string) {
     return undefined
   if (writeTasks.test(text))
     return 'Через чат можно посмотреть задачи. Чтобы добавить или изменить их, открой раздел «Задачи».'
-  if (send.test(text))
-    return 'Я могу подсказать порядок действий. Отправка заявлений, заказ справок и настройка напоминаний через чат пока недоступны.'
+  return unsupportedExternalAction(query)
 }
 
-const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
+export function readTaskActionRequest(input: unknown): TaskActionRequest {
+  const { chatId, answerId, actionId, decision, ...extra } = object(input)
+  if (
+    Object.keys(extra).length ||
+    typeof chatId !== 'string' ||
+    typeof answerId !== 'string' ||
+    typeof actionId !== 'string' ||
+    !uuid.test(chatId) ||
+    !uuid.test(answerId) ||
+    !uuid.test(actionId) ||
+    (decision !== 'confirm' &&
+      decision !== 'confirm_delete' &&
+      decision !== 'cancel')
+  )
+    throw new ChatError('invalid_request')
+  return { chatId, answerId, actionId, decision }
+}
 
 export function readTurn(input: unknown, maxChars: number): TurnRequest {
   if (!input || typeof input !== 'object' || Array.isArray(input))

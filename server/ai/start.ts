@@ -5,6 +5,7 @@ import { createAssistantServer } from './http.ts'
 import { createGigaChatClient } from './providers/gigachat.ts'
 import { createKnowledgeRetrieval } from './knowledge/rag.ts'
 import { createScheduleIntelligence } from './schedule/intelligence.ts'
+import { createTaskActionProposer } from './student/task-actions.ts'
 import { createStudentIntelligence } from './student/intelligence.ts'
 import { createChatStore } from './store.ts'
 import { ChatError } from './types.ts'
@@ -24,6 +25,15 @@ function loadDependencies() {
     )
     return {
       ...settings,
+      taskActions:
+        secretKey && process.env.ASSISTANT_TASK_ACTIONS_ENABLED === 'true'
+          ? createTaskActionProposer(
+              config.supabaseUrl,
+              config.publishableKey,
+              provider,
+              config.model,
+            )
+          : undefined,
       crossDomain: createCrossDomainTools(
         config.supabaseUrl,
         config.publishableKey,

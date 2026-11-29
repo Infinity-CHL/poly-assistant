@@ -1,4 +1,5 @@
 import { readAssistantMetadata } from '../../../shared/lib/assistant-response.ts'
+import type { TaskActionRequest } from '../../../shared/lib/task-action.ts'
 import { readEventData } from '../../../shared/lib/event-stream.ts'
 import type {
   ChatErrorCode,
@@ -155,4 +156,26 @@ export async function stopAnswer(attemptId: string, token: string | undefined) {
     token,
     AbortSignal.timeout(6_000),
   )
+}
+
+export async function decideTaskAction(
+  input: TaskActionRequest,
+  token: string | undefined,
+) {
+  const response = await request(
+    '/api/assistant/actions/decide',
+    input,
+    token,
+    AbortSignal.timeout(12_000),
+  )
+  const value: unknown = await response.json()
+  const metadata = isRecord(value)
+    ? readAssistantMetadata(value.metadata)
+    : undefined
+  if (
+    metadata?.taskAction?.id !== input.actionId ||
+    metadata.taskAction.state === 'awaiting_confirmation'
+  )
+    throw new AssistantRequestError('storage_unavailable')
+  return { metadata, action: metadata.taskAction }
 }

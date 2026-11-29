@@ -1,3 +1,4 @@
+import type { TaskActionRequest } from '../../src/shared/lib/task-action.ts'
 import {
   object,
   readAssistantMetadata,
@@ -21,6 +22,10 @@ export interface Turn {
 }
 
 export interface ChatStore {
+  decideTaskAction?(
+    ownerId: string,
+    request: TaskActionRequest,
+  ): Promise<AssistantMetadata>
   begin(ownerId: string, turn: TurnRequest): Promise<Turn>
   previous?(
     ownerId: string,
@@ -208,6 +213,19 @@ export function createChatStore(config: StoreConfig): ChatStore {
           metadata = readAssistantMetadata(answer.assistant_metadata)
       }
       return { run, chatId, answerId, text, status, history, metadata }
+    },
+    async decideTaskAction(ownerId, request) {
+      const result = await rpc('decide_assistant_task_action', {
+        p_owner: ownerId,
+        p_chat: request.chatId,
+        p_answer: request.answerId,
+        p_action: request.actionId,
+        p_decision: request.decision,
+      })
+      const metadata = readAssistantMetadata(result)
+      if (metadata?.taskAction?.id !== request.actionId)
+        throw new ChatError('storage_unavailable')
+      return metadata
     },
     async previous(ownerId, turn, signal) {
       const messages = await ownedMessages(

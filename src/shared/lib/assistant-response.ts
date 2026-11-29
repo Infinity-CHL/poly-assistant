@@ -1,3 +1,5 @@
+import { readTaskAction, type TaskAction } from './task-action.ts'
+
 export type BlockKind =
   'schedule' | 'lesson' | 'tasks' | 'document' | 'campus' | 'free_time'
 
@@ -35,6 +37,7 @@ export interface AssistantSource {
   verifiedOn?: string
 }
 export interface AssistantMetadata {
+  taskAction?: TaskAction
   blocks: AssistantBlock[]
   sources: AssistantSource[]
   context: {
@@ -56,6 +59,7 @@ export interface AssistantMetadata {
     subject?: string
     subjects?: string[]
     taskIds?: string[]
+    taskClarification?: 'date' | 'title' | 'target'
     documentIds?: string[]
   }
 }
@@ -173,6 +177,7 @@ export function readAssistantMetadata(
       ? value.slice(0, size).flatMap((item) => short(item, limit) ?? [])
       : undefined
   return {
+    taskAction: readTaskAction(data.taskAction),
     blocks,
     sources,
     context: {
@@ -190,6 +195,12 @@ export function readAssistantMetadata(
       subject: short(context.subject, 240),
       subjects: list(context.subjects, 240, 16),
       taskIds: list(context.taskIds, 80, 12),
+      taskClarification:
+        context.taskClarification === 'date' ||
+        context.taskClarification === 'title' ||
+        context.taskClarification === 'target'
+          ? context.taskClarification
+          : undefined,
       documentIds: list(context.documentIds, 100, 2),
       periodEnd:
         typeof context.periodEnd === 'string'

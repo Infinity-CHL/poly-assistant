@@ -6,13 +6,26 @@ import {
 } from 'node:http'
 import { mayNeedPrevious, resolveFollowUp } from './follow-up.ts'
 import type { createCrossDomainTools } from './cross-domain.ts'
-import { readTurn, unsupportedAction } from './context.ts'
+import {
+  readTaskActionRequest,
+  readTurn,
+  unsupportedAction,
+  unsupportedExternalAction,
+} from './context.ts'
 import type { createEngine } from './engine.ts'
-import type { AssistantMetadata } from '../../src/shared/lib/assistant-response.ts'
+import {
+  readAssistantMetadata,
+  type AssistantMetadata,
+} from '../../src/shared/lib/assistant-response.ts'
 import {
   asksUniversityKnowledge,
   type createKnowledgeRetrieval,
 } from './knowledge/rag.ts'
+import {
+  taskCommand,
+  taskClarification,
+  type createTaskActionProposer,
+} from './student/task-actions.ts'
 import type { createStudentIntelligence } from './student/intelligence.ts'
 import type { createScheduleIntelligence } from './schedule/intelligence.ts'
 import type { ChatStore } from './store.ts'
@@ -33,6 +46,7 @@ interface AssistantDependencies {
   schedule?: ReturnType<typeof createScheduleIntelligence>
   student?: ReturnType<typeof createStudentIntelligence>
   crossDomain?: ReturnType<typeof createCrossDomainTools>
+  taskActions?: ReturnType<typeof createTaskActionProposer>
 }
 
 const errors: Record<ChatErrorCode, readonly [number, string]> = {
@@ -136,7 +150,8 @@ export function createAssistantServer(
       }
 
       const stop = request.url === '/api/assistant/chat/stop'
-      if (!stop && request.url !== '/api/assistant/chat') {
+      const action = request.url === '/api/assistant/actions/decide'
+      if (!stop && !action && request.url !== '/api/assistant/chat') {
         return json(response, 404, {
           code: 'invalid_request',
           message: 'Маршрут не найден.',
@@ -180,6 +195,16 @@ export function createAssistantServer(
         if (active?.attemptId === input.attemptId) active.cancel.abort()
         response.writeHead(204)
         return response.end()
+      }
+
+      if (action) {
+        if (!deps.taskActions || !deps.store?.decideTaskAction)
+          throw new ChatError('missing_configuration')
+        const metadata = await deps.store.decideTaskAction(
+          owner,
+          readTaskActionRequest(input),
+        )
+        return json(response, 200, { metadata })
       }
 
       const turn = readTurn(input, deps.messageChars)
@@ -227,17 +252,42 @@ export function createAssistantServer(
           const query = saved.history.at(-1)?.content ?? ''
           const { chat, retrieveKnowledge, schedule, student, crossDomain } =
             deps
+          const command = taskCommand(query)
+          const taskActions = deps.taskActions
           const accessToken = token
           const verifiedOwner = owner
           const previous =
-            !turn.newChat && mayNeedPrevious(query)
+            !turn.newChat &&
+            (mayNeedPrevious(query) ||
+              Boolean(taskActions && (command || taskClarification(query))))
               ? await deps.store?.previous?.(verifiedOwner, turn, signal)
               : undefined
           const followUp = resolveFollowUp(query, previous, new Date())
           async function* answer() {
+            // Unsupported external actions remain read-only. Task commands produce proposals.
             const refusal = unsupportedAction(query)
-            if (refusal) {
-              yield refusal
+            const requested = command ?? taskClarification(query, previous)
+            if (
+              taskActions &&
+              typeof requested === 'object' &&
+              !unsupportedExternalAction(query)
+            ) {
+              const proposal = await taskActions(
+                verifiedOwner,
+                accessToken,
+                requested,
+                previous,
+                signal,
+              )
+              metadata = proposal.metadata
+              yield proposal.text
+              return
+            }
+            if (refusal || command) {
+              yield (
+                refusal ??
+                'Действия с задачами через чат пока недоступны. Открой раздел «Задачи».'
+              )
               return
             }
             const combined = await crossDomain?.(
@@ -350,7 +400,14 @@ export function createAssistantServer(
           text,
           metadata,
         )
-        emit({ type: 'end', status, code, metadata })
+        emit({
+          type: 'end',
+          status,
+          code,
+          metadata: metadata?.taskAction
+            ? readAssistantMetadata(metadata)
+            : metadata,
+        })
         response.end()
       } finally {
         active = undefined

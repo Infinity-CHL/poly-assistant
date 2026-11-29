@@ -84,7 +84,7 @@ async function start(
   store: ChatStore,
   routes: Pick<
     NonNullable<Parameters<typeof createAssistantServer>[0]>,
-    'crossDomain' | 'student' | 'schedule' | 'retrieveKnowledge'
+    'crossDomain' | 'student' | 'schedule' | 'retrieveKnowledge' | 'taskActions'
   > = {},
 ) {
   const server = createAssistantServer(
@@ -120,7 +120,7 @@ async function start(
     suffix = '',
     origin = 'http://localhost:5173',
   ) =>
-    fetch(url + suffix, {
+    fetch(suffix.startsWith('/api/') ? new URL(suffix, url) : url + suffix, {
       method: 'POST',
       headers: {
         Authorization: 'Bearer ' + token,
@@ -480,4 +480,89 @@ test('адаптер GigaChat использует один запрос ген�
   })
   await assert.rejects(broken.next(), { code: 'provider_unavailable' })
   assert.equal(calls, 3)
+})
+
+test('HTTP отделяет предложение от решения, проверяет сессию и не повторяет обращение к модели', async (t) => {
+  const answerId = '55555555-5555-4555-8555-555555555555'
+  const actionId = '66666666-6666-4666-8666-666666666666'
+  const proposal: AssistantMetadata = {
+    blocks: [],
+    sources: [],
+    context: { topic: 'tasks' },
+    taskAction: {
+      id: actionId,
+      kind: 'create_task',
+      state: 'awaiting_confirmation',
+      expiresAt: new Date(Date.now() + 60000).toISOString(),
+      before: null,
+      after: {
+        title: 'Отчёт',
+        dueAt: null,
+        priority: 'normal',
+        status: 'pending',
+      },
+    },
+  }
+  let proposals = 0
+  let decisions = 0
+  const post = await start(
+    t,
+    () => assert.fail('Общая генерация для действия запрещена'),
+    {
+      begin: async (_owner, turn) => ({
+        chatId,
+        answerId,
+        run: true,
+        status: 'pending',
+        text: '',
+        history: [{ role: 'user', content: turn.text ?? '' }],
+      }),
+      finish: async (_owner, _turn, _id, status, _text, metadata) => {
+        assert.equal(status, 'completed')
+        assert.deepEqual(metadata, proposal)
+      },
+      async decideTaskAction(owner, input) {
+        assert.equal(owner, 'owner')
+        assert.equal(input.actionId, actionId)
+        assert.equal(input.decision, 'confirm')
+        decisions++
+        assert(proposal.taskAction)
+        return {
+          ...proposal,
+          taskAction: { ...proposal.taskAction, state: 'completed' },
+        }
+      },
+    },
+    {
+      taskActions: async (owner, token, command) => {
+        assert.equal(owner, 'owner')
+        assert.equal(token, 'owner.test.jwt')
+        assert.equal(command.kind, 'create_task')
+        proposals++
+        return { text: 'Проверь предложение', metadata: proposal }
+      },
+    },
+  )
+  const original = await framesOf(
+    await post({ ...input, text: 'Добавь задачу Отчёт' }),
+  )
+  assert.deepEqual(original.at(-1), {
+    type: 'end',
+    status: 'completed',
+    metadata: proposal,
+  })
+  assert.equal(decisions, 0)
+  const request = { chatId, answerId, actionId, decision: 'confirm' }
+  const path = '/api/assistant/actions/decide'
+  const wrong = await post(request, 'other.test.jwt', path)
+  assert.equal(wrong.status, 403)
+  await wrong.json()
+  const forged = await post({ ...request, ownerId: 'other' }, undefined, path)
+  assert.equal(forged.status, 400)
+  await forged.json()
+  const done = await post(request, undefined, path)
+  assert.equal(done.status, 200)
+  assert.equal((await done.json()).metadata.taskAction.state, 'completed')
+  assert.equal(proposals, 1)
+  assert.equal(decisions, 1)
 })

@@ -2,9 +2,13 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { matchPath, useLocation, useNavigate } from 'react-router'
 import type { AssistantMetadata } from '@/shared/lib/assistant-response'
+import { tasksKey } from '@/entities/task'
+import { inboxKey } from '@/entities/notification'
+import type { TaskActionDecision } from '@/shared/lib/task-action'
 import { routes } from '@/shared/config/routes'
 import {
   AssistantRequestError,
+  decideTaskAction,
   maxMessageLength,
   stopAnswer,
   streamAnswer,
@@ -260,7 +264,33 @@ export function useChat(ownerId: string, accessToken: string | undefined) {
     retry: () => {
       if (retry) void submit(retry)
     },
-    regenerateId: last?.role === 'assistant' ? last.reply_to : null,
+    regenerateId:
+      last?.role === 'assistant' && !last.metadata?.taskAction
+        ? last.reply_to
+        : null,
+    decideAction: async (
+      answerId: string,
+      actionId: string,
+      decision: TaskActionDecision,
+    ) => {
+      if (!chatId) throw new AssistantRequestError('chat_not_found')
+      try {
+        const { metadata, action } = await decideTaskAction(
+          { chatId, answerId, actionId, decision },
+          accessToken,
+        )
+        cache.setQueryData<TranscriptMessage[]>(chatKey, (previous) =>
+          previous?.map((message) =>
+            message.id === answerId ? { ...message, metadata } : message,
+          ),
+        )
+        return action
+      } finally {
+        void cache.invalidateQueries({ queryKey: chatKey })
+        void cache.invalidateQueries({ queryKey: tasksKey(ownerId) })
+        void cache.invalidateQueries({ queryKey: inboxKey(ownerId) })
+      }
+    },
     rename: async (id: string, title: string) => {
       await renameChat(ownerId, id, title)
       await invalidate(id)

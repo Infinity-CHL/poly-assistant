@@ -8,6 +8,8 @@ import { ChatHistory, Modal } from './chat-history'
 import type { AssistantMetadata } from '@/shared/lib/assistant-response'
 import { StudentCards } from './student-cards'
 import { KnowledgeCards } from './knowledge-cards'
+import { TaskActionCard } from './task-action-card'
+import type { TaskAction, TaskActionDecision } from '@/shared/lib/task-action'
 import { AssistantMarkdown } from './markdown'
 
 const suggested = [
@@ -44,14 +46,20 @@ function Answer({
   status,
   streaming,
   regenerate,
+  decideAction,
 }: {
   content: string
   metadata?: AssistantMetadata
   status: string
   streaming: boolean
   regenerate?: () => void
+  decideAction?: (
+    actionId: string,
+    decision: TaskActionDecision,
+  ) => Promise<TaskAction>
 }) {
   const [copied, setCopied] = useState('')
+  const action = metadata?.taskAction
   const message =
     status === 'interrupted'
       ? 'Генерация остановлена.'
@@ -67,6 +75,17 @@ function Answer({
         <>
           <StudentCards metadata={metadata} />
           <KnowledgeCards metadata={metadata} />
+          {action && (
+            <TaskActionCard
+              key={action.id}
+              action={action}
+              decide={
+                decideAction
+                  ? (decision) => decideAction(action.id, decision)
+                  : undefined
+              }
+            />
+          )}
         </>
       )}
       {message && (
@@ -127,6 +146,7 @@ export function AssistantView() {
     retry,
     canRetry,
     regenerateId,
+    decideAction,
   } = useAssistantChat()
   const [desktopHistory, setDesktopHistory] = useState(true)
   const [mobileHistory, setMobileHistory] = useState(false)
@@ -236,6 +256,12 @@ export function AssistantView() {
                   <Answer
                     key={message.id + ':' + message.status}
                     content={message.content}
+                    decideAction={
+                      chatId
+                        ? (actionId, decision) =>
+                            decideAction(message.id, actionId, decision)
+                        : undefined
+                    }
                     status={message.status}
                     metadata={message.metadata}
                     streaming={
