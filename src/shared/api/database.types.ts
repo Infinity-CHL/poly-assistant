@@ -14,6 +14,18 @@ export type Database = {
   }
   public: {
     Tables: {
+      app_releases: {
+        Row: { version: string; sha: string; title: string; summary: string; notes: Json; beta: boolean; published_at: string }
+        Insert: { version: string; sha: string; title: string; summary: string; notes: Json; beta?: boolean; published_at?: string }
+        Update: never
+        Relationships: []
+      }
+      app_release_reads: {
+        Row: { owner_id: string; version: string }
+        Insert: { owner_id?: string; version: string }
+        Update: never
+        Relationships: [{ foreignKeyName: 'app_release_reads_version_fkey'; columns: ['version']; isOneToOne: false; referencedRelation: 'app_releases'; referencedColumns: ['version'] }]
+      }
       academic_groups: {
         Row: {
           code: string
@@ -359,6 +371,7 @@ export type Database = {
       }
       profiles: {
         Row: {
+          avatar_path: string | null
           created_at: string
           display_name: string | null
           group_id: string | null
@@ -367,6 +380,7 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          avatar_path?: string | null
           created_at?: string
           display_name?: string | null
           group_id?: string | null
@@ -375,6 +389,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          avatar_path?: string | null
           created_at?: string
           display_name?: string | null
           group_id?: string | null

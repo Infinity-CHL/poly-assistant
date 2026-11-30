@@ -1,4 +1,4 @@
-import type { ComponentProps } from 'react'
+import { useLayoutEffect, useRef, type ComponentProps } from 'react'
 import { cn } from '@/shared/lib/utils'
 
 export function Card({ className, ...props }: ComponentProps<'div'>) {
@@ -43,10 +43,12 @@ export function Avatar({
   name,
   className,
   decorative = true,
+  image,
 }: {
   name?: string | null
   className?: string
   decorative?: boolean
+  image?: Blob
 }) {
   const initials =
     name
@@ -60,11 +62,26 @@ export function Avatar({
     <span
       aria-hidden={decorative || undefined}
       className={cn(
-        'grid size-9 place-items-center rounded-full bg-accent text-sm font-semibold text-accent-foreground',
+        'grid size-9 shrink-0 place-items-center overflow-hidden rounded-full bg-accent text-sm font-semibold text-accent-foreground',
         className,
       )}
     >
-      {initials}
+      {image ? <AvatarPhoto image={image} /> : initials}
     </span>
   )
+}
+
+function AvatarPhoto({ image }: { image: Blob }) {
+  const ref = useRef<HTMLImageElement>(null)
+  useLayoutEffect(() => {
+    const node = ref.current
+    if (!node) return
+    const url = URL.createObjectURL(image)
+    node.src = url
+    return () => {
+      node.removeAttribute('src')
+      URL.revokeObjectURL(url)
+    }
+  }, [image])
+  return <img ref={ref} alt="" className="size-full object-cover" />
 }

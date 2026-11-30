@@ -1,0 +1,138 @@
+import { createHash } from 'node:crypto'
+import { readFileSync, readdirSync } from 'node:fs'
+import {
+  compareReleaseVersions,
+  isReleaseVersion,
+  parseReleaseNotes,
+} from '../../src/shared/lib/release-version.ts'
+
+export const projectRef = 'hstvofipasoatdcechdq'
+
+export function migrationPlan() {
+  const policy = JSON.parse(
+    readFileSync('scripts/release/migrations.json', 'utf8'),
+  ) as {
+    baselineThrough: string
+    eligible: Record<string, string>
+    deferred: string[]
+  }
+  const eligible = Object.keys(policy.eligible)
+  const files = readdirSync('supabase/migrations')
+    .filter((name) => name.endsWith('.sql'))
+    .sort()
+  const timestamp = (name: string) => name.slice(0, 14)
+  if (
+    new Set(files.map(timestamp)).size !== files.length ||
+    files.some((file) => !/^\d{14}_[a-z0-9_]+\.sql$/.test(file))
+  )
+    throw new Error('Invalid migration names')
+  for (const file of [...eligible, ...policy.deferred]) {
+    if (!files.includes(file) || timestamp(file) <= policy.baselineThrough)
+      throw new Error('Invalid explicit migration policy')
+  }
+  const staged = files.filter((file) => !policy.deferred.includes(file))
+  for (const file of staged) {
+    if (timestamp(file) <= policy.baselineThrough) continue
+    const sql = readFileSync('supabase/migrations/' + file, 'utf8').replaceAll(
+      '\r\n',
+      '\n',
+    )
+    if (
+      createHash('sha256').update(sql).digest('hex') !== policy.eligible[file]
+    )
+      throw new Error(
+        'Migration requires explicit compatibility review: ' + file,
+      )
+  }
+  if (
+    policy.deferred.some((file) => timestamp(file) <= timestamp(staged.at(-1)!))
+  )
+    throw new Error(
+      'Resolve the deferred migration before a later production migration',
+    )
+  return { staged, eligible }
+}
+
+export function previewMigrations(output: string, eligible: string[]) {
+  // Supabase CLI 3.4 prints progress followed by the JSON result.
+  const line = output
+    .split(/\r?\n/)
+    .reverse()
+    .find((entry) => entry.trim().startsWith('{'))
+  const result = line ? JSON.parse(line) : null
+  const migrations =
+    result?.migrations ?? (result?.upToDate === true ? [] : null)
+  const seeds = result?.seeds ?? (result?.upToDate === true ? [] : null)
+  const roles = result?.roles ?? (result?.upToDate === true ? [] : null)
+  if (
+    result?.dryRun !== true ||
+    result.target?.project_ref !== projectRef ||
+    result.target?.environment !== 'production' ||
+    !Array.isArray(migrations) ||
+    !Array.isArray(seeds) ||
+    seeds.length ||
+    !Array.isArray(roles) ||
+    roles.length ||
+    new Set(migrations).size !== migrations.length ||
+    migrations.some((name: string) => !eligible.includes(name))
+  )
+    throw new Error(
+      'Unexpected target, history or unapproved production migrations',
+    )
+  return migrations as string[]
+}
+
+export function readCandidate() {
+  const json = (path: string) => JSON.parse(readFileSync(path, 'utf8'))
+  const candidate = json('releases/candidate.json')
+  const lock = json('package-lock.json')
+  const unreleased = readFileSync('CHANGELOG.md', 'utf8')
+    .split(/^## /m)
+    .find((section) => section.startsWith('В разработке'))
+  if (
+    !isReleaseVersion(candidate.version) ||
+    json('package.json').version !== candidate.version ||
+    lock.version !== candidate.version ||
+    lock.packages?.['']?.version !== candidate.version ||
+    candidate.beta !== true ||
+    !unreleased?.includes('Кандидат ' + candidate.version + ' Beta') ||
+    typeof candidate.title !== 'string' ||
+    !candidate.title.trim() ||
+    candidate.title.length > 120 ||
+    typeof candidate.summary !== 'string' ||
+    !candidate.summary.trim() ||
+    candidate.summary.length > 280 ||
+    !parseReleaseNotes(candidate.notes)
+  )
+    throw new Error('Release candidate and npm versions must match')
+  return {
+    version: candidate.version,
+    title: candidate.title as string,
+    summary: candidate.summary as string,
+    notes: parseReleaseNotes(candidate.notes)!,
+    beta: true,
+  }
+}
+
+export function backendChanged(paths: string[]) {
+  return paths.some((path) =>
+    /^(server\/|src\/shared\/(?:lib|api)\/|src\/entities\/(?:campus\/model|task\/model|schedule\/(?:model|api\/reader)|knowledge\/(?:model|api\/reader))|render\.yaml$|package(?:-lock)?\.json$)/.test(
+      path,
+    ),
+  )
+}
+
+export function withoutPackageVersion(content: string) {
+  const json = JSON.parse(content)
+  delete json.version
+  if (json.packages?.['']) delete json.packages[''].version
+  return JSON.stringify(json)
+}
+
+export function versionIsCurrent(version: string, tags: string[]) {
+  return tags.every(
+    (tag) =>
+      !isReleaseVersion(tag.slice(1)) ||
+      compareReleaseVersions(tag.slice(1), version) <= 0,
+  )
+}

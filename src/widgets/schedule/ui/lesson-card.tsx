@@ -1,28 +1,25 @@
+import { useState } from 'react'
 import { Link } from 'react-router'
 import type { ScheduleEntry } from '@/entities/schedule'
-import {
-  campusCodeForRoom,
-  campusLocation,
-  type Campus,
-} from '@/entities/campus'
+import { campusCodeForRoom, type Campus } from '@/entities/campus'
 import { routes } from '@/shared/config/routes'
-import { moscowClock } from '@/shared/lib/student-date'
+import { moscowClock, moscowDateLabel } from '@/shared/lib/student-date'
+import { yandexMapsLink } from '@/shared/lib/yandex-maps'
+import { cn } from '@/shared/lib/utils'
+import { AdaptivePanel } from '@/shared/ui/adaptive-panel'
+import { Button, IconButton } from '@/shared/ui/button'
 import { Icon } from '@/shared/ui/icon'
-import { Badge, Card } from '@/shared/ui/surfaces'
+import { Badge } from '@/shared/ui/surfaces'
 
 type Room = { id: string; building_id: string; code: string }
-
-export function LessonCard({
-  lesson,
-  campuses,
-  rooms,
-  subgroupNames,
-}: {
+type LessonProps = {
   lesson: ScheduleEntry
   campuses: readonly Campus[]
   rooms: Room[]
   subgroupNames: Map<string, string>
-}) {
+}
+
+function details({ lesson, campuses, rooms, subgroupNames }: LessonProps) {
   const teachers = Array.isArray(lesson.teachers)
     ? lesson.teachers.flatMap((item) =>
         item &&
@@ -53,118 +50,234 @@ export function LessonCard({
     : lesson.location_label
       ? [{ label: lesson.location_label, roomId: lesson.room_id }]
       : []
-  const subgroups =
-    lesson.subgroup_ids?.flatMap((id) => subgroupNames.get(id) ?? []) ?? []
+  const locations = labels.map(({ label, roomId }) => {
+    const room = rooms.find((item) => item.id === roomId)
+    const campus = campuses.find((item) =>
+      room
+        ? item.id === room.building_id
+        : item.code === campusCodeForRoom(label),
+    )
+    return { label: room?.code ?? label, campus }
+  })
+  return {
+    teacher: [...new Set(teachers)].join(', ') || lesson.teacher_name,
+    locations,
+    subgroups:
+      lesson.subgroup_ids?.flatMap((id) => subgroupNames.get(id) ?? []) ?? [],
+  }
+}
+
+function LessonTime({ lesson }: { lesson: ScheduleEntry }) {
   return (
-    <Card className="grid gap-2 sm:grid-cols-[7rem_minmax(0,1fr)] sm:gap-4">
-      <p className="text-sm font-semibold text-schedule-foreground tabular-nums">
-        {lesson.starts_at ? (
-          <time dateTime={lesson.starts_at}>
-            {moscowClock(lesson.starts_at)}
-          </time>
-        ) : (
-          'Время не указано'
+    <span className="shrink-0 text-sm font-semibold text-schedule-foreground tabular-nums">
+      {lesson.starts_at ? (
+        <time dateTime={lesson.starts_at}>{moscowClock(lesson.starts_at)}</time>
+      ) : (
+        'Время не указано'
+      )}
+      {lesson.ends_at && (
+        <>
+          {' '}
+          – <time dateTime={lesson.ends_at}>{moscowClock(lesson.ends_at)}</time>
+        </>
+      )}
+    </span>
+  )
+}
+
+export function LessonCard({
+  timing,
+  onOpen,
+  ...props
+}: LessonProps & {
+  timing?: 'Сейчас' | 'Ближайшее'
+  onOpen: () => void
+}) {
+  const { lesson } = props
+  const { teacher, locations, subgroups } = details(props)
+  const type = lesson.lesson_type?.toLocaleLowerCase('ru') ?? ''
+  const color =
+    lesson.status === 'cancelled'
+      ? 'border-s-destructive'
+      : lesson.in_session
+        ? 'border-s-warning'
+        : /лаб/.test(type)
+          ? 'border-s-tasks-foreground'
+          : /практ|семин/.test(type)
+            ? 'border-s-success'
+            : 'border-s-schedule-foreground'
+  return (
+    <button
+      type="button"
+      aria-haspopup="dialog"
+      onClick={onOpen}
+      className={cn(
+        'grid w-full min-w-0 gap-1 rounded-lg border border-border border-s-4 bg-surface px-3 py-2 text-left hover:bg-muted',
+        color,
+        timing && 'border-y-control-border border-e-control-border bg-accent',
+      )}
+    >
+      <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <LessonTime lesson={lesson} />
+        {lesson.lesson_type && (
+          <span className="text-xs font-medium text-muted-foreground">
+            {lesson.lesson_type}
+          </span>
         )}
-        {lesson.ends_at && (
-          <>
-            {' '}
-            –{' '}
-            <time dateTime={lesson.ends_at}>{moscowClock(lesson.ends_at)}</time>
-          </>
+        {timing && (
+          <Badge tone={timing === 'Сейчас' ? 'success' : 'brand'}>
+            {timing}
+          </Badge>
         )}
-      </p>
-      <div className="min-w-0 space-y-2 wrap-anywhere">
-        <div className="flex flex-wrap items-start gap-2">
-          <h3 className="text-h3 font-semibold">
-            {lesson.subject_name ?? 'Занятие'}
-          </h3>
+        {lesson.status === 'cancelled' && (
+          <Badge tone="destructive">Отменено</Badge>
+        )}
+      </span>
+      <span className="flex min-w-0 items-center gap-2">
+        <span className="min-w-0 flex-1 font-semibold leading-snug wrap-anywhere">
+          {lesson.subject_name ?? 'Занятие'}
+        </span>
+        <Icon name="right" className="size-4 text-muted-foreground" />
+      </span>
+      {(teacher || locations.length > 0) && (
+        <span className="text-sm text-muted-foreground wrap-anywhere">
+          {[
+            teacher,
+            ...locations.map(({ label, campus }) =>
+              [label, campus?.name].filter(Boolean).join(' · '),
+            ),
+          ]
+            .filter(Boolean)
+            .join(' · ')}
+        </span>
+      )}
+      {subgroups.length > 0 && (
+        <span className="text-xs text-muted-foreground">
+          Подгруппы {subgroups.join(', ')}
+        </span>
+      )}
+    </button>
+  )
+}
+
+export function LessonDetails({
+  open,
+  onClose,
+  ...props
+}: LessonProps & { open: boolean; onClose: () => void }) {
+  const [notice, setNotice] = useState('')
+  const { lesson } = props
+  const { teacher, locations, subgroups } = details(props)
+  const minutes = Math.round(
+    (Date.parse(lesson.ends_at ?? '') - Date.parse(lesson.starts_at ?? '')) /
+      60_000,
+  )
+  const source =
+    lesson.source_url &&
+    /^https:\/\/rasp\.dmami\.ru(?:\/|$)/.test(lesson.source_url)
+      ? lesson.source_url
+      : null
+  return (
+    <AdaptivePanel
+      open={open}
+      onClose={onClose}
+      title={lesson.subject_name ?? 'Занятие'}
+    >
+      <div className="mt-2 grid gap-3 text-sm wrap-anywhere">
+        <div className="flex flex-wrap items-center gap-2">
           {lesson.lesson_type && (
             <Badge tone="info">{lesson.lesson_type}</Badge>
           )}
           {lesson.status === 'cancelled' && (
             <Badge tone="destructive">Отменено</Badge>
           )}
+          {lesson.starts_at && (
+            <span className="first-letter:uppercase">
+              {moscowDateLabel(new Date(lesson.starts_at))}
+            </span>
+          )}
+          <LessonTime lesson={lesson} />
+          {minutes > 0 && (
+            <span className="text-muted-foreground">{minutes} мин</span>
+          )}
         </div>
-        {(teachers.length > 0 || lesson.teacher_name) && (
-          <p className="text-sm text-muted-foreground">
-            {teachers.length ? teachers.join(', ') : lesson.teacher_name}
-          </p>
-        )}
-        {labels.length > 0 && (
-          <ul className="flex flex-wrap gap-x-3 text-sm">
-            {labels.map(({ label, roomId }, index) => {
-              const room = rooms.find((item) => item.id === roomId)
-              const campus = room
-                ? campuses.find((item) => item.id === room.building_id)
-                : campuses.find(
-                    (item) => item.code === campusCodeForRoom(label),
-                  )
-              return (
-                <li
-                  key={label + index}
-                  className="flex flex-wrap items-center gap-x-1 text-muted-foreground"
-                >
-                  <Icon name="navigation" className="size-4" />
-                  {campus ? (
-                    <>
-                      <Link
-                        className="inline-flex min-h-11 items-center text-accent-foreground underline"
-                        to={
-                          routes.navigation +
-                          '?campus=' +
-                          encodeURIComponent(campus.code)
-                        }
-                      >
-                        {label} · {campus.name}
-                      </Link>
+        {teacher && <p>{teacher}</p>}
+        {locations.length > 0 && (
+          <ul className="grid gap-2">
+            {locations.map(({ label, campus }, index) => (
+              <li
+                key={label + index}
+                className="rounded-lg border border-border p-2"
+              >
+                {campus ? (
+                  <>
+                    <Link
+                      className="font-semibold text-accent-foreground underline"
+                      to={
+                        routes.navigation +
+                        '?campus=' +
+                        encodeURIComponent(campus.code)
+                      }
+                    >
+                      {campus.name}
+                    </Link>
+                    <p>
+                      {label} · {campus.address}
+                    </p>
+                    <div className="mt-1 flex flex-wrap items-center gap-2">
                       <a
-                        href={campusLocation(campus.address)}
-                        aria-label={'На Яндекс Картах: ' + campus.address}
-                        className="inline-flex min-h-11 items-center gap-1 rounded-md px-2 font-medium text-accent-foreground underline"
+                        className="inline-flex min-h-11 items-center gap-1 font-semibold text-accent-foreground underline"
+                        href={yandexMapsLink(campus.address, true)}
                       >
-                        Карта <Icon name="external" className="size-4" />
+                        <Icon name="navigation" /> Маршрут
                       </a>
-                    </>
-                  ) : (
-                    label
-                  )}
-                </li>
-              )
-            })}
+                      <IconButton
+                        aria-label={'Скопировать адрес: ' + campus.address}
+                        onClick={() => {
+                          if (!navigator.clipboard) {
+                            setNotice('Не удалось скопировать адрес.')
+                            return
+                          }
+                          void navigator.clipboard
+                            .writeText(campus.address)
+                            .then(
+                              () => setNotice('Адрес скопирован.'),
+                              () => setNotice('Не удалось скопировать адрес.'),
+                            )
+                        }}
+                      >
+                        <Icon name="copy" />
+                      </IconButton>
+                    </div>
+                  </>
+                ) : (
+                  label
+                )}
+              </li>
+            ))}
           </ul>
         )}
-        {subgroups.length > 0 && (
-          <p className="text-sm">Подгруппы: {subgroups.join(', ')}</p>
+        {subgroups.length > 0 && <p>Подгруппы: {subgroups.join(', ')}</p>}
+        {lesson.audience === 'unknown' && (
+          <p className="text-muted-foreground">
+            Подгруппы не указаны в источнике.
+          </p>
         )}
-        <details className="motion-disclosure text-sm">
-          <summary className="flex min-h-11 w-fit cursor-pointer items-center gap-1 font-semibold text-accent-foreground">
-            <Icon name="down" className="size-4" />
-            Подробнее
-          </summary>
-          {lesson.starts_at && (
-            <p>
-              {new Intl.DateTimeFormat('ru-RU', {
-                dateStyle: 'full',
-                timeZone: 'Europe/Moscow',
-              }).format(new Date(lesson.starts_at))}
-            </p>
+        {notice && <p role="status">{notice}</p>}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          {source && (
+            <a
+              className="inline-flex min-h-11 items-center gap-1 font-semibold text-accent-foreground underline"
+              href={source}
+            >
+              Источник <Icon name="external" />
+            </a>
           )}
-          {lesson.audience === 'unknown' && (
-            <p className="text-muted-foreground">
-              Подгруппы не указаны в источнике.
-            </p>
-          )}
-          {lesson.source_url &&
-            /^https:\/\/rasp\.dmami\.ru(?:\/|$)/.test(lesson.source_url) && (
-              <a
-                href={lesson.source_url}
-                className="inline-flex min-h-11 items-center gap-1 font-semibold text-accent-foreground underline"
-              >
-                Источник <Icon name="external" className="size-4" />
-              </a>
-            )}
-        </details>
+          <Button className="ml-auto" variant="secondary" onClick={onClose}>
+            К расписанию
+          </Button>
+        </div>
       </div>
-    </Card>
+    </AdaptivePanel>
   )
 }

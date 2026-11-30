@@ -1,0 +1,59 @@
+name: CI
+on:
+  push:
+    branches: [develop, main]
+  pull_request:
+    branches: [develop, main]
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '24.16.0'
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - name: Check committed changes
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [ -n "$BASE_SHA" ] && git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then
+            git diff --check "$BASE_SHA" HEAD
+          else
+            git diff --check HEAD^ HEAD
+          fi
+      - name: Rehearse all migrations and validate release candidate
+        run: node scripts/release/check-migrations.ts
+      - name: Production build and secret scan
+        env:
+          GIGACHAT_AUTH_KEY: ci-canary-do-not-bundle-gigachat
+          SUPABASE_SECRET_KEY: ci-canary-do-not-bundle-supabase
+          SUPABASE_DB_PASSWORD: ci-canary-do-not-bundle-postgres
+          SUPABASE_RELEASE_KEY: ci-canary-do-not-bundle-release
+          VERCEL_TOKEN: ci-canary-do-not-bundle-vercel
+          RENDER_API_KEY: ci-canary-do-not-bundle-render
+        run: |
+          npm run build
+          node scripts/release/artifact-check.ts
+      - name: Validate GitHub Actions
+        env:
+          SHELLCHECK_OPTS: ''
+        run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.7 -color

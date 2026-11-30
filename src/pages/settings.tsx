@@ -1,5 +1,6 @@
 import { useId, useLayoutEffect, useState } from 'react'
 import { useLocation } from 'react-router'
+import { ReleaseHistory } from '@/widgets/release-updates'
 import { version } from '../../package.json'
 import { InstallEntry } from '@/features/pwa-install'
 import { brand } from '@/shared/config/brand'
@@ -212,6 +213,10 @@ export default function SettingsPage() {
             </div>
           </details>
           <FeedbackSection />
+          <details className="motion-disclosure">
+            <summary className="cursor-pointer py-3 font-semibold">История обновлений</summary>
+            <ReleaseHistory />
+          </details>
           <details
             id={settingsSections.about}
             className="motion-disclosure scroll-mt-2"

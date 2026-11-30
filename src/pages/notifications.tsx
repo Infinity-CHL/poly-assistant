@@ -1,4 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useReleases } from '@/entities/release'
+import { ReleaseInbox } from '@/widgets/release-updates'
 import { useAuth } from '@/features/auth'
 import {
   inboxKey,
@@ -23,12 +25,14 @@ export default function NotificationsPage() {
   const client = useQueryClient()
   const inbox = useQuery({ ...inboxQuery(owner), enabled: Boolean(owner) })
   const data = readableQueryData(inbox)
+  const published = useReleases().releases.filter((release) => release.sha !== null)
   const read = useMutation({
     mutationFn: (id: string | undefined) => markNotificationsRead(owner, id),
     onSuccess: () => client.invalidateQueries({ queryKey: inboxKey(owner) }),
   })
   return (
     <>
+      <ReleaseInbox owner={owner} releases={published} />
       {Boolean(data?.unread) && (
         <div className="mb-6 flex justify-end">
           <Button
@@ -76,7 +80,7 @@ export default function NotificationsPage() {
           retry={() => void inbox.refetch()}
         />
       )}
-      {!inbox.isError && data && !data.items.length && (
+      {!inbox.isError && data && !data.items.length && !published.length && (
         <EmptyState
           icon="notifications"
           title="Уведомлений пока нет"

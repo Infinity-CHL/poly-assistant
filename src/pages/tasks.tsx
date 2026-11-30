@@ -1,3 +1,4 @@
+import { useBlockAppUpdate } from '@/shared/lib/update-safety'
 import { useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useAuth } from '@/features/auth'
@@ -6,32 +7,33 @@ import {
   defaultStudyPlanFilters,
   makeStudyPlan,
   refreshTasks,
-  taskGroups,
   taskApi,
   taskPriorities,
   tasksQuery,
   type StudentTask,
   type TaskDraft,
-  type StudyPlanFilters,
   type TaskPriority,
 } from '@/entities/task'
+import { StudyCalendar } from '@/features/study-calendar'
+import { TaskFilters } from '@/widgets/study-plan/ui/task-filters'
+import type { ScheduleSelection } from '@/entities/schedule'
+import { moscowDay } from '@/shared/lib/student-date'
 import { moscowInstant } from '@/shared/lib/moscow-date'
 import { useMinuteClock } from '@/shared/lib/use-minute-clock'
 import { MotionDialog } from '@/shared/ui/motion-dialog'
-import { isTemporaryQueryError, queryErrorMessage, readableQueryData } from '@/shared/api/query-errors'
-import { Button } from '@/shared/ui/button'
-import { Input, SearchInput, Select, Textarea } from '@/shared/ui/fields'
+import {
+  isTemporaryQueryError,
+  queryErrorMessage,
+  readableQueryData,
+} from '@/shared/api/query-errors'
+import { Button, IconButton } from '@/shared/ui/button'
+import { Input, Select, Textarea } from '@/shared/ui/fields'
 import { Icon } from '@/shared/ui/icon'
 import { PageHeader } from '@/shared/ui/page-heading'
 import { Badge, Card } from '@/shared/ui/surfaces'
 import { Skeleton, SkeletonStatus } from '@/shared/ui/skeleton'
 import { EmptyState, ErrorState } from '@/shared/ui/states'
 
-const statusLabels: Record<StudyPlanFilters['status'], string> = {
-  all: 'Все',
-  active: 'Активные',
-  completed: 'Выполненные',
-}
 const dateDisplay = new Intl.DateTimeFormat('ru-RU', {
   timeZone: 'Europe/Moscow',
   dateStyle: 'medium',
@@ -53,16 +55,26 @@ type Action =
 
 function TaskEditor({
   task,
+  owner,
+  selection,
+  today,
   busy,
   cancel,
   save,
 }: {
   task?: StudentTask
+  owner: string
+  selection?: ScheduleSelection
+  today: string
   busy: boolean
   cancel: () => void
   save: (draft: TaskDraft) => void
 }) {
   const [error, setError] = useState('')
+  const initialDue = task?.due_at
+    ? editDisplay.format(new Date(task.due_at))
+    : ''
+  const [dueDate, setDueDate] = useState(initialDue.slice(0, 10))
   const name = useRef<HTMLInputElement>(null)
   useLayoutEffect(() => {
     name.current?.focus({ preventScroll: true })
@@ -74,10 +86,10 @@ function TaskEditor({
     const values = new FormData(event.currentTarget)
     const title = String(values.get('title') ?? '').trim()
     if (!title) return setError('Введи название задачи.')
-    const date = String(values.get('due') ?? '')
+    const clock = String(values.get('due-time') ?? '')
     let due_at: string | null = null
     try {
-      if (date) due_at = moscowInstant(date.slice(0, 10), date.slice(11, 16))
+      if (dueDate) due_at = moscowInstant(dueDate, clock)
     } catch {
       setError('Проверь дату и время дедлайна.')
       return
@@ -121,20 +133,36 @@ function TaskEditor({
             />
           </label>
           <div className="grid min-w-0 gap-3 sm:grid-cols-2">
-            <label className="grid min-w-0 gap-1">
-              Дедлайн (МСК)
-              <Input
-                name="due"
-                type="datetime-local"
-                defaultValue={
-                  task?.due_at
-                    ? editDisplay
-                        .format(new Date(task.due_at))
-                        .replace(' ', 'T')
-                    : ''
-                }
-              />
-            </label>
+            <div className="grid min-w-0 gap-1">
+              <span className="text-sm font-medium">Дедлайн (МСК)</span>
+              <div className="flex min-w-0 flex-wrap items-center gap-1">
+                <StudyCalendar
+                  owner={owner}
+                  selection={selection}
+                  today={today}
+                  value={dueDate || undefined}
+                  onChange={setDueDate}
+                  label="Выбрать дедлайн"
+                />
+                {dueDate && (
+                  <IconButton
+                    aria-label="Убрать дедлайн"
+                    onClick={() => setDueDate('')}
+                  >
+                    <Icon name="close" />
+                  </IconButton>
+                )}
+              </div>
+              {dueDate && (
+                <Input
+                  aria-label="Время дедлайна (МСК)"
+                  name="due-time"
+                  type="time"
+                  required
+                  defaultValue={initialDue.slice(11, 16)}
+                />
+              )}
+            </div>
             <label className="grid gap-1">
               Приоритет
               <Select name="priority" defaultValue={task?.priority ?? 'normal'}>
@@ -204,7 +232,14 @@ function DeleteDialog({
 }
 
 export default function TasksPage() {
-  const owner = useAuth().user?.id ?? ''
+  const { user, profile } = useAuth()
+  const owner = user?.id ?? ''
+  const selection = profile?.group_id
+    ? {
+        groupId: profile.group_id,
+        subgroupId: profile.subgroup_id ?? undefined,
+      }
+    : undefined
   const cache = useQueryClient()
   const query = useQuery({ ...tasksQuery(owner), enabled: Boolean(owner) })
   const [filters, setFilters] = useState(defaultStudyPlanFilters)
@@ -237,22 +272,18 @@ export default function TasksPage() {
       ])
     },
   })
+  useBlockAppUpdate(Boolean(edit || remove) || action.isPending)
   const tasks = readableQueryData(query)
-  const uncertainCreate = action.variables?.type === 'save' && !action.variables.id && isTemporaryQueryError(action.error)
+  const uncertainCreate =
+    action.variables?.type === 'save' &&
+    !action.variables.id &&
+    isTemporaryQueryError(action.error)
   const { counts, groups } = makeStudyPlan(tasks ?? [], filters, now)
   const filtered =
     filters.status !== 'all' ||
     filters.deadline !== 'all' ||
     filters.priority !== 'all' ||
     Boolean(filters.search.trim())
-  const deadlineLabels = {
-    all: 'Все сроки',
-    overdue: taskGroups.overdue,
-    today: taskGroups.today,
-    tomorrow: taskGroups.tomorrow,
-    upcoming: taskGroups.upcoming,
-    undated: taskGroups.undated,
-  }
   return (
     <>
       <PageHeader
@@ -272,7 +303,11 @@ export default function TasksPage() {
       {action.isError && !remove && (
         <div className="mb-4">
           <ErrorState
-            message={uncertainCreate ? 'Связь прервалась при создании. Проверь список задач перед повторным сохранением.' : 'Не удалось изменить задачу.'}
+            message={
+              uncertainCreate
+                ? 'Связь прервалась при создании. Проверь список задач перед повторным сохранением.'
+                : 'Не удалось изменить задачу.'
+            }
             retry={() => {
               if (uncertainCreate) void query.refetch()
               else if (action.variables) action.mutate(action.variables)
@@ -284,6 +319,9 @@ export default function TasksPage() {
         <TaskEditor
           key={edit === 'new' ? 'new' : edit.id}
           task={edit === 'new' ? undefined : edit}
+          owner={owner}
+          selection={selection}
+          today={moscowDay(new Date(now))}
           busy={action.isPending}
           cancel={() => setEdit(null)}
           save={(draft) =>
@@ -298,122 +336,43 @@ export default function TasksPage() {
       {query.isPending ? (
         <SkeletonStatus
           label="Загружаем сводку…"
-          className="mb-4 grid grid-cols-3 gap-2"
+          className="mb-3 grid max-w-3xl grid-cols-3 gap-2"
         >
           {[0, 1, 2].map((index) => (
-            <Card key={index} className="min-h-20 p-3">
-              <Skeleton className="h-6 w-10" />
-              <Skeleton className="mt-1 h-4 w-20" />
-            </Card>
+            <Skeleton className="h-12" key={index} />
           ))}
         </SkeletonStatus>
       ) : (
         tasks && (
           <dl
             aria-label="Сводка по задачам"
-            className="motion-reveal mb-4 grid grid-cols-3 gap-2"
+            className="mb-3 grid max-w-3xl grid-cols-3 gap-1 rounded-lg border border-border bg-surface px-2 py-1.5 sm:px-3"
           >
-            <Card className="min-h-20 p-3">
-              <dt className="text-xs text-muted-foreground wrap-anywhere">
-                Активные
-              </dt>
-              <dd className="mt-1 text-h2 font-semibold tabular-nums">
-                {counts.active}
-              </dd>
-            </Card>
-            <Card className="min-h-20 p-3">
-              <dt className="text-xs text-muted-foreground wrap-anywhere">
-                Просроченные
-              </dt>
-              <dd className="mt-1 text-h2 font-semibold text-destructive tabular-nums">
-                {counts.overdue}
-              </dd>
-            </Card>
-            <Card className="min-h-20 p-3">
-              <dt className="text-xs text-muted-foreground wrap-anywhere">
-                Выполненные
-              </dt>
-              <dd className="mt-1 text-h2 font-semibold tabular-nums">
-                {counts.completed}
-              </dd>
-            </Card>
+            {(
+              [
+                ['Активные', counts.active],
+                ['Просрочено', counts.overdue],
+                ['Выполнено', counts.completed],
+              ] as const
+            ).map(([label, count]) => (
+              <div key={label} className="min-w-0 rounded-md px-1">
+                <dt className="text-xs text-muted-foreground wrap-anywhere">
+                  {label}
+                </dt>
+                <dd
+                  className={
+                    'text-base font-semibold tabular-nums ' +
+                    (label === 'Просрочено' && count ? 'text-destructive' : '')
+                  }
+                >
+                  {count}
+                </dd>
+              </div>
+            ))}
           </dl>
         )
       )}
-      <Card
-        className="mb-4 grid min-w-0 gap-3"
-        role="group"
-        aria-label="Фильтры задач"
-      >
-        <label className="grid min-w-0 gap-1 text-sm font-medium">
-          Поиск по названию
-          <SearchInput
-            value={filters.search}
-            maxLength={240}
-            placeholder="Например, лабораторная"
-            onChange={(event) =>
-              setFilters({ ...filters, search: event.target.value })
-            }
-          />
-        </label>
-        <div className="grid min-w-0 grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3">
-          <label className="grid min-w-0 gap-1 text-sm font-medium">
-            Статус
-            <Select
-              value={filters.status}
-              onChange={(event) =>
-                setFilters({
-                  ...filters,
-                  status: event.target.value as StudyPlanFilters['status'],
-                })
-              }
-            >
-              {Object.entries(statusLabels).map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
-            </Select>
-          </label>
-          <label className="grid min-w-0 gap-1 text-sm font-medium">
-            Срок
-            <Select
-              value={filters.deadline}
-              onChange={(event) =>
-                setFilters({
-                  ...filters,
-                  deadline: event.target.value as StudyPlanFilters['deadline'],
-                })
-              }
-            >
-              {Object.entries(deadlineLabels).map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
-            </Select>
-          </label>
-          <label className="col-span-2 grid min-w-0 gap-1 text-sm font-medium sm:col-span-1">
-            Приоритет
-            <Select
-              value={filters.priority}
-              onChange={(event) =>
-                setFilters({
-                  ...filters,
-                  priority: event.target.value as StudyPlanFilters['priority'],
-                })
-              }
-            >
-              <option value="all">Все приоритеты</option>
-              {Object.entries(taskPriorities).map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
-            </Select>
-          </label>
-        </div>
-      </Card>
+      <TaskFilters value={filters} onChange={setFilters} />
       {query.isPending && (
         <SkeletonStatus
           label="Загружаем задачи…"
@@ -434,7 +393,11 @@ export default function TasksPage() {
       )}
       {query.isError && (
         <ErrorState
-          message={queryErrorMessage(query.error, 'Не удалось загрузить задачи.', Boolean(tasks?.length))}
+          message={queryErrorMessage(
+            query.error,
+            'Не удалось загрузить задачи.',
+            Boolean(tasks?.length),
+          )}
           retry={() => void query.refetch()}
         />
       )}
@@ -460,7 +423,7 @@ export default function TasksPage() {
         />
       )}
       {groups.length > 0 && (
-        <div className="motion-reveal grid max-w-3xl gap-5">
+        <div className="motion-reveal grid max-w-3xl gap-4">
           {groups.map((group) => (
             <section key={group.id} aria-labelledby={'task-group-' + group.id}>
               <h2
@@ -469,7 +432,7 @@ export default function TasksPage() {
               >
                 {group.title}
               </h2>
-              <ul className="grid gap-3">
+              <ul className="grid gap-2">
                 {group.tasks.map((task) => (
                   <li key={task.id}>
                     <TaskCard
@@ -523,55 +486,74 @@ function TaskCard({
 }) {
   const completed = task.status === 'completed'
   return (
-    <Card className={overdue ? 'border-destructive/45' : undefined}>
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <h3 className="min-w-0 text-h3 font-semibold wrap-anywhere">
-          {task.title}
-        </h3>
-        {completed && <Badge tone="success">Выполнена</Badge>}
+    <Card
+      className={
+        'grid gap-1 px-3 py-2 sm:p-3 ' +
+        (overdue ? 'border-destructive/45 border-s-4' : '')
+      }
+    >
+      <div className="flex min-w-0 items-start gap-1">
+        <div className="min-w-0 flex-1">
+          <h3 className="font-semibold leading-snug wrap-anywhere">
+            {task.title}
+          </h3>
+          {task.description && (
+            <p className="mt-1 text-sm whitespace-pre-wrap text-muted-foreground wrap-anywhere">
+              {task.description}
+            </p>
+          )}
+        </div>
+        <IconButton
+          variant="secondary"
+          aria-label={completed ? 'Вернуть в активные' : 'Завершить задачу'}
+          disabled={busy}
+          onClick={onStatus}
+        >
+          <Icon name={completed ? 'history' : 'check'} />
+        </IconButton>
       </div>
-      {task.description && (
-        <p className="mt-1 whitespace-pre-wrap text-muted-foreground wrap-anywhere">
-          {task.description}
-        </p>
-      )}
-      <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
-        {task.due_at && Number.isFinite(Date.parse(task.due_at)) ? (
-          <time
-            dateTime={task.due_at}
-            className={
-              overdue
-                ? 'font-semibold text-destructive tabular-nums'
-                : 'tabular-nums'
-            }
+      <div className="flex min-w-0 items-center gap-1">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1 text-xs">
+          {task.due_at && Number.isFinite(Date.parse(task.due_at)) ? (
+            <time
+              dateTime={task.due_at}
+              className={
+                overdue
+                  ? 'font-semibold text-destructive tabular-nums'
+                  : 'tabular-nums'
+              }
+            >
+              {dateDisplay.format(new Date(task.due_at))} МСК
+            </time>
+          ) : (
+            <span className="text-muted-foreground">Без срока</span>
+          )}
+          <Badge tone={task.priority === 'high' ? 'warning' : 'neutral'}>
+            {taskPriorities[task.priority as TaskPriority] ??
+              taskPriorities.normal}{' '}
+            приоритет
+          </Badge>
+          <Badge
+            tone={completed ? 'success' : overdue ? 'destructive' : 'neutral'}
           >
-            {dateDisplay.format(new Date(task.due_at))} МСК
-          </time>
-        ) : (
-          <span className="text-muted-foreground">Без срока</span>
-        )}
-        <Badge tone={task.priority === 'high' ? 'warning' : 'neutral'}>
-          {taskPriorities[task.priority as TaskPriority] ??
-            taskPriorities.normal}{' '}
-          приоритет
-        </Badge>
-      </div>
-      <div className="mt-3 flex flex-wrap gap-1">
-        <Button variant="secondary" disabled={busy} onClick={onStatus}>
-          {!completed && <Icon name="check" />}
-          {completed ? 'Вернуть в активные' : 'Завершить'}
-        </Button>
-        <Button variant="ghost" disabled={busy} onClick={onEdit}>
-          Изменить
-        </Button>
-        <Button
-          variant="ghost"
+            {completed ? 'Выполнена' : overdue ? 'Просрочена' : 'Активна'}
+          </Badge>
+        </div>
+        <IconButton
+          aria-label="Редактировать задачу"
+          disabled={busy}
+          onClick={onEdit}
+        >
+          <Icon name="pen" />
+        </IconButton>
+        <IconButton
+          aria-label="Удалить задачу"
           className="text-destructive"
           disabled={busy}
           onClick={onRemove}
         >
-          Удалить
-        </Button>
+          <Icon name="trash" />
+        </IconButton>
       </div>
     </Card>
   )

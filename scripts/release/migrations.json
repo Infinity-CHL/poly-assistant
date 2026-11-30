@@ -1,0 +1,7 @@
+{
+  "baselineThrough": "20261130130000",
+  "eligible": {
+    "20261201090000_release_updates.sql": "1e3ffed7e84ae13ee18fcf50b3778245cf4e33272b47e770535195d0d457e773"
+  },
+  "deferred": ["20261201100000_profile_avatars.sql"]
+}

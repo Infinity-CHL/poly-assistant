@@ -1,15 +1,32 @@
 import { useState, useRef } from 'react'
 import { Link } from 'react-router'
 import { routes } from '@/shared/config/routes'
-import { ProfileForm } from '@/widgets/profile'
+import {
+  AvatarEditor,
+  ProfileForm,
+  useProfileSubgroups,
+} from '@/widgets/profile'
+import { useQuery } from '@tanstack/react-query'
+import { scheduleQueries } from '@/entities/schedule'
 import { useAuth } from '@/features/auth'
 import { Button } from '@/shared/ui/button'
 import { Icon } from '@/shared/ui/icon'
-import { Avatar, Card } from '@/shared/ui/surfaces'
+import { Badge, Card } from '@/shared/ui/surfaces'
 import { MotionDialog } from '@/shared/ui/motion-dialog'
 
 export default function ProfilePage() {
   const auth = useAuth()
+  const groupId = auth.profile?.group_id ?? ''
+  const groups = useQuery({
+    ...scheduleQueries.groups(auth.user?.id ?? ''),
+    enabled: Boolean(auth.user && groupId),
+    staleTime: 60_000,
+    select: (items) => items.find(({ id }) => id === groupId),
+  })
+  const subgroups = useProfileSubgroups(groupId)
+  const subgroup = subgroups.data?.find(
+    ({ id }) => id === auth.profile?.subgroup_id,
+  )
   const [confirming, setConfirming] = useState(false)
   const [error, setError] = useState('')
   const [pending, setPending] = useState(false)
@@ -32,51 +49,58 @@ export default function ProfilePage() {
 
   return (
     <>
-      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
-        <Card>
-          <div className="flex items-center gap-3">
-            <Avatar
-              name={auth.profile?.display_name}
-              className="size-12 text-lg"
-            />
-            <div className="min-w-0">
-              <h2 className="text-h3 font-semibold wrap-anywhere">
-                {auth.profile?.display_name}
-              </h2>
-              <p className="text-sm text-muted-foreground break-all">
-                {auth.user?.email}
-              </p>
+      <div className="mx-auto grid max-w-3xl gap-4">
+        <Card className="flex min-w-0 flex-wrap items-center gap-x-6 gap-y-4">
+          <AvatarEditor key={auth.user?.id} />
+          <div className="min-w-0 flex-1 basis-44">
+            <h2 className="text-h2 font-semibold wrap-anywhere">
+              {auth.profile?.display_name}
+            </h2>
+            <p className="mt-1 text-sm text-muted-foreground wrap-anywhere">
+              {auth.user?.email}
+            </p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <Badge tone="brand">
+                {groups.data
+                  ? 'Группа ' + groups.data.code
+                  : groups.isFetching
+                    ? 'Загружаем группу…'
+                    : 'Группа недоступна'}
+              </Badge>
+              <Badge>
+                {subgroup
+                  ? 'Подгруппа ' + subgroup.code
+                  : auth.profile?.subgroup_id
+                    ? 'Подгруппа недоступна'
+                    : 'Без подгруппы'}
+              </Badge>
             </div>
           </div>
-          <h3 className="mt-5 border-t border-border pt-4 text-sm font-semibold">
-            Редактирование профиля
-          </h3>
+        </Card>
+        <Card>
+          <h2 className="mb-4 text-h3 font-semibold">Личные данные</h2>
           <ProfileForm key={auth.user?.id} />
         </Card>
-        <div className="grid gap-4">
-          <Card>
-            <h2 className="text-h3 font-semibold">Аккаунт</h2>
-            <Link
-              to={routes.settings}
-              className="mt-2 flex min-h-11 items-center gap-2 text-sm font-medium text-accent-foreground underline underline-offset-4"
-            >
-              <Icon name="settings" />
-              Настройки приложения
-            </Link>
-            <Button
-              className="mt-3"
-              variant="outline"
-              disabled={pending}
-              onClick={() => {
-                setError('')
-                setConfirming(true)
-              }}
-            >
-              <Icon name="logout" />
-              Выйти
-            </Button>
-          </Card>
-        </div>
+        <Card className="flex flex-wrap items-center justify-between gap-2">
+          <Link
+            to={routes.settings}
+            className="flex min-h-11 items-center gap-2 rounded-md text-sm font-medium text-accent-foreground hover:underline"
+          >
+            <Icon name="settings" />
+            Настройки приложения
+          </Link>
+          <Button
+            variant="outline"
+            disabled={pending}
+            onClick={() => {
+              setError('')
+              setConfirming(true)
+            }}
+          >
+            <Icon name="logout" />
+            Выйти
+          </Button>
+        </Card>
       </div>
       <MotionDialog
         open={confirming}

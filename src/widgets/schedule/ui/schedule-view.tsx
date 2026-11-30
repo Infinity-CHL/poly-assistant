@@ -1,4 +1,8 @@
-import { isAccessError, queryErrorMessage, readableQueryData } from '@/shared/api/query-errors'
+import {
+  isAccessError,
+  queryErrorMessage,
+  readableQueryData,
+} from '@/shared/api/query-errors'
 import { useMinuteClock } from '@/shared/lib/use-minute-clock'
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
@@ -13,17 +17,22 @@ import {
   isoWeekday,
   moscowInstant,
 } from '@/shared/lib/moscow-date'
-import { moscowDateLabel, moscowDay } from '@/shared/lib/student-date'
+import {
+  moscowClock,
+  moscowDateLabel,
+  moscowDay,
+} from '@/shared/lib/student-date'
 import { universityLinks } from '@/shared/lib/university-links'
 import { Button, IconButton } from '@/shared/ui/button'
-import { Input } from '@/shared/ui/fields'
+import { StudyCalendar } from '@/features/study-calendar'
 import { Icon } from '@/shared/ui/icon'
 import { Card } from '@/shared/ui/surfaces'
 import { Skeleton, SkeletonStatus } from '@/shared/ui/skeleton'
 import { EmptyState, ErrorState } from '@/shared/ui/states'
 import { scheduleAvailability } from '../model/availability'
 import { summarizeCoverage } from '../model/coverage'
-import { LessonCard } from './lesson-card'
+import { LessonCard, LessonDetails } from './lesson-card'
+import { lessonGaps, lessonTiming } from '../model/lesson-timing'
 
 const shortDate = new Intl.DateTimeFormat('ru-RU', {
   day: 'numeric',
@@ -49,10 +58,18 @@ const scheduleLink =
 function LessonGroups({
   lessons,
   headingDate,
+  now,
+  nearest,
 }: {
   lessons: ScheduleEntry[]
   headingDate?: string
+  now: number
+  nearest?: string | null
 }) {
+  const [detail, setDetail] = useState<{
+    lesson: ScheduleEntry
+    open: boolean
+  }>()
   const campuses = useQuery(campusQuery)
   const names = campuses.data?.buildings.length
     ? campuses.data.buildings
@@ -75,8 +92,16 @@ function LessonGroups({
     if (entries) entries.push(lesson)
     else byDay.set(day, [lesson])
   }
+  const gaps = new Map(
+    headingDate
+      ? lessonGaps(lessons).map(({ start, end }) => [
+          Date.parse(end),
+          { start, end },
+        ])
+      : [],
+  )
   return (
-    <div className="motion-reveal grid gap-4">
+    <div className="motion-reveal grid gap-3">
       {[...byDay].map(([day, entries]) => (
         <section key={day} className="grid gap-2">
           {day !== headingDate && (
@@ -85,19 +110,47 @@ function LessonGroups({
             </h2>
           )}
           <ul className="grid gap-2">
-            {entries.map((lesson, index) => (
-              <li key={lesson.id ?? index}>
-                <LessonCard
-                  lesson={lesson}
-                  campuses={names}
-                  rooms={rooms}
-                  subgroupNames={subgroupNames}
-                />
-              </li>
-            ))}
+            {entries.map((lesson, index) => {
+              const start = Date.parse(lesson.starts_at ?? '')
+              const previous = Date.parse(entries[index - 1]?.starts_at ?? '')
+              const gap = start === previous ? undefined : gaps.get(start)
+              return (
+                <li key={lesson.id ?? index}>
+                  {gap && (
+                    <p className="mb-2 rounded-md border border-dashed border-border px-3 py-1.5 text-xs text-muted-foreground">
+                      Свободное окно · {moscowClock(gap.start)}–
+                      {moscowClock(gap.end)}
+                    </p>
+                  )}
+                  <LessonCard
+                    lesson={lesson}
+                    campuses={names}
+                    rooms={rooms}
+                    subgroupNames={subgroupNames}
+                    timing={lessonTiming(
+                      lesson,
+                      now,
+                      Boolean(lesson.id && nearest === lesson.id),
+                    )}
+                    onOpen={() => setDetail({ lesson, open: true })}
+                  />
+                </li>
+              )
+            })}
           </ul>
         </section>
       ))}
+      {detail && (
+        <LessonDetails
+          key={detail.lesson.id ?? detail.lesson.starts_at}
+          lesson={detail.lesson}
+          campuses={names}
+          rooms={rooms}
+          subgroupNames={subgroupNames}
+          open={detail.open}
+          onClose={() => setDetail({ ...detail, open: false })}
+        />
+      )}
     </div>
   )
 }
@@ -115,6 +168,11 @@ export function ScheduleView({
   const today = moscowDay(new Date(now))
   const [date, setDate] = useState(initialDate ?? today)
   const [mode, setMode] = useState<Mode>('day')
+  const next = useQuery({
+    ...scheduleQueries.next(viewerId, selection),
+    staleTime: 30_000,
+    refetchInterval: 60_000,
+  })
   const monday = addCalendarDays(date, 1 - isoWeekday(date))
   const start = mode === 'week' ? monday : date
   const end = addCalendarDays(start, mode === 'week' ? 7 : 1)
@@ -144,15 +202,24 @@ export function ScheduleView({
     ...scheduleQueries.coverageRange(viewerId, selection.groupId, start, end),
     enabled: mode !== 'exams',
   })
-  const errors = mode === 'exams' ? [examScope.error, lessons.error] : [coverage.error, lessons.error]
+  const errors =
+    mode === 'exams'
+      ? [examScope.error, lessons.error]
+      : [coverage.error, lessons.error]
   const failure = errors.find(isAccessError) ?? errors.find(Boolean)
   const denied = isAccessError(failure)
-  const summary = summarizeCoverage(denied ? [] : (coverage.data ?? []), start, end)
+  const summary = summarizeCoverage(
+    denied ? [] : (coverage.data ?? []),
+    start,
+    end,
+  )
   const rows = denied ? [] : (lessons.data ?? [])
-  const syncedAt =
-    denied ? undefined : mode === 'exams' ? examData?.last_synced_at : summary.oldestSync
-  const hasCoverage =
-    mode === 'exams' ? Boolean(examData) : summary.complete
+  const syncedAt = denied
+    ? undefined
+    : mode === 'exams'
+      ? examData?.last_synced_at
+      : summary.oldestSync
+  const hasCoverage = mode === 'exams' ? Boolean(examData) : summary.complete
   const stale =
     !!syncedAt &&
     scheduleAvailability({
@@ -187,7 +254,7 @@ export function ScheduleView({
         : moscowDateLabel(display(date))
 
   return (
-    <div className="grid max-w-[54rem] gap-4">
+    <div className="grid max-w-[54rem] gap-3">
       <h1 className="text-h1 font-semibold tracking-tight wrap-anywhere first-letter:uppercase">
         {period}
       </h1>
@@ -200,6 +267,7 @@ export function ScheduleView({
           <Button
             key={key}
             variant={mode === key ? 'secondary' : 'ghost'}
+            className="px-3"
             aria-pressed={mode === key}
             onClick={() => setMode(key)}
           >
@@ -208,67 +276,55 @@ export function ScheduleView({
         ))}
       </div>
       {mode !== 'exams' && (
-        <Card className="grid gap-3 px-2 sm:px-6">
-          <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="grid gap-1 rounded-xl border border-border bg-surface p-1 sm:px-2">
+          <div className="flex items-center justify-between gap-1">
             <div className="flex items-center">
               <IconButton
-                aria-label="Предыдущая неделя"
-                onClick={() => setDate(addCalendarDays(date, -7))}
+                aria-label={
+                  mode === 'week' ? 'Предыдущая неделя' : 'Предыдущий день'
+                }
+                onClick={() =>
+                  setDate(addCalendarDays(date, mode === 'week' ? -7 : -1))
+                }
               >
                 <Icon name="left" />
               </IconButton>
-              {mode === 'day' && (
-                <span className="text-sm font-semibold tabular-nums">
-                  {shortDate.formatRange(
-                    display(monday),
-                    display(addCalendarDays(monday, 6)),
-                  )}
-                </span>
-              )}
               <IconButton
-                aria-label="Следующая неделя"
-                onClick={() => setDate(addCalendarDays(date, 7))}
+                aria-label={
+                  mode === 'week' ? 'Следующая неделя' : 'Следующий день'
+                }
+                onClick={() =>
+                  setDate(addCalendarDays(date, mode === 'week' ? 7 : 1))
+                }
               >
                 <Icon name="right" />
               </IconButton>
             </div>
-            <label className="flex min-w-0 items-center gap-2">
-              <span className="sr-only">Выбрать дату</span>
-              <Input
-                className="w-auto max-w-full"
-                type="date"
-                value={date}
-                onChange={(event) => {
-                  if (/^\d{4}-\d{2}-\d{2}$/.test(event.target.value))
-                    setDate(event.target.value)
+            <div className="flex items-center gap-1">
+              <Button
+                variant="ghost"
+                className="px-2"
+                onClick={() => {
+                  setDate(today)
+                  setMode('day')
                 }}
+              >
+                Сегодня
+              </Button>
+              <StudyCalendar
+                owner={viewerId}
+                selection={selection}
+                today={today}
+                value={date}
+                onChange={setDate}
+                compact
               />
-            </label>
-          </div>
-          <div className="flex flex-wrap gap-1">
-            <Button
-              variant="ghost"
-              onClick={() => {
-                setDate(today)
-                setMode('day')
-              }}
-            >
-              Сегодня
-            </Button>
-            <Button
-              variant="ghost"
-              onClick={() => {
-                setDate(addCalendarDays(today, 1))
-                setMode('day')
-              }}
-            >
-              Завтра
-            </Button>
+            </div>
           </div>
           <div
             role="group"
             aria-label="Дни недели"
-            className="grid grid-cols-5 gap-1 min-[390px]:grid-cols-7"
+            className="grid grid-cols-7 gap-0.5"
           >
             {weekdays.map((weekday, index) => {
               const day = addCalendarDays(monday, index)
@@ -276,7 +332,8 @@ export function ScheduleView({
                 <Button
                   key={weekday}
                   variant={day === date ? 'secondary' : 'ghost'}
-                  className="min-w-11 flex-col gap-0 px-0 text-xs"
+                  aria-label={moscowDateLabel(display(day))}
+                  className="min-w-0 flex-col gap-0 px-0 py-1 text-xs"
                   aria-pressed={day === date}
                   aria-current={day === today ? 'date' : undefined}
                   onClick={() => {
@@ -286,18 +343,19 @@ export function ScheduleView({
                 >
                   <span>{weekday}</span>
                   <span>{Number(day.slice(-2))}</span>
-                  <span className="sr-only">
-                    {moscowDateLabel(display(day))}
-                  </span>
                 </Button>
               )
             })}
           </div>
-        </Card>
+        </div>
       )}
       {failed && (
         <ErrorState
-          message={queryErrorMessage(failure, 'Не удалось обновить расписание.', rows.length > 0)}
+          message={queryErrorMessage(
+            failure,
+            'Не удалось обновить расписание.',
+            rows.length > 0,
+          )}
           retry={() => {
             if (mode === 'exams') {
               void examScope.refetch()
@@ -310,7 +368,7 @@ export function ScheduleView({
         <p
           role="status"
           className={
-            'motion-notice rounded-md px-3 py-2 text-sm ' +
+            'motion-notice rounded-md px-2 py-1.5 text-xs ' +
             (stale
               ? 'bg-warning-surface text-warning'
               : 'bg-info-surface text-info')
@@ -348,6 +406,8 @@ export function ScheduleView({
         <LessonGroups
           lessons={rows}
           headingDate={mode === 'day' ? date : undefined}
+          now={now}
+          nearest={readableQueryData(next)?.id}
         />
       )}
       {!loading && !failed && !rows.length && (

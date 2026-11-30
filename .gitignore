@@ -7,3 +7,6 @@ coverage/
 *.local
 *.tsbuildinfo
 .env.server.local
+
+.vercel
+.env*

@@ -1,0 +1,171 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import {
+  runRelease,
+  type ReleaseOperations,
+} from '../../scripts/release/run-release.ts'
+import {
+  backendChanged,
+  migrationPlan,
+  previewMigrations,
+  projectRef,
+  readCandidate,
+  versionIsCurrent,
+  withoutPackageVersion,
+} from '../../scripts/release/release-plan.ts'
+import { checkArtifacts } from '../../scripts/release/artifact-check.ts'
+import { compareReleaseVersions } from '../../src/shared/lib/release-version.ts'
+
+const operations = [
+  'inspect',
+  'stageFrontend',
+  'migrate',
+  'deployBackend',
+  'compatibility',
+  'promote',
+  'smoke',
+  'githubRelease',
+  'publishNotice',
+] as const
+
+test('release gates every subsequent stage after build, migration, Render or Vercel failure', async () => {
+  for (const fail of [
+    'stageFrontend',
+    'migrate',
+    'deployBackend',
+    'promote',
+    'smoke',
+  ] as const) {
+    const tried: string[] = []
+    const mock = Object.fromEntries(
+      operations.map((name) => [
+        name,
+        async () => {
+          tried.push(name)
+          if (name === fail) throw new Error('injected')
+          return name === 'migrate' ? [] : 'mock'
+        },
+      ]),
+    ) as unknown as ReleaseOperations
+    const logs: string[] = []
+    await assert.rejects(
+      runRelease(mock, (_stage, state) => logs.push(state)),
+      /injected/,
+    )
+    assert.deepEqual(tried, operations.slice(0, operations.indexOf(fail) + 1))
+    assert.equal(logs.at(-1), 'Ошибка')
+  }
+})
+
+test('interrupted releases resume by revision and publish one notice after smoke', async () => {
+  const effects = new Map<string, string>()
+  let failing = true
+  const mock = Object.fromEntries(
+    operations.map((name) => [
+      name,
+      async () => {
+        if (name === 'compatibility' && failing) throw Error('worker went down')
+        if (
+          [
+            'migrate',
+            'stageFrontend',
+            'deployBackend',
+            'promote',
+            'githubRelease',
+            'publishNotice',
+          ].includes(name)
+        )
+          effects.set(name, effects.get(name) ?? 'same revision')
+        return name === 'migrate' ? [] : 'mock'
+      },
+    ]),
+  ) as unknown as ReleaseOperations
+  await assert.rejects(
+    runRelease(mock, () => undefined),
+    /worker went down/,
+  )
+  assert.equal(effects.has('publishNotice'), false)
+  failing = false
+  await runRelease(mock, () => undefined)
+  await runRelease(mock, () => undefined)
+  assert.equal(effects.size, 6)
+  assert.equal(effects.get('publishNotice'), 'same revision')
+})
+
+test('migration policy only admits reviewed SQL for the production project', () => {
+  const { staged, eligible } = migrationPlan()
+  assert.equal(
+    staged.some((name) => name.includes('profile_avatars')),
+    false,
+  )
+  const output = (names: string[], project_ref = projectRef) =>
+    JSON.stringify({
+      dryRun: true,
+      migrations: names,
+      seeds: [],
+      roles: [],
+      target: { project_ref, environment: 'production' },
+    })
+  assert.deepEqual(previewMigrations(output(eligible), eligible), eligible)
+  assert.deepEqual(previewMigrations(output([]), eligible), [])
+  assert.deepEqual(
+    previewMigrations(
+      JSON.stringify({
+        upToDate: true,
+        dryRun: true,
+        target: { project_ref: projectRef, environment: 'production' },
+      }),
+      eligible,
+    ),
+    [],
+  )
+  assert.throws(() =>
+    previewMigrations(output([...eligible, ...eligible]), eligible),
+  )
+  assert.throws(() =>
+    previewMigrations(output(['20261201100000_profile_avatars.sql']), eligible),
+  )
+  assert.throws(() => previewMigrations(output([], 'wrong-project'), eligible))
+})
+
+test('candidate, lockfile, SemVer ordering and backend change detection agree', () => {
+  assert.match(readCandidate().version, /^0\.\d+\.\d+$/)
+  assert.ok(compareReleaseVersions('0.1.9', '0.1.10') < 0)
+  assert.equal(versionIsCurrent('0.1.2', ['v0.1.1', 'v0.1.3']), false)
+  assert.equal(backendChanged(['src/pages/settings.tsx']), false)
+  assert.equal(backendChanged(['package-lock.json']), true)
+  assert.equal(backendChanged(['src/entities/schedule/api/reader.ts']), true)
+  assert.equal(backendChanged(['src/shared/ui/button.tsx']), false)
+  const lockVersion = (version: string, dependencyVersion = '1.0.0') =>
+    withoutPackageVersion(
+      JSON.stringify({
+        version,
+        packages: {
+          '': { version },
+          'node_modules/foo': { version: dependencyVersion },
+        },
+      }),
+    )
+  assert.equal(lockVersion('0.1.1'), lockVersion('0.1.2'))
+  assert.notEqual(lockVersion('0.1.1'), lockVersion('0.1.1', '1.0.1'))
+})
+
+test('artifact scanner rejects secret values without printing them', () => {
+  const folder = mkdtempSync(join(tmpdir(), 'poly-build-test-'))
+  try {
+    writeFileSync(join(folder, 'index.js'), 'public-key')
+    assert.equal(checkArtifacts(folder, {}), 1)
+    writeFileSync(join(folder, 'index.js'), 'test-secret-of-provider')
+    assert.throws(
+      () => checkArtifacts(folder, { VERCEL_TOKEN: 'test-secret-of-provider' }),
+      {
+        message: 'Private value in build artifact: index.js',
+      },
+    )
+  } finally {
+    rmSync(folder, { recursive: true, force: true })
+  }
+})
