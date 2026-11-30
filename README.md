@@ -72,6 +72,8 @@ git diff --check
 
 ## Документация
 
+- [Размещение на Vercel и Render](docs/deployment.md)
+
 - [Требования](docs/prd.md) и [архитектура](docs/architecture.md)
 - [База данных](docs/database.md), [API](docs/api.md) и [авторизация](docs/authentication.md)
 - [Импорт расписания](docs/schedule-integration.md), [база знаний](docs/knowledge-base.md) и [контракты ассистента](docs/assistant-integration.md)

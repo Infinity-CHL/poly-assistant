@@ -115,7 +115,10 @@ async function readBody(request: IncomingMessage): Promise<unknown> {
 export function createAssistantServer(
   deps: AssistantDependencies | undefined,
   allowedOrigins: ReadonlySet<string>,
+  hostedName?: string,
 ) {
+  let draining = false
+  let shutdownPromise: Promise<void> | undefined
   let active: { attemptId: string; cancel: AbortController } | undefined
 
   async function handle(request: IncomingMessage, response: ServerResponse) {
@@ -132,23 +135,33 @@ export function createAssistantServer(
     }
 
     try {
+      const host = request.headers.host?.toLowerCase() ?? ''
       if (
-        !/^(?:localhost|127\.0\.0\.1)(?::\d+)?$/i.test(
-          request.headers.host ?? '',
-        )
+        !/^(?:localhost|127\.0\.0\.1)(?::\d+)?$/.test(host) &&
+        (!hostedName || (host !== hostedName && host !== hostedName + ':443'))
       )
         throw new ChatError('forbidden')
       const origin = request.headers.origin
       if (origin) {
         if (!allowedOrigins.has(origin)) throw new ChatError('forbidden')
         response.setHeader('Access-Control-Allow-Origin', origin)
-        response.setHeader('Access-Control-Allow-Methods', 'POST')
+        response.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, POST')
         response.setHeader(
           'Access-Control-Allow-Headers',
           'Authorization, Content-Type',
         )
       }
 
+      if (
+        request.url === '/healthz' &&
+        (request.method === 'GET' || request.method === 'HEAD')
+      ) {
+        const ready = !draining && Boolean(deps?.store)
+        return json(response, ready ? 200 : 503, {
+          status: ready ? 'ok' : 'unavailable',
+        })
+      }
+      if (draining) throw new ChatError('provider_unavailable')
       const stop = request.url === '/api/assistant/chat/stop'
       const action = request.url === '/api/assistant/actions/decide'
       if (!stop && !action && request.url !== '/api/assistant/chat') {
@@ -183,6 +196,7 @@ export function createAssistantServer(
       if (owner !== deps.ownerId) throw new ChatError('forbidden')
 
       const input = await readBody(request)
+      if (draining) throw new ChatError('provider_unavailable')
       if (stop) {
         if (
           !input ||
@@ -220,6 +234,7 @@ export function createAssistantServer(
         deadline,
       ])
       active = { attemptId: turn.attemptId, cancel: cancellation }
+      let heartbeat: ReturnType<typeof setInterval> | undefined
       try {
         const saved = await deps.store.begin(owner, turn)
         if (!response.destroyed) {
@@ -227,6 +242,7 @@ export function createAssistantServer(
             'Content-Type': 'text/event-stream; charset=utf-8',
             'X-Accel-Buffering': 'no',
           })
+          response.flushHeaders()
           emit({
             type: 'start',
             chatId: saved.chatId,
@@ -243,6 +259,10 @@ export function createAssistantServer(
           return response.end()
         }
 
+        heartbeat = setInterval(() => {
+          if (!response.destroyed && !response.writableNeedDrain)
+            response.write(': keep-alive\n\n')
+        }, 15_000)
         let metadata: AssistantMetadata | undefined
         let text = ''
         let status: FinalStatus = 'completed'
@@ -410,6 +430,7 @@ export function createAssistantServer(
         })
         response.end()
       } finally {
+        clearInterval(heartbeat)
         active = undefined
       }
     } catch (error) {
@@ -427,7 +448,7 @@ export function createAssistantServer(
     }
   }
 
-  return createServer(
+  const server = createServer(
     {
       headersTimeout: 10_000,
       requestTimeout: 15_000,
@@ -437,4 +458,21 @@ export function createAssistantServer(
       void handle(request, response)
     },
   )
+
+  return Object.assign(server, {
+    shutdown() {
+      shutdownPromise ??= new Promise<void>((resolve, reject) => {
+        draining = true
+        const deadline = setTimeout(() => server.closeAllConnections(), 25_000)
+        deadline.unref()
+        server.close((error) => {
+          clearTimeout(deadline)
+          if (error) reject(error)
+          else resolve()
+        })
+        active?.cancel.abort()
+      })
+      return shutdownPromise
+    },
+  })
 }

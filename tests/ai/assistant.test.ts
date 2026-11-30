@@ -1,3 +1,4 @@
+import { get } from 'node:http'
 import { isAssistantOrigin } from '../../server/ai/config.ts'
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
@@ -569,10 +570,117 @@ test('HTTP отделяет предложение от решения, пров
 })
 
 test('production CORS accepts exact HTTPS origins while HTTP stays local', () => {
-  for (const origin of ['https://poly.example.org', 'http://localhost:5173', 'http://127.0.0.1:4173', 'http://[::1]:5173']) {
+  for (const origin of [
+    'https://poly.example.org',
+    'http://localhost:5173',
+    'http://127.0.0.1:4173',
+    'http://[::1]:5173',
+  ]) {
     assert.equal(isAssistantOrigin(origin), true)
   }
-  for (const origin of ['http://poly.example.org', 'https://poly.example.org/', 'https://poly.example.org/app', 'https://*.example.org', '*', 'null']) {
+  for (const origin of [
+    'http://poly.example.org',
+    'https://poly.example.org/',
+    'https://poly.example.org/app',
+    'https://*.example.org',
+    '*',
+    'null',
+  ]) {
     assert.equal(isAssistantOrigin(origin), false)
   }
+})
+
+test('Render health is anonymous, host and CORS stay constrained, shutdown persists an interrupted SSE turn', async (t) => {
+  const origin = 'https://poly.example.org'
+  const host = 'poly-assistant-api.onrender.com'
+  let checks = 0
+  const finished: FinalStatus[] = []
+  const server = createAssistantServer(
+    {
+      ownerId: 'owner',
+      messageChars: 4_000,
+      verifyUser: async () => {
+        checks++
+        return 'owner'
+      },
+      store: mockStore(async (_owner, _turn, _id, status) => {
+        finished.push(status)
+      }),
+      async *chat(_history, signal) {
+        yield 'Фрагмент'
+        await once(signal, 'unused', { signal })
+      },
+    },
+    new Set([origin]),
+    host,
+  )
+  t.after(() => server.shutdown())
+  server.listen(0, '0.0.0.0')
+  await once(server, 'listening')
+  const address = server.address()
+  assert(address && typeof address !== 'string')
+  const base = 'http://127.0.0.1:' + address.port
+  const health = await fetch(base + '/healthz', {
+    headers: { Host: host, Origin: origin },
+  })
+  assert.equal(health.status, 200)
+  assert.equal(health.headers.get('access-control-allow-origin'), origin)
+  assert.equal(health.headers.get('cache-control'), 'no-store')
+  assert.deepEqual(await health.json(), { status: 'ok' })
+  const requestHealth = (headers: Record<string, string>) =>
+    new Promise<number | undefined>((resolve, reject) => {
+      const request = get(base + '/healthz', { headers }, (response) => {
+        response.resume()
+        response.once('end', () => resolve(response.statusCode))
+      })
+      request.once('error', reject)
+    })
+  assert.equal(await requestHealth({ Host: host, Origin: origin }), 200)
+  assert.equal(await requestHealth({ Host: 'unrelated.onrender.com' }), 403)
+  assert.equal(
+    await requestHealth({
+      Host: host,
+      Origin: 'https://unrelated.example.org',
+    }),
+    403,
+  )
+  assert.equal(checks, 0)
+  const chatUrl = base + '/api/assistant/chat'
+  const preflight = await fetch(chatUrl, {
+    method: 'OPTIONS',
+    headers: {
+      Host: host,
+      Origin: origin,
+      'Access-Control-Request-Headers': 'authorization,content-type',
+      'Access-Control-Request-Method': 'POST',
+    },
+  })
+  assert.equal(preflight.status, 204)
+  assert.equal(
+    preflight.headers.get('access-control-allow-headers'),
+    'Authorization, Content-Type',
+  )
+  const answer = await fetch(chatUrl, {
+    method: 'POST',
+    headers: {
+      Host: host,
+      Origin: origin,
+      Authorization: 'Bearer owner.test.jwt',
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(input),
+  })
+  assert.equal(answer.headers.get('x-accel-buffering'), 'no')
+  assert(answer.body)
+  const stream = readEventData(answer.body)
+  assert.equal(JSON.parse(String((await stream.next()).value)).type, 'start')
+  assert.equal(JSON.parse(String((await stream.next()).value)).type, 'delta')
+  const shutdown = server.shutdown()
+  assert.equal(
+    JSON.parse(String((await stream.next()).value)).status,
+    'interrupted',
+  )
+  assert.equal((await stream.next()).done, true)
+  await shutdown
+  assert.deepEqual(finished, ['interrupted'])
 })

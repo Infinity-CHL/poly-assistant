@@ -1,3 +1,5 @@
+import { assistantApiOrigin } from '../../../shared/config/assistant-api.ts'
+import { waitForAssistantHost } from './host-readiness.ts'
 import { readAssistantMetadata } from '../../../shared/lib/assistant-response.ts'
 import type { TaskActionRequest } from '../../../shared/lib/task-action.ts'
 import { readEventData } from '../../../shared/lib/event-stream.ts'
@@ -25,9 +27,13 @@ const errors = {
   context_limit:
     'Сообщение слишком объёмное для Поли. Сократи его и попробуй снова.',
   storage_unavailable: 'Не удалось сохранить диалог. Попробуй позже.',
+  backend_starting: 'Поли ещё запускается. Попробуй чуть позже.',
   backend_unavailable: 'Не удалось связаться с Поли. Попробуй чуть позже.',
   offline: 'Нет интернета. Проверь соединение и попробуй снова.',
-} satisfies Record<ChatErrorCode | 'backend_unavailable' | 'offline', string>
+} satisfies Record<
+  ChatErrorCode | 'backend_starting' | 'backend_unavailable' | 'offline',
+  string
+>
 
 type ErrorCode = keyof typeof errors
 
@@ -48,6 +54,9 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
 }
 
+const hostedOrigin = assistantApiOrigin(import.meta.env?.VITE_ASSISTANT_API_URL)
+let readyUntil = 0
+
 export const maxMessageLength = 4_000
 
 async function request(
@@ -59,7 +68,17 @@ async function request(
   if (!token) throw new AssistantRequestError('unauthorized')
   if (navigator.onLine === false) throw new AssistantRequestError('offline')
 
-  const response = await fetch(path, {
+  if (
+    hostedOrigin &&
+    path === '/api/assistant/chat' &&
+    Date.now() >= readyUntil
+  ) {
+    if (!(await waitForAssistantHost(hostedOrigin, signal)))
+      throw new AssistantRequestError('backend_starting')
+    readyUntil = Date.now() + 60_000
+  }
+
+  const response = await fetch(hostedOrigin ? hostedOrigin + path : path, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -67,6 +86,7 @@ async function request(
     },
     body: JSON.stringify(body),
     cache: 'no-store',
+    credentials: 'omit',
     redirect: 'error',
     signal,
   })

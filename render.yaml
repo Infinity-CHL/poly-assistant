@@ -1,0 +1,22 @@
+services:
+  - type: web
+    name: poly-assistant-api
+    runtime: node
+    plan: free
+    autoDeployTrigger: "off"
+    buildCommand: npm ci --omit=dev
+    startCommand: node server/ai/start.ts --production
+    healthCheckPath: /healthz
+    envVars:
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_PUBLISHABLE_KEY
+        sync: false
+      - key: SUPABASE_SECRET_KEY
+        sync: false
+      - key: GIGACHAT_AUTH_KEY
+        sync: false
+      - key: ASSISTANT_OWNER_ID
+        sync: false
+      - key: ASSISTANT_ALLOWED_ORIGINS
+        sync: false

@@ -5,10 +5,23 @@ import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { VitePWA } from 'vite-plugin-pwa'
+import { assistantApiOrigin } from './src/shared/config/assistant-api'
 import { brand } from './src/shared/config/brand'
 import { themeBootstrap, themeColors } from './src/shared/theme/preferences'
 
-export default defineConfig(({ mode }) => {
+export default defineConfig(({ command, mode }) => {
+  const apiOrigin = assistantApiOrigin(
+    loadEnv(mode, process.cwd(), 'VITE_ASSISTANT_API_URL')
+      .VITE_ASSISTANT_API_URL,
+  )
+  if (
+    command === 'build' &&
+    process.env.VERCEL_ENV === 'production' &&
+    !apiOrigin
+  )
+    throw new Error(
+      'Укажи VITE_ASSISTANT_API_URL в production-окружении Vercel.',
+    )
   const backendEnv = new URL('./.env.server.local', import.meta.url)
   const localBackendPort = existsSync(backendEnv)
     ? parseEnv(readFileSync(backendEnv, 'utf8')).ASSISTANT_PORT

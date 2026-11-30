@@ -1,3 +1,5 @@
+import { waitForAssistantHost } from '../../src/features/assistant-chat/api/host-readiness.ts'
+import { assistantApiOrigin } from '../../src/shared/config/assistant-api.ts'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
@@ -157,4 +159,36 @@ test('mock SSE сохраняет полученный текст при ост�
   )
   assert.equal(fetch.mock.callCount(), 4)
   assert.equal(new Set(requests).size, 1)
+})
+
+test('production accepts only an HTTPS origin and warms Render without JWT or POST', async (t) => {
+  const origin = 'https://poly-assistant-api.onrender.com'
+  assert.equal(assistantApiOrigin(origin + '/'), origin)
+  assert.equal(assistantApiOrigin(''), undefined)
+  for (const invalid of [
+    'http://example.org',
+    'https://example.org/api',
+    'https://user@example.org',
+    'https://*.example.org',
+  ]) {
+    assert.throws(() => assistantApiOrigin(invalid))
+  }
+  const fetch = t.mock.method(
+    globalThis,
+    'fetch',
+    async (url: string, options: RequestInit) => {
+      assert.equal(url, origin + '/healthz')
+      assert.equal(options.method, undefined)
+      assert.equal(options.headers, undefined)
+      assert.equal(options.credentials, 'omit')
+      return Response.json({ status: 'ok' })
+    },
+  )
+  const controller = new AbortController()
+  assert.equal(await waitForAssistantHost(origin, controller.signal), true)
+  controller.abort()
+  await assert.rejects(waitForAssistantHost(origin, controller.signal), {
+    name: 'AbortError',
+  })
+  assert.equal(fetch.mock.callCount(), 1)
 })

@@ -15,6 +15,7 @@
     "format": "prettier --write .",
     "preview": "vite preview",
     "test": "node --test tests/schedule/*.test.ts tests/knowledge/*.test.ts tests/auth/*.test.ts tests/design/*.test.ts tests/student/*.test.ts tests/ai/*.test.ts",
+    "ai:start": "node server/ai/start.ts --production",
     "ai:serve": "node --env-file-if-exists=.env.local --env-file-if-exists=.env.server.local server/ai/start.ts",
     "ai:test": "node --env-file=.env.server.local server/ai/smoke-test.ts",
     "schedule:import": "node server/schedule/cli.ts",
