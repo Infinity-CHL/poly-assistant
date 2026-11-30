@@ -97,10 +97,11 @@ test('interrupted releases resume by revision and publish one notice after smoke
 
 test('migration policy only admits reviewed SQL for the production project', () => {
   const { staged, eligible } = migrationPlan()
-  assert.equal(
-    staged.some((name) => name.includes('profile_avatars')),
-    false,
-  )
+  assert.deepEqual(eligible, [
+    '20261201090000_release_updates.sql',
+    '20261201100000_profile_avatars.sql',
+  ])
+  assert.deepEqual(staged.slice(-2), eligible)
   const output = (names: string[], project_ref = projectRef) =>
     JSON.stringify({
       dryRun: true,
@@ -126,7 +127,7 @@ test('migration policy only admits reviewed SQL for the production project', () 
     previewMigrations(output([...eligible, ...eligible]), eligible),
   )
   assert.throws(() =>
-    previewMigrations(output(['20261201100000_profile_avatars.sql']), eligible),
+    previewMigrations(output(['20261201110000_unreviewed.sql']), eligible),
   )
   assert.throws(() => previewMigrations(output([], 'wrong-project'), eligible))
 })

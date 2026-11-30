@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
 import { PGlite } from '@electric-sql/pglite'
+import { initializeStorage } from '../fixtures/supabase-storage.ts'
 import {
   cropSquare,
   validateAvatar,
@@ -47,13 +48,8 @@ test('avatar migration isolates two accounts and protects the active file until 
         select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
       $$;
       grant usage on schema auth to authenticated, anon;
-      create schema storage;
-      create table storage.buckets(id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);
-      create table storage.objects(bucket_id text references storage.buckets(id), name text, owner_id text);
-      alter table storage.objects enable row level security;
-      grant usage on schema storage to authenticated, anon;
-      grant select, insert, delete on storage.objects to authenticated, anon;
     `)
+    await initializeStorage(db)
     for (const file of [
       '20261127180000_catalog_and_schedule.sql',
       '20261127180100_student_data.sql',
