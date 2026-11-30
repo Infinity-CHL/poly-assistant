@@ -5,10 +5,12 @@ import {
   inboxQuery,
   markNotificationsRead,
 } from '@/entities/notification'
+import { queryErrorMessage, readableQueryData } from '@/shared/api/query-errors'
 import { Button } from '@/shared/ui/button'
 import { Icon } from '@/shared/ui/icon'
 import { Badge, Card } from '@/shared/ui/surfaces'
-import { EmptyState, ErrorState, LoadingState } from '@/shared/ui/states'
+import { Skeleton, SkeletonStatus } from '@/shared/ui/skeleton'
+import { EmptyState, ErrorState } from '@/shared/ui/states'
 
 const formatDate = new Intl.DateTimeFormat('ru-RU', {
   dateStyle: 'medium',
@@ -20,13 +22,14 @@ export default function NotificationsPage() {
   const owner = useAuth().user?.id ?? ''
   const client = useQueryClient()
   const inbox = useQuery({ ...inboxQuery(owner), enabled: Boolean(owner) })
+  const data = readableQueryData(inbox)
   const read = useMutation({
     mutationFn: (id: string | undefined) => markNotificationsRead(owner, id),
     onSuccess: () => client.invalidateQueries({ queryKey: inboxKey(owner) }),
   })
   return (
     <>
-      {Boolean(inbox.data?.unread) && (
+      {Boolean(data?.unread) && (
         <div className="mb-6 flex justify-end">
           <Button
             variant="secondary"
@@ -38,10 +41,26 @@ export default function NotificationsPage() {
           </Button>
         </div>
       )}
-      {inbox.isPending && <LoadingState label="Загружаем уведомления…" />}
+      {inbox.isPending && (
+        <SkeletonStatus
+          label="Загружаем уведомления…"
+          className="grid max-w-3xl gap-3"
+        >
+          {[0, 1, 2].map((index) => (
+            <Card key={index}>
+              <Skeleton className="h-6 w-48" />
+              <Skeleton className="mt-1 h-5 w-3/4" />
+              <div className="mt-2 flex items-center justify-between gap-2">
+                <Skeleton className="w-24" />
+                <Skeleton className="h-11 w-24 rounded-full" />
+              </div>
+            </Card>
+          ))}
+        </SkeletonStatus>
+      )}
       {inbox.isError && (
         <ErrorState
-          message="Не удалось загрузить уведомления."
+          message={queryErrorMessage(inbox.error, 'Не удалось загрузить уведомления.', Boolean(data?.items.length))}
           retry={() => void inbox.refetch()}
         />
       )}
@@ -51,23 +70,23 @@ export default function NotificationsPage() {
           retry={() => read.mutate(read.variables)}
         />
       )}
-      {inbox.data?.refreshError && (
+      {!inbox.isError && data?.refreshError && (
         <ErrorState
           message="Не удалось проверить новые события."
           retry={() => void inbox.refetch()}
         />
       )}
-      {inbox.isSuccess && !inbox.data.items.length && (
+      {!inbox.isError && data && !data.items.length && (
         <EmptyState
           icon="notifications"
           title="Уведомлений пока нет"
           description="Здесь появятся напоминания о дедлайнах и подтверждённые изменения расписания."
         />
       )}
-      {inbox.data?.items.length ? (
+      {data?.items.length ? (
         <ul className="grid max-w-3xl gap-3">
-          {inbox.data.items.map((item) => (
-            <li key={item.id}>
+          {data.items.map((item) => (
+            <li key={item.id} className="motion-notice">
               <Card>
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <h2 className="text-h3 font-semibold">{item.title}</h2>

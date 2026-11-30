@@ -1,10 +1,13 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { maxMessageLength, useAssistantChat } from '@/features/assistant-chat'
+import { queryErrorMessage } from '@/shared/api/query-errors'
+import { useState, type ReactNode } from 'react'
+import { useAssistantChat } from '@/features/assistant-chat'
 import { Button, IconButton } from '@/shared/ui/button'
-import { Textarea } from '@/shared/ui/fields'
 import { Icon } from '@/shared/ui/icon'
-import { PolyPersona } from '@/shared/ui/poly-persona'
-import { ChatHistory, Modal } from './chat-history'
+import { PolyPersona, type PersonaState } from '@/shared/ui/poly-persona'
+import { MotionDialog } from '@/shared/ui/motion-dialog'
+import { useChatScroll } from '../model/use-chat-scroll'
+import { ChatComposer } from './chat-composer'
+import { ChatHistory } from './chat-history'
 import type { AssistantMetadata } from '@/shared/lib/assistant-response'
 import { StudentCards } from './student-cards'
 import { KnowledgeCards } from './knowledge-cards'
@@ -20,22 +23,30 @@ const suggested = [
 
 function PolyMessage({
   children,
-  waiting = false,
+  persona,
 }: {
-  children: ReactNode
-  waiting?: boolean
+  children?: ReactNode
+  persona?: PersonaState
 }) {
   return (
     <div className="flex min-w-0 items-start gap-2 py-2 text-sm sm:gap-3">
-      <PolyPersona
-        state={waiting ? 'thinking' : 'idle'}
-        size={38}
-        className="shrink-0"
-      />
-      <div className="min-w-0 flex-1">
-        <span className="sr-only">Ответ ассистента</span>
-        {children}
-      </div>
+      {persona ? (
+        <PolyPersona
+          state={persona}
+          size={38}
+          motion="calm"
+          settle
+          className="shrink-0"
+        />
+      ) : (
+        <span aria-hidden="true" className="w-[38px] shrink-0" />
+      )}
+      {children && (
+        <div className="min-w-0 flex-1">
+          <span className="sr-only">Ответ ассистента</span>
+          {children}
+        </div>
+      )}
     </div>
   )
 }
@@ -45,6 +56,7 @@ function Answer({
   metadata,
   status,
   streaming,
+  persona,
   regenerate,
   decideAction,
 }: {
@@ -52,24 +64,30 @@ function Answer({
   metadata?: AssistantMetadata
   status: string
   streaming: boolean
+  persona?: PersonaState
   regenerate?: () => void
   decideAction?: (
     actionId: string,
     decision: TaskActionDecision,
   ) => Promise<TaskAction>
 }) {
-  const [copied, setCopied] = useState('')
+  const [copy, setCopy] = useState<{ forText: string; status: string }>()
+  const copied = copy?.forText === content ? copy.status : ''
   const action = metadata?.taskAction
   const message =
     status === 'interrupted'
-      ? 'Генерация остановлена.'
+      ? content
+        ? 'Генерация остановлена. Показана полученная часть ответа.'
+        : 'Генерация остановлена.'
       : status === 'error'
         ? 'Ответ не завершён.'
         : status === 'pending'
-          ? 'Ожидаем ответ…'
+          ? content
+            ? ''
+            : 'Готовлю ответ…'
           : ''
   return (
-    <PolyMessage waiting={streaming}>
+    <PolyMessage persona={persona}>
       {content && <AssistantMarkdown text={content} />}
       {metadata && (
         <>
@@ -105,9 +123,12 @@ function Answer({
               onClick={async () => {
                 try {
                   await navigator.clipboard.writeText(content)
-                  setCopied('Скопировано')
+                  setCopy({ forText: content, status: 'Скопировано' })
                 } catch {
-                  setCopied('Не удалось скопировать')
+                  setCopy({
+                    forText: content,
+                    status: 'Не удалось скопировать',
+                  })
                 }
               }}
             >
@@ -120,7 +141,10 @@ function Answer({
               Повторить ответ
             </Button>
           )}
-          <span role="status" className="text-xs text-muted-foreground">
+          <span
+            role="status"
+            className="motion-notice text-xs text-muted-foreground"
+          >
             {copied}
           </span>
         </div>
@@ -137,6 +161,7 @@ export function AssistantView() {
     draft,
     setDraft,
     waiting,
+    responsePhase,
     stopping,
     notice,
     send,
@@ -149,28 +174,36 @@ export function AssistantView() {
     decideAction,
   } = useAssistantChat()
   const [desktopHistory, setDesktopHistory] = useState(true)
-  const [mobileHistory, setMobileHistory] = useState(false)
-  const scrollArea = useRef<HTMLDivElement>(null)
-  const nearBottom = useRef(true)
-  const lastChatId = useRef(chatId)
+  const [mobileHistory, setMobileHistory] = useState<{
+    open: boolean
+    generation: number
+  }>()
+  const closeMobileHistory = () =>
+    setMobileHistory((current) => current && { ...current, open: false })
+  const {
+    viewport,
+    content: transcript,
+    onScroll,
+    jumpToLatest,
+    pause,
+    showLatest,
+  } = useChatScroll(chatId)
   const empty = !chatId && messages.length === 0
   const loading = Boolean(chatId && selected.isPending && !messages.length)
   const unavailable = Boolean(
     chatId &&
-    !messages.length &&
-    (selected.isError || (selected.isSuccess && !selected.data)),
+    (selected.isError || (!messages.length && selected.isSuccess && !selected.data)),
   )
   const finalMessage = messages.at(-1)
-
-  useLayoutEffect(() => {
-    const area = scrollArea.current
-    if (lastChatId.current !== chatId) {
-      nearBottom.current = true
-      lastChatId.current = chatId
-    }
-    if (area && empty) area.scrollTop = 0
-    else if (area && nearBottom.current) area.scrollTop = area.scrollHeight
-  }, [chatId, messages, waiting, empty])
+  const pendingWithoutMessage =
+    responsePhase === 'thinking' && finalMessage?.status !== 'pending'
+  const errorWithoutMessage =
+    responsePhase === 'error' && finalMessage?.role !== 'assistant'
+  const persona =
+    responsePhase === 'idle' &&
+    finalMessage?.metadata?.taskAction?.state === 'completed'
+      ? 'success'
+      : responsePhase
 
   return (
     <div className="flex min-h-0 min-w-0 flex-1 gap-4">
@@ -181,9 +214,14 @@ export function AssistantView() {
         <header className="flex items-center justify-between gap-2">
           <Button
             variant="ghost"
-            aria-expanded={mobileHistory}
+            aria-expanded={mobileHistory?.open ?? false}
             className="lg:hidden"
-            onClick={() => setMobileHistory(true)}
+            onClick={() =>
+              setMobileHistory((current) => ({
+                open: true,
+                generation: (current?.generation ?? 0) + 1,
+              }))
+            }
           >
             <Icon name="history" /> Диалоги
           </Button>
@@ -199,166 +237,141 @@ export function AssistantView() {
             <Icon name="newChat" /> Новый чат
           </Button>
         </header>
-        <div
-          ref={scrollArea}
-          role="region"
-          aria-label="Сообщения"
-          tabIndex={0}
-          className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain rounded-xl px-1 py-1"
-          onScroll={(event) => {
-            const { scrollHeight, scrollTop, clientHeight } =
-              event.currentTarget
-            nearBottom.current = scrollHeight - scrollTop - clientHeight < 64
-          }}
-        >
-          {loading && (
-            <p role="status" className="text-sm text-muted-foreground">
-              Загружаем диалог…
-            </p>
-          )}
-          {unavailable && (
-            <div>
-              <p role="alert">
-                {selected.isError
-                  ? 'Не удалось загрузить диалог.'
-                  : 'Диалог не найден.'}
-              </p>
-              {selected.isError && (
-                <Button variant="ghost" onClick={() => void selected.refetch()}>
-                  Повторить
-                </Button>
+        <div className="relative flex min-h-0 flex-1 flex-col">
+          <div
+            ref={viewport}
+            role="region"
+            aria-label="Сообщения"
+            tabIndex={0}
+            className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain rounded-xl px-1 py-1"
+            onScroll={onScroll}
+            onClickCapture={(event) => {
+              const disclosure =
+                event.target instanceof Element
+                  ? event.target.closest('summary')?.parentElement
+                  : undefined
+              if (disclosure instanceof HTMLDetailsElement && !disclosure.open)
+                pause()
+            }}
+          >
+            <div ref={transcript} className="min-w-0 pb-2">
+              {loading && (
+                <p role="status" className="text-sm text-muted-foreground">
+                  Загружаем диалог…
+                </p>
               )}
-            </div>
-          )}
-          {empty && (
-            <div className="grid justify-items-center gap-3 px-3 py-6 text-center sm:py-10">
-              <PolyPersona state="greeting" size={104} />
-              <h2 className="text-h2 font-semibold">О чём поговорим?</h2>
-              <ul className="flex flex-wrap justify-center gap-2">
-                {suggested.map((text) => (
-                  <li key={text}>
+              {unavailable && (
+                <div>
+                  <p role="alert">
+                    {selected.isError
+                      ? queryErrorMessage(selected.error, 'Не удалось загрузить диалог.', messages.length > 0)
+                      : 'Диалог не найден.'}
+                  </p>
+                  {selected.isError && (
                     <Button
-                      variant="outline"
-                      className="text-left"
-                      onClick={() => send(text)}
+                      variant="ghost"
+                      onClick={() => void selected.refetch()}
                     >
-                      {text}
+                      Повторить
                     </Button>
+                  )}
+                </div>
+              )}
+              {empty && (
+                <div className="grid justify-items-center gap-3 px-3 py-6 text-center sm:py-10">
+                  <PolyPersona star greet motion="calm" size={104} />
+                  <h2 className="text-h2 font-semibold">О чём поговорим?</h2>
+                  <ul className="flex flex-wrap justify-center gap-2">
+                    {suggested.map((text) => (
+                      <li key={text}>
+                        <Button
+                          variant="outline"
+                          className="text-left"
+                          onClick={() => send(text)}
+                        >
+                          {text}
+                        </Button>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              <ol aria-label="Переписка" className="grid min-w-0 gap-3">
+                {messages.map((message) => (
+                  <li key={message.id} className="min-w-0">
+                    {message.role === 'assistant' ? (
+                      <Answer
+                        content={message.content}
+                        decideAction={
+                          chatId
+                            ? (actionId, decision) =>
+                                decideAction(message.id, actionId, decision)
+                            : undefined
+                        }
+                        status={message.status}
+                        persona={
+                          message.id === finalMessage?.id &&
+                          !pendingWithoutMessage
+                            ? persona
+                            : undefined
+                        }
+                        metadata={message.metadata}
+                        streaming={
+                          waiting &&
+                          message.id === finalMessage?.id &&
+                          message.status === 'pending'
+                        }
+                        regenerate={
+                          !waiting &&
+                          !canRetry &&
+                          message.id === finalMessage?.id &&
+                          regenerateId
+                            ? () => regenerate(regenerateId)
+                            : undefined
+                        }
+                      />
+                    ) : (
+                      <p className="ml-auto w-fit max-w-[90%] rounded-xl bg-assistant-surface px-4 py-3 text-sm wrap-anywhere whitespace-pre-wrap">
+                        <span className="sr-only">Ты: </span>
+                        {message.content}
+                      </p>
+                    )}
                   </li>
                 ))}
-              </ul>
+              </ol>
+              {pendingWithoutMessage && (
+                <PolyMessage persona="thinking">
+                  <span role="status">Готовлю ответ…</span>
+                </PolyMessage>
+              )}
+              {errorWithoutMessage && <PolyMessage persona="error" />}
             </div>
-          )}
-          <ol aria-label="Переписка" className="grid min-w-0 gap-3">
-            {messages.map((message) => (
-              <li key={message.id} className="min-w-0">
-                {message.role === 'assistant' ? (
-                  <Answer
-                    key={message.id + ':' + message.status}
-                    content={message.content}
-                    decideAction={
-                      chatId
-                        ? (actionId, decision) =>
-                            decideAction(message.id, actionId, decision)
-                        : undefined
-                    }
-                    status={message.status}
-                    metadata={message.metadata}
-                    streaming={
-                      waiting &&
-                      message.id === finalMessage?.id &&
-                      message.status === 'pending'
-                    }
-                    regenerate={
-                      !waiting &&
-                      !canRetry &&
-                      message.id === finalMessage?.id &&
-                      regenerateId
-                        ? () => regenerate(regenerateId)
-                        : undefined
-                    }
-                  />
-                ) : (
-                  <p className="ml-auto w-fit max-w-[90%] rounded-xl bg-assistant-surface px-4 py-3 text-sm wrap-anywhere whitespace-pre-wrap">
-                    <span className="sr-only">Ты: </span>
-                    {message.content}
-                  </p>
-                )}
-              </li>
-            ))}
-          </ol>
-          {waiting && finalMessage?.status !== 'pending' && (
-            <PolyMessage waiting>
-              <span role="status">Готовлю ответ…</span>
-            </PolyMessage>
+          </div>
+          {showLatest && (
+            <IconButton
+              aria-label="К последнему сообщению"
+              title="К последнему сообщению"
+              variant="secondary"
+              className="motion-reveal absolute right-3 bottom-2 shadow-sm"
+              onClick={jumpToLatest}
+            >
+              <Icon name="down" />
+            </IconButton>
           )}
         </div>
-        <form
-          className="flex shrink-0 flex-col gap-1.5 rounded-xl border border-control-border bg-surface p-2 sm:p-3"
-          onSubmit={(event) => {
-            event.preventDefault()
-            send(draft)
-          }}
-        >
-          {(notice || canRetry) && (
-            <div className="flex flex-wrap items-center justify-between gap-x-2 text-sm">
-              {notice && <p role="status">{notice}</p>}
-              {canRetry && (
-                <Button variant="ghost" disabled={waiting} onClick={retry}>
-                  Повторить
-                </Button>
-              )}
-            </div>
-          )}
-          <div className="flex min-w-0 items-end gap-2">
-            <label htmlFor="assistant-message" className="sr-only">
-              Сообщение Поли
-            </label>
-            <Textarea
-              id="assistant-message"
-              rows={2}
-              value={draft}
-              aria-label="Сообщение Поли"
-              onChange={(event) => setDraft(event.target.value)}
-              maxLength={maxMessageLength}
-              disabled={loading || unavailable}
-              placeholder="Напиши Поли…"
-              className="max-h-28 resize-none border-0 outline-offset-0 [field-sizing:content]"
-              onKeyDown={(event) => {
-                if (
-                  event.key === 'Enter' &&
-                  !event.shiftKey &&
-                  !event.nativeEvent.isComposing
-                ) {
-                  event.preventDefault()
-                  event.currentTarget.form?.requestSubmit()
-                }
-              }}
-            />
-            {waiting ? (
-              <IconButton
-                aria-label="Остановить генерацию"
-                title="Остановить генерацию"
-                variant="outline"
-                disabled={stopping}
-                onClick={() => void cancel()}
-              >
-                <Icon name="close" />
-              </IconButton>
-            ) : (
-              <IconButton
-                type="submit"
-                aria-label="Отправить сообщение"
-                title="Отправить сообщение"
-                variant="default"
-                className="bg-primary text-white"
-                disabled={loading || unavailable || !draft.trim()}
-              >
-                <Icon name="send" className="text-white" />
-              </IconButton>
-            )}
-          </div>
-        </form>
+        <ChatComposer
+          scope={chatId}
+          draft={draft}
+          setDraft={setDraft}
+          waiting={waiting}
+          stopping={stopping}
+          disabled={loading || unavailable}
+          notice={notice}
+          canRetry={canRetry}
+          send={send}
+          cancel={cancel}
+          retry={retry}
+        />
       </section>
       {desktopHistory && (
         <aside
@@ -369,18 +382,20 @@ export function AssistantView() {
         </aside>
       )}
       {mobileHistory && (
-        <Modal
-          label="История диалогов"
-          className="m-0 h-dvh max-w-[86vw] w-80 rounded-r-xl p-4"
-          onClose={() => setMobileHistory(false)}
+        <MotionDialog
+          open={mobileHistory.open}
+          aria-label="История диалогов"
+          className="m-0 h-dvh max-h-dvh max-w-[86vw] w-80 rounded-r-xl border border-border bg-surface p-4 text-foreground backdrop:bg-black/45"
+          onDismiss={closeMobileHistory}
         >
           <div className="flex h-full min-h-0 flex-col gap-3">
             <ChatHistory
-              onSelect={() => setMobileHistory(false)}
-              close={() => setMobileHistory(false)}
+              key={mobileHistory.generation}
+              onSelect={closeMobileHistory}
+              close={closeMobileHistory}
             />
           </div>
-        </Modal>
+        </MotionDialog>
       )}
     </div>
   )

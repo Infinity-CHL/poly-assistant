@@ -5,6 +5,7 @@ import { scheduleQueries } from '@/entities/schedule'
 import { getSupabaseClient } from '@/shared/api/supabase'
 import { Button } from '@/shared/ui/button'
 import { Input, Select } from '@/shared/ui/fields'
+import { Skeleton, SkeletonStatus } from '@/shared/ui/skeleton'
 import { GroupPicker } from './group-picker'
 
 export function ProfileForm() {
@@ -82,6 +83,7 @@ export function ProfileForm() {
   return (
     <form
       className="mt-4 space-y-4"
+      aria-busy={saving}
       noValidate
       onSubmit={(event) => void save(event)}
     >
@@ -96,25 +98,25 @@ export function ProfileForm() {
       {saved && (
         <p
           role="status"
-          className="rounded-md bg-success-surface p-3 text-success"
+          className="motion-notice rounded-md bg-success-surface p-3 text-success"
         >
           Профиль сохранён.
         </p>
       )}
-      {groups.isPending && <p role="status">Загружаем группы…</p>}
       {groups.isError && (
         <>
           <p role="alert">Не удалось загрузить справочник групп.</p>
           <Button onClick={() => void groups.refetch()}>Повторить</Button>
         </>
       )}
-      {groups.isSuccess && !groups.data.length && (
+      {groups.data && !groups.data.length && (
         <p>В справочнике пока нет учебных групп.</p>
       )}
       <fieldset disabled={saving} className="grid min-w-0 gap-3">
         <label className="grid gap-1">
           Отображаемое имя
           <Input
+            aria-invalid={Boolean(error && !validName(name))}
             required
             maxLength={120}
             autoComplete="name"
@@ -125,7 +127,20 @@ export function ProfileForm() {
             }}
           />
         </label>
-        {groups.isSuccess && (
+        {groups.isPending && (
+          <SkeletonStatus label="Загружаем группы…" className="min-w-0">
+            <Skeleton className="mb-1 h-6 w-36" />
+            {group && <Skeleton className="mb-2 h-5 w-32" />}
+            <Skeleton className="h-11" />
+            <Skeleton className="my-2 h-5 w-32" />
+            <div className="grid h-44 grid-cols-2 gap-1 overflow-hidden rounded-lg border border-border p-1 sm:grid-cols-3">
+              {Array.from({ length: 9 }, (_, index) => (
+                <Skeleton key={index} className="m-auto h-5 w-2/3" />
+              ))}
+            </div>
+          </SkeletonStatus>
+        )}
+        {groups.data && (
           <GroupPicker
             groups={groups.data}
             value={group}
@@ -137,7 +152,10 @@ export function ProfileForm() {
           />
         )}
         {group && subgroups.isPending && (
-          <p role="status">Проверяем подгруппы…</p>
+          <SkeletonStatus label="Загружаем подгруппы…" className="grid gap-1">
+            <Skeleton className="h-6 w-24" />
+            <Skeleton className="h-11" />
+          </SkeletonStatus>
         )}
         {group && subgroups.isError && (
           <p role="alert">
@@ -147,28 +165,33 @@ export function ProfileForm() {
             </Button>
           </p>
         )}
-        {group && ((subgroups.data?.length ?? 0) > 0 || subgroup) && (
-          <label className="grid gap-1">
-            Подгруппа
-            <Select
-              value={subgroup}
-              onChange={(e) => {
-                setSubgroup(e.target.value)
-                setSaved(false)
-              }}
-            >
-              <option value="">Без подгруппы</option>
-              {subgroups.data?.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.code}
-                </option>
-              ))}
-              {subgroup &&
-                !subgroups.data?.some((item) => item.id === subgroup) && (
-                  <option value={subgroup}>Текущая подгруппа</option>
-                )}
-            </Select>
-          </label>
+        {group &&
+          !subgroups.isPending &&
+          ((subgroups.data?.length ?? 0) > 0 || subgroup) && (
+            <label className="motion-reveal grid gap-1">
+              Подгруппа
+              <Select
+                value={subgroup}
+                onChange={(e) => {
+                  setSubgroup(e.target.value)
+                  setSaved(false)
+                }}
+              >
+                <option value="">Без подгруппы</option>
+                {subgroups.data?.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.code}
+                  </option>
+                ))}
+                {subgroup &&
+                  !subgroups.data?.some((item) => item.id === subgroup) && (
+                    <option value={subgroup}>Текущая подгруппа</option>
+                  )}
+              </Select>
+            </label>
+          )}
+        {group && subgroups.data?.length === 0 && !subgroup && (
+          <p className="text-sm text-muted-foreground">Подгруппа не указана.</p>
         )}
         <Button type="submit" disabled={!groupValid || !subGroupValid}>
           {saving ? 'Сохраняем…' : 'Сохранить профиль'}

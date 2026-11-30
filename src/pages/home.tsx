@@ -1,4 +1,10 @@
+import type { ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
+import {
+  VoiceInputButton,
+  VoiceInputFeedback,
+  useVoiceInput,
+} from '@/features/voice-input'
 import { maxMessageLength, useAssistantChat } from '@/features/assistant-chat'
 import { Input } from '@/shared/ui/fields'
 import { useMinuteClock } from '@/shared/lib/use-minute-clock'
@@ -18,11 +24,14 @@ import {
 } from '@/shared/lib/student-date'
 import { universityLinks } from '@/shared/lib/university-links'
 import { Button, IconButton } from '@/shared/ui/button'
+import { queryErrorMessage, readableQueryData } from '@/shared/api/query-errors'
+import { useTheme } from '@/shared/theme/theme-context'
 import { Icon, type IconName } from '@/shared/ui/icon'
 import { SectionHeader } from '@/shared/ui/page-heading'
+import { InstallEntry } from '@/features/pwa-install'
 import { PolyPersona } from '@/shared/ui/poly-persona'
 import { Badge, Card } from '@/shared/ui/surfaces'
-import { LoadingState } from '@/shared/ui/states'
+import { Skeleton, SkeletonStatus } from '@/shared/ui/skeleton'
 
 const shortcuts: {
   to: string
@@ -58,6 +67,13 @@ export default function HomePage() {
   const { user, profile } = useAuth()
   const navigate = useNavigate()
   const { draft, setDraft } = useAssistantChat()
+  const voiceEnabled = useTheme().preferences.voice
+  const voice = useVoiceInput({
+    value: draft,
+    onChange: setDraft,
+    maxLength: maxMessageLength,
+    disabled: !voiceEnabled,
+  })
   const id = user?.id ?? ''
   const groupId = profile?.group_id ?? ''
   const group = useQuery({
@@ -86,9 +102,14 @@ export default function HomePage() {
   })
   const tasks = useQuery({ ...tasksQuery(id), enabled: Boolean(id) })
   const inbox = useQuery({ ...inboxQuery(id), enabled: Boolean(id) })
-  const active = tasks.data?.filter((task) => task.status === 'pending')
-  const deadlines = nearestDeadlines(tasks.data ?? [])
-  const lesson = next.data
+  const taskData = readableQueryData(tasks)
+  const inboxData = readableQueryData(inbox)
+  const lessonData = readableQueryData(todaysLessons)
+  const coverageData = readableQueryData(todayCoverage)
+  const lesson = readableQueryData(next)
+  const groupData = readableQueryData(group)
+  const active = taskData?.filter((task) => task.status === 'pending')
+  const deadlines = nearestDeadlines(taskData ?? [])
 
   return (
     <div className="grid gap-6 lg:gap-8">
@@ -106,16 +127,23 @@ export default function HomePage() {
           </h1>
           <div className="mt-3">
             <Badge tone="brand">
-              {group.isPending
-                ? 'Загружаем группу…'
-                : group.data
-                  ? 'Группа ' + group.data.code
-                  : 'Группа недоступна'}
+              {group.isPending && groupId ? (
+                <span role="status">
+                  <span className="sr-only">Загружаем группу…</span>
+                  <Skeleton className="w-24" />
+                </span>
+              ) : groupData ? (
+                'Группа ' + groupData.code
+              ) : (
+                'Группа недоступна'
+              )}
             </Badge>
           </div>
         </div>
         <PolyPersona
-          state="greeting"
+          star
+          greet
+          motion="calm"
           size={112}
           className="w-20 shrink-0 sm:w-28"
         />
@@ -129,30 +157,35 @@ export default function HomePage() {
             Пары, справки и жизнь в Политехе в одном месте.
           </p>
           <form
-            className="mt-4 flex min-w-0 items-center rounded-full border border-control-border bg-surface p-1 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-focus"
+            className="mt-4 grid gap-2"
             onSubmit={(event) => {
               event.preventDefault()
+              voice.cancel()
               void navigate(routes.assistant)
             }}
           >
-            <label htmlFor="home-assistant-draft" className="sr-only">
-              Вопрос Поли
-            </label>
-            <Input
-              id="home-assistant-draft"
-              placeholder="Напиши вопрос…"
-              className="flex-1 rounded-full border-0 bg-transparent focus-visible:outline-none"
-              value={draft}
-              maxLength={maxMessageLength}
-              onChange={(event) => setDraft(event.target.value)}
-            />
-            <IconButton
-              type="submit"
-              variant="default"
-              aria-label="Отправить вопрос Поли"
-            >
-              <Icon name="send" />
-            </IconButton>
+            <div className="flex min-w-0 items-center rounded-full border border-control-border bg-surface p-1 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-focus">
+              <label htmlFor="home-assistant-draft" className="sr-only">
+                Вопрос Поли
+              </label>
+              <Input
+                id="home-assistant-draft"
+                placeholder="Напиши вопрос…"
+                className="flex-1 rounded-full border-0 bg-transparent focus-visible:outline-none"
+                value={draft}
+                maxLength={maxMessageLength}
+                onChange={(event) => voice.edit(event.target.value)}
+              />
+              {voiceEnabled && <VoiceInputButton voice={voice} />}
+              <IconButton
+                type="submit"
+                variant="default"
+                aria-label="Отправить вопрос Поли"
+              >
+                <Icon name="send" />
+              </IconButton>
+            </div>
+            {voiceEnabled && <VoiceInputFeedback voice={voice} />}
           </form>
         </div>
       </section>
@@ -174,11 +207,19 @@ export default function HomePage() {
           </span>
           <div className="min-w-0 space-y-1 wrap-anywhere">
             <h3 className="text-h3 font-semibold">Ближайшее занятие</h3>
-            {next.isPending ? (
-              <LoadingState label="Загружаем расписание…" />
-            ) : next.isError ? (
+            {next.isPending && groupId ? (
+              <SkeletonStatus
+                label="Загружаем расписание…"
+                className="grid gap-1"
+              >
+                <div className="flex h-11 items-center">
+                  <Skeleton className="h-5 w-48" />
+                </div>
+                <Skeleton className="h-5 w-36" />
+              </SkeletonStatus>
+            ) : next.isError && !lesson ? (
               <div className="text-destructive">
-                <p role="alert">Не удалось загрузить расписание.</p>
+                <p role="alert">{queryErrorMessage(next.error, 'Не удалось загрузить расписание.')}</p>
                 <Button
                   variant="outline"
                   className="mt-2"
@@ -190,7 +231,7 @@ export default function HomePage() {
             ) : lesson ? (
               <>
                 <Link
-                  className="inline-flex min-h-11 items-center font-semibold text-accent-foreground underline"
+                  className="motion-reveal inline-flex min-h-11 items-center font-semibold text-accent-foreground underline"
                   to={
                     routes.schedule +
                     (lesson.starts_at
@@ -200,6 +241,12 @@ export default function HomePage() {
                 >
                   {lesson.subject_name ?? 'Занятие'}
                 </Link>
+                {next.isError && (
+                  <div>
+                    <p role="status" className="text-sm text-muted-foreground">{queryErrorMessage(next.error, 'Не удалось обновить расписание.', true)}</p>
+                    <Button variant="ghost" onClick={() => void next.refetch()}>Повторить</Button>
+                  </div>
+                )}
                 {lesson.starts_at && (
                   <p className="text-sm text-muted-foreground tabular-nums">
                     {moscowDateLabel(new Date(lesson.starts_at))},{' '}
@@ -230,39 +277,47 @@ export default function HomePage() {
             to={routes.schedule}
             title="Пар сегодня"
             value={
-              todaysLessons.isError || todayCoverage.isError
-                ? 'Не удалось загрузить'
-                : todaysLessons.isPending || todayCoverage.isPending
-                  ? 'Загрузка…'
-                  : todayCoverage.data?.length || todaysLessons.data?.length
-                    ? String(
-                        todaysLessons.data?.filter(
-                          (item) => item.status === 'scheduled',
-                        ).length ?? 0,
-                      )
-                    : 'Данных пока нет'
+              (todaysLessons.isError && lessonData === undefined) ||
+              (todayCoverage.isError && coverageData === undefined) ? (
+                'Не удалось загрузить'
+              ) : groupId &&
+                (todaysLessons.isPending || todayCoverage.isPending) ? (
+                <StatusSkeleton />
+              ) : coverageData?.length || lessonData?.length ? (
+                String(
+                  lessonData?.filter(
+                    (item) => item.status === 'scheduled',
+                  ).length ?? 0,
+                )
+              ) : (
+                'Данных пока нет'
+              )
             }
           />
           <StatusLink
             to={routes.tasks}
             title="Активные задачи"
             value={
-              tasks.isError
-                ? 'Не удалось загрузить'
-                : active
-                  ? String(active.length)
-                  : 'Загрузка…'
+              tasks.isError && taskData === undefined ? (
+                'Не удалось загрузить'
+              ) : active ? (
+                String(active.length)
+              ) : (
+                <StatusSkeleton />
+              )
             }
           />
           <StatusLink
             to={routes.notifications}
             title="Непрочитанные"
             value={
-              inbox.isError
-                ? 'Не удалось загрузить'
-                : inbox.data
-                  ? String(inbox.data.unread)
-                  : 'Загрузка…'
+              inbox.isError && inboxData === undefined ? (
+                'Не удалось загрузить'
+              ) : inboxData ? (
+                String(inboxData.unread)
+              ) : (
+                <StatusSkeleton />
+              )
             }
           />
         </div>
@@ -281,8 +336,18 @@ export default function HomePage() {
         />
         <Card>
           {tasks.isPending ? (
-            <LoadingState label="Загружаем задачи…" />
-          ) : tasks.isError ? (
+            <SkeletonStatus label="Загружаем задачи…" className="grid gap-2">
+              {[0, 1, 2].map((index) => (
+                <div
+                  key={index}
+                  className="flex min-h-11 items-center justify-between gap-3"
+                >
+                  <Skeleton className="h-5 w-2/5" />
+                  <Skeleton className="h-5 w-1/3" />
+                </div>
+              ))}
+            </SkeletonStatus>
+          ) : tasks.isError && taskData === undefined ? (
             <p role="alert">
               Не удалось загрузить дедлайны.{' '}
               <Button variant="outline" onClick={() => void tasks.refetch()}>
@@ -290,7 +355,7 @@ export default function HomePage() {
               </Button>
             </p>
           ) : deadlines?.length ? (
-            <ul className="grid gap-2">
+            <ul className="motion-reveal grid gap-2">
               {deadlines.map((task) => (
                 <li
                   key={task.id}
@@ -351,7 +416,17 @@ export default function HomePage() {
           ))}
         </ul>
       </section>
+      <InstallEntry placement="home" />
     </div>
+  )
+}
+
+function StatusSkeleton() {
+  return (
+    <span role="status">
+      <span className="sr-only">Загрузка…</span>
+      <Skeleton className="h-6 w-8" />
+    </span>
   )
 }
 
@@ -362,7 +437,7 @@ function StatusLink({
 }: {
   to: string
   title: string
-  value: string
+  value: ReactNode
 }) {
   return (
     <Link
@@ -370,7 +445,15 @@ function StatusLink({
       className="grid min-h-16 gap-1 rounded-lg border border-border bg-surface px-3 py-2 hover:bg-muted"
     >
       <span className="text-sm text-muted-foreground">{title}</span>
-      <span className="font-semibold tabular-nums">{value}</span>
+      <span
+        className={
+          typeof value === 'string'
+            ? 'motion-reveal font-semibold tabular-nums'
+            : 'font-semibold tabular-nums'
+        }
+      >
+        {value}
+      </span>
     </Link>
   )
 }

@@ -3,6 +3,9 @@ import { readFileSync } from 'node:fs'
 import { runInNewContext } from 'node:vm'
 import { test } from 'node:test'
 import {
+  parsePreferences,
+  preferencesKey,
+  reducedMotionMedia,
   parseTheme,
   resolveTheme,
   themeBootstrap,
@@ -30,6 +33,42 @@ test('theme bootstrap and provider resolve light, dark and system identically', 
       })
       assert.equal(root.dataset.theme, expected)
       assert.equal(head.content, themeColors[expected])
+    }
+  }
+})
+
+test('browser preferences survive reload and reduced motion takes priority from first paint', () => {
+  const saved = JSON.stringify({
+    motion: false,
+    voice: false,
+    notificationBadge: false,
+    ignored: 'value',
+  })
+  assert.deepEqual(parsePreferences(saved), {
+    motion: false,
+    voice: false,
+    notificationBadge: false,
+  })
+  assert.deepEqual(parsePreferences('broken'), {
+    motion: true,
+    voice: true,
+    notificationBadge: true,
+  })
+  for (const motion of [false, true]) {
+    for (const reduced of [false, true]) {
+      const root = { dataset: { motion: '', theme: '' } }
+      runInNewContext(themeBootstrap(), {
+        document: { documentElement: root, querySelector: () => ({}) },
+        localStorage: {
+          getItem: (key: string) =>
+            key === preferencesKey ? JSON.stringify({ motion }) : 'dark',
+        },
+        matchMedia: (query: string) => ({
+          matches: query === reducedMotionMedia && reduced,
+        }),
+      })
+      assert.equal(root.dataset.motion, motion && !reduced ? 'on' : 'off')
+      assert.equal(root.dataset.theme, 'dark')
     }
   }
 })

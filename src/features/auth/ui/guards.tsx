@@ -1,7 +1,12 @@
+import { useState } from 'react'
 import { Navigate, Outlet, useLocation } from 'react-router'
 import { Button } from '@/shared/ui/button'
+import { PolyPersona } from '@/shared/ui/poly-persona'
+import { Skeleton, SkeletonStatus } from '@/shared/ui/skeleton'
+import { Card } from '@/shared/ui/surfaces'
 import { ErrorState, LoadingState } from '@/shared/ui/states'
 import { routes } from '@/shared/config/routes'
+import { authPersonaContext, type AuthPersonaCue } from '../model/auth-persona'
 import { useAuth } from '../model/auth-context'
 import {
   guardDecision,
@@ -10,12 +15,43 @@ import {
   type StudentRole,
 } from '../model/auth-rules'
 
+function AuthCard({ pathname }: { pathname: string }) {
+  const auth = useAuth()
+  const [cue, setCue] = useState<AuthPersonaCue>({ state: 'idle' })
+  const signInRoute = pathname === routes.login || pathname === routes.register
+  const showPersona =
+    signInRoute ||
+    pathname === routes.forgotPassword ||
+    pathname === routes.resetPassword
+  const signedIn =
+    signInRoute && cue.state === 'thinking' && auth.isAuthenticated
+  return (
+    <div className="grid w-full min-w-0 max-w-md gap-3">
+      {showPersona && (
+        <PolyPersona
+          star
+          motion="calm"
+          settle
+          size={120}
+          className="mx-auto sm:w-32"
+          state={signedIn ? 'success' : cue.state}
+          gaze={cue.gaze}
+        />
+      )}
+      <div className="rounded-xl border border-border bg-surface p-4 sm:p-8">
+        <authPersonaContext.Provider value={setCue}>
+          <Outlet />
+        </authPersonaContext.Provider>
+      </div>
+    </div>
+  )
+}
+
 export function AuthLayout() {
+  const { pathname } = useLocation()
   return (
     <main className="auth-layout grid place-items-center">
-      <div className="w-full max-w-md rounded-xl border border-border bg-surface p-4 sm:p-8">
-        <Outlet />
-      </div>
+      <AuthCard key={pathname} pathname={pathname} />
     </main>
   )
 }
@@ -35,16 +71,37 @@ function Guard({ mode }: { mode: 'private' | 'public' | 'onboarding' }) {
     },
     mode,
   )
+  const StatusContainer = mode === 'private' ? 'main' : 'div'
+  const statusClass =
+    mode === 'private'
+      ? 'auth-layout grid place-items-center'
+      : 'grid place-items-center'
   switch (decision) {
     case 'loading':
       return (
-        <main className="auth-layout grid place-items-center">
-          <LoadingState label="Проверяем доступ…" />
-        </main>
+        <StatusContainer className={statusClass}>
+          {mode === 'private' && location.pathname === routes.profile ? (
+            <Card className="w-full max-w-lg">
+              <SkeletonStatus label="Загружаем профиль…" className="space-y-4">
+                <div className="flex items-center gap-3">
+                  <Skeleton className="size-12 shrink-0 rounded-full" />
+                  <div className="w-full space-y-2">
+                    <Skeleton className="h-5 w-2/3" />
+                    <Skeleton className="h-4 w-1/2" />
+                  </div>
+                </div>
+                <Skeleton className="h-11" />
+                <Skeleton className="h-11" />
+              </SkeletonStatus>
+            </Card>
+          ) : (
+            <LoadingState label="Проверяем доступ…" />
+          )}
+        </StatusContainer>
       )
     case 'error':
       return (
-        <main className="auth-layout grid place-items-center">
+        <StatusContainer className={statusClass}>
           <div className="w-full max-w-md space-y-3">
             <ErrorState
               message="Не удалось загрузить профиль."
@@ -57,7 +114,7 @@ function Guard({ mode }: { mode: 'private' | 'public' | 'onboarding' }) {
               Выйти
             </Button>
           </div>
-        </main>
+        </StatusContainer>
       )
     case 'reset':
       return <Navigate replace to={routes.resetPassword} />

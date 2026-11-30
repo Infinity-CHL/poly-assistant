@@ -1,8 +1,9 @@
 import { useLayoutEffect, useRef, useState } from 'react'
+import { isAccessError, readableQueryData } from '@/shared/api/query-errors'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { matchPath, useLocation, useNavigate } from 'react-router'
 import type { AssistantMetadata } from '@/shared/lib/assistant-response'
-import { tasksKey } from '@/entities/task'
+import { refreshTasks } from '@/entities/task'
 import { inboxKey } from '@/entities/notification'
 import type { TaskActionDecision } from '@/shared/lib/task-action'
 import { routes } from '@/shared/config/routes'
@@ -199,10 +200,10 @@ export function useChat(ownerId: string, accessToken: string | undefined) {
   }
 
   const overlay =
-    live && (live.turn.chatId === chatId || (!chatId && live.turn.newChat))
+    !isAccessError(selected.error) && live && (live.turn.chatId === chatId || (!chatId && live.turn.newChat))
       ? live
       : null
-  const messages: TranscriptMessage[] = [...(selected.data ?? [])]
+  const messages: TranscriptMessage[] = [...(readableQueryData(selected) ?? [])]
   if (
     overlay?.turn.text &&
     !messages.some((message) => message.id === overlay.turn.userMessageId)
@@ -244,12 +245,21 @@ export function useChat(ownerId: string, accessToken: string | undefined) {
   }
 
   const last = messages.at(-1)
+  const responsePhase: 'idle' | 'thinking' | 'speaking' | 'error' =
+    overlay?.status === 'pending'
+      ? overlay.text.length
+        ? 'speaking'
+        : 'thinking'
+      : overlay?.status === 'error'
+        ? 'error'
+        : 'idle'
   return {
     chatId,
     history,
     selected,
     messages,
     waiting,
+    responsePhase,
     stopping,
     notice: overlay ? notice : null,
     draft,
@@ -287,7 +297,7 @@ export function useChat(ownerId: string, accessToken: string | undefined) {
         return action
       } finally {
         void cache.invalidateQueries({ queryKey: chatKey })
-        void cache.invalidateQueries({ queryKey: tasksKey(ownerId) })
+        void refreshTasks(cache, ownerId)
         void cache.invalidateQueries({ queryKey: inboxKey(ownerId) })
       }
     },

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
+  stopAnswer,
   streamAnswer,
   type TurnRequest,
 } from '../../src/features/assistant-chat/api/client.ts'
@@ -95,4 +96,65 @@ test('чат показывает безопасные ошибки без ав�
     /Не удалось связаться/,
   )
   assert.equal(fetch.mock.callCount(), 2)
+})
+
+test('mock SSE сохраняет полученный текст при остановке и повторяет сетевой запрос с теми же идентификаторами', async (t) => {
+  const requests: string[] = []
+  const encoder = new TextEncoder()
+  let streamController: ReadableStreamDefaultController<Uint8Array> | undefined
+  const frame = (value: unknown) =>
+    encoder.encode('data: ' + JSON.stringify(value) + '\n\n')
+  const fetch = t.mock.method(
+    globalThis,
+    'fetch',
+    async (path: string, init: RequestInit) => {
+      if (path.endsWith('/stop')) {
+        assert.deepEqual(JSON.parse(String(init.body)), {
+          attemptId: turn.attemptId,
+        })
+        streamController?.enqueue(frame({ type: 'end', status: 'interrupted' }))
+        streamController?.close()
+        return new Response(null, { status: 204 })
+      }
+      requests.push(String(init.body))
+      return new Response(
+        new ReadableStream({
+          start(controller) {
+            streamController = controller
+            controller.enqueue(
+              frame({ type: 'start', chatId: turn.chatId, answerId: 'answer' }),
+            )
+            controller.enqueue(
+              frame({ type: 'delta', text: 'Полученный фрагмент' }),
+            )
+            if (requests.length > 1) controller.close()
+          },
+        }),
+        { headers: { 'Content-Type': 'text/event-stream' } },
+      )
+    },
+  )
+  const signal = new AbortController().signal
+  const stream = streamAnswer(turn, 'token', signal)
+  assert.equal((await stream.next()).value?.type, 'start')
+  assert.deepEqual((await stream.next()).value, {
+    type: 'delta',
+    text: 'Полученный фрагмент',
+  })
+  await stopAnswer(turn.attemptId, 'token')
+  assert.deepEqual((await stream.next()).value, {
+    type: 'end',
+    status: 'interrupted',
+  })
+  await assert.rejects(
+    Array.fromAsync(streamAnswer(turn, 'token', signal)),
+    /Не удалось связаться/,
+  )
+  assert.equal(fetch.mock.callCount(), 3)
+  await assert.rejects(
+    Array.fromAsync(streamAnswer(turn, 'token', signal)),
+    /Не удалось связаться/,
+  )
+  assert.equal(fetch.mock.callCount(), 4)
+  assert.equal(new Set(requests).size, 1)
 })

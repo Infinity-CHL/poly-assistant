@@ -1,13 +1,14 @@
 import { queryOptions } from '@tanstack/react-query'
 import type { TablesInsert } from '@/shared/api/database.types'
+import { dataApiError } from '@/shared/api/query-errors'
 import { requireSupabaseClient } from '@/shared/api/supabase'
+import { tasksKey } from '../model/task-cache'
 import type { StudentTask } from '../model/task'
 
 export type TaskDraft = Pick<
   TablesInsert<'tasks'>,
   'title' | 'description' | 'due_at' | 'priority'
 >
-export const tasksKey = (owner: string) => ['student-tasks', owner] as const
 
 export function tasksQuery(owner: string) {
   return queryOptions({
@@ -17,7 +18,7 @@ export function tasksQuery(owner: string) {
       const rows: StudentTask[] = []
       const size = 200
       for (let offset = 0; ; offset += size) {
-        const { data, error } = await client
+        const { data, error, status } = await client
           .from('tasks')
           .select('*')
           .eq('owner_id', owner)
@@ -25,7 +26,7 @@ export function tasksQuery(owner: string) {
           .order('id')
           .range(offset, offset + size - 1)
           .abortSignal(signal)
-        if (error) throw error
+        if (error) throw dataApiError(error, status)
         rows.push(...data)
         if (data.length < size) return rows
       }
@@ -35,8 +36,8 @@ export function tasksQuery(owner: string) {
 
 export const taskApi = {
   async create(draft: TaskDraft) {
-    const { error } = await requireSupabaseClient().from('tasks').insert(draft)
-    if (error) throw error
+    const { error, status } = await requireSupabaseClient().from('tasks').insert(draft)
+    if (error) throw dataApiError(error, status)
   },
   async update(
     owner: string,

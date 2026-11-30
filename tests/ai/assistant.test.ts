@@ -1,3 +1,4 @@
+import { isAssistantOrigin } from '../../server/ai/config.ts'
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { test, type TestContext } from 'node:test'
@@ -565,4 +566,13 @@ test('HTTP отделяет предложение от решения, пров
   assert.equal((await done.json()).metadata.taskAction.state, 'completed')
   assert.equal(proposals, 1)
   assert.equal(decisions, 1)
+})
+
+test('production CORS accepts exact HTTPS origins while HTTP stays local', () => {
+  for (const origin of ['https://poly.example.org', 'http://localhost:5173', 'http://127.0.0.1:4173', 'http://[::1]:5173']) {
+    assert.equal(isAssistantOrigin(origin), true)
+  }
+  for (const origin of ['http://poly.example.org', 'https://poly.example.org/', 'https://poly.example.org/app', 'https://*.example.org', '*', 'null']) {
+    assert.equal(isAssistantOrigin(origin), false)
+  }
 })

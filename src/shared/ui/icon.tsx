@@ -17,6 +17,7 @@ const icons = {
   newChat: ['chat-round-dots-linear'],
   history: ['history-linear'],
   send: ['plain-linear'],
+  microphone: ['microphone-linear'],
   copy: ['copy-linear'],
   logout: ['logout-2-linear'],
   error: ['danger-circle-linear'],

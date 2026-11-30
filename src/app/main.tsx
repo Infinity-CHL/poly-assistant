@@ -1,6 +1,7 @@
-import { isTemporaryQueryError, shouldRetryQuery } from '@/shared/api/query-errors'
+import { isAccessError, shouldRetryQuery } from '@/shared/api/query-errors'
 import { StrictMode, Suspense } from 'react'
 import { AuthProvider } from '@/features/auth'
+import { initPwaInstall } from '@/features/pwa-install'
 import { ThemeProvider } from '@/shared/theme/theme-provider'
 import { LoadingState } from '@/shared/ui/states'
 import { createRoot } from 'react-dom/client'
@@ -21,13 +22,16 @@ const queryClient = new QueryClient({
       retryDelay: attempt => Math.min(1000 * 2 ** attempt, 2000),
       refetchOnWindowFocus: false,
       retryOnMount: false,
-      refetchOnMount: query => !query.state.error || isTemporaryQueryError(query.state.error),
-      refetchOnReconnect: query => !query.state.error || isTemporaryQueryError(query.state.error),
+      refetchOnMount: query => !isAccessError(query.state.error),
+      refetchOnReconnect: query => !isAccessError(query.state.error),
     },
   },
 })
 queryClient.setQueryDefaults(['schedule'], { gcTime: Infinity })
+queryClient.setQueryDefaults(['student-tasks'], { gcTime: Infinity })
 queryClient.setQueryDefaults(['student-inbox'], { gcTime: Infinity })
+
+initPwaInstall()
 
 createRoot(root).render(
   <StrictMode>

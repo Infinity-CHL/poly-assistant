@@ -24,6 +24,12 @@
 
 :root {
   color-scheme: light;
+  --motion-fast: 140ms;
+  --motion-normal: 220ms;
+  --motion-slow: 320ms;
+  --motion-enter: cubic-bezier(0.16, 1, 0.3, 1);
+  --motion-exit: cubic-bezier(0.4, 0, 1, 1);
+  --motion-interactive: cubic-bezier(0.2, 0, 0.2, 1);
   --poly-violet: #7464db;
   --lavender: #b5a5fa;
   --lilac: #ede7fc;
@@ -178,6 +184,125 @@
   }
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  :where(
+    body,
+    [class*='bg-'],
+    [class*='border-'],
+    .text-foreground,
+    .text-muted-foreground,
+    .text-accent-foreground
+  ) {
+    transition:
+      background-color var(--motion-normal) var(--motion-interactive),
+      border-color var(--motion-normal) var(--motion-interactive),
+      color var(--motion-normal) var(--motion-interactive);
+  }
+  .motion-control,
+  .motion-nav-link {
+    transition:
+      scale var(--motion-fast) var(--motion-interactive),
+      background-color var(--motion-fast) var(--motion-interactive),
+      color var(--motion-fast) var(--motion-interactive),
+      border-color var(--motion-fast) var(--motion-interactive),
+      opacity var(--motion-fast) var(--motion-interactive);
+  }
+  .motion-control:not(:disabled):not([aria-disabled='true']):active {
+    scale: 0.97;
+  }
+  .motion-reveal,
+  .motion-notice:not(:empty),
+  .pwa-update {
+    animation: motion-appear var(--motion-normal) var(--motion-enter);
+  }
+  .motion-reveal {
+    animation-duration: var(--motion-fast);
+  }
+  .motion-notice:not(:empty),
+  .pwa-update {
+    animation-duration: var(--motion-slow);
+  }
+  [data-route-motion='a'] {
+    animation: motion-appear var(--motion-normal) var(--motion-enter);
+  }
+  [data-route-motion='b'] {
+    animation: motion-route-next var(--motion-normal) var(--motion-enter);
+  }
+  .motion-disclosure[open] > :not(summary),
+  .motion-dialog[open] {
+    animation: motion-appear var(--motion-normal) var(--motion-enter);
+  }
+  .motion-chevron {
+    transition: rotate var(--motion-fast) var(--motion-interactive);
+  }
+  @supports selector(details::details-content) {
+    .motion-disclosure[open] > :not(summary) {
+      animation: none;
+    }
+    .motion-disclosure::details-content {
+      opacity: 0;
+      transition:
+        opacity var(--motion-fast) var(--motion-exit),
+        content-visibility var(--motion-fast) allow-discrete;
+    }
+    .motion-disclosure[open]::details-content {
+      opacity: 1;
+      transition-duration: var(--motion-normal);
+      transition-timing-function: var(--motion-enter);
+    }
+    @supports (interpolate-size: allow-keywords) {
+      .motion-disclosure::details-content {
+        interpolate-size: allow-keywords;
+        block-size: 0;
+        overflow: clip;
+        transition-property: opacity, content-visibility, block-size;
+      }
+      .motion-disclosure[open]::details-content {
+        block-size: auto;
+      }
+    }
+  }
+  @supports (transition-behavior: allow-discrete) and (overlay: auto) {
+    .motion-dialog,
+    .motion-dialog::backdrop {
+      opacity: 0;
+      transition:
+        opacity var(--motion-fast) var(--motion-exit),
+        display var(--motion-fast) allow-discrete,
+        overlay var(--motion-fast) allow-discrete;
+    }
+    .motion-dialog:not([open]),
+    .motion-dialog:not([open])::backdrop {
+      pointer-events: none;
+    }
+    .motion-dialog[open],
+    .motion-dialog[open]::backdrop {
+      opacity: 1;
+      animation: none;
+      transition-duration: var(--motion-normal);
+      transition-timing-function: var(--motion-enter);
+    }
+    @starting-style {
+      .motion-dialog[open],
+      .motion-dialog[open]::backdrop {
+        opacity: 0;
+      }
+    }
+  }
+}
+
+@keyframes motion-appear {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes motion-route-next {
+  from {
+    opacity: 0;
+  }
+}
+
 .app-layout {
   display: grid;
   min-height: 100dvh;
@@ -213,6 +338,23 @@
     calc(100% - var(--left-inset) - var(--right-inset) - 1.5rem)
   );
 }
+.pwa-install-sheet {
+  position: fixed;
+  inset: auto 0 0;
+  margin: 0 auto;
+  width: 100%;
+  max-width: none;
+  max-height: calc(100dvh - max(1rem, env(safe-area-inset-top, 0px)));
+  padding: 1rem max(1rem, var(--right-inset)) max(1rem, calc(0.5rem + var(--bottom-inset))) max(1rem, var(--left-inset));
+}
+@media (min-width: 40rem) {
+  .pwa-install-sheet {
+    inset: 0;
+    margin: auto;
+    width: min(30rem, calc(100% - 2rem));
+    padding: 1.5rem;
+  }
+}
 .auth-layout {
   min-height: 100dvh;
   padding: max(1rem, env(safe-area-inset-top)) max(1rem, var(--right-inset))
@@ -236,12 +378,136 @@
   border-radius: 42% 58% 35% 65%;
   transform: rotate(42deg);
 }
-.poly-persona-thinking {
-  animation: persona-thought 1.8s ease-in-out infinite;
+.persona-face {
+  opacity: 0;
 }
-@keyframes persona-thought {
+.persona-idle {
+  opacity: 1;
+}
+.poly-persona[data-gaze='input'] .persona-gaze {
+  transform: translate(var(--persona-gaze-x), 2px);
+}
+.poly-persona[data-gaze='away'] .persona-gaze {
+  transform: translate(-5px, -1px);
+}
+.poly-persona .persona-eye {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.poly-persona[data-gaze='hidden'] .persona-eye {
+  scale: 1 0.13;
+}
+:root[data-motion='off'] .poly-persona[data-gaze='input'] .persona-gaze {
+  transform: translateY(2px);
+}
+.poly-persona:not([data-settled]):is(
+    [data-state='happy'],
+    [data-state='thinking'],
+    [data-state='speaking'],
+    [data-state='success'],
+    [data-state='error'],
+    [data-state='idle'][data-reaction='happy']
+  )
+  .persona-idle {
+  opacity: 0;
+}
+.poly-persona:not([data-settled]):is(
+    [data-state='happy'],
+    [data-state='success'],
+    [data-state='idle'][data-reaction='happy']
+  )
+  .persona-happy,
+.poly-persona[data-state='thinking'] .persona-thinking,
+.poly-persona[data-state='speaking'] .persona-speaking,
+.poly-persona[data-state='error']:not([data-settled]) .persona-error,
+.poly-persona[data-state='speaking'] .persona-star-speaking,
+.poly-persona[data-state='success']:not([data-settled]) .persona-star-success,
+.poly-persona[data-persona-star] .persona-star-normal {
+  opacity: 1;
+}
+.poly-persona:not([data-settled]):is(
+    [data-state='success'],
+    [data-state='speaking']
+  )
+  .persona-star-normal {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .poly-persona .persona-gaze {
+    transition: transform var(--motion-normal) var(--motion-interactive);
+  }
+  .poly-persona .persona-eye {
+    transition: scale var(--motion-fast) var(--motion-interactive);
+  }
+  .poly-persona .persona-face,
+  .poly-persona .persona-star path {
+    transition: opacity var(--motion-fast) var(--motion-interactive);
+  }
+  .poly-persona .persona-body,
+  .poly-persona .persona-eye,
+  .poly-persona .persona-mouth,
+  .poly-persona .persona-star {
+    transform-box: fill-box;
+    transform-origin: center;
+  }
+  .poly-persona:not([data-persona-motion='none']) .persona-body {
+    animation: persona-sway 6.5s ease-in-out infinite;
+  }
+  .poly-persona:not([data-persona-motion='none'])[data-state='thinking']
+    .persona-body {
+    animation-duration: 3.2s;
+  }
+  .poly-persona:is(
+      [data-state='blink'],
+      [data-state='idle'][data-reaction='blink']
+    )
+    .persona-eye {
+    animation: persona-blink 160ms var(--motion-interactive);
+  }
+  .poly-persona[data-state='speaking']:not([data-persona-motion='none'])
+    .persona-mouth {
+    animation: persona-speak 850ms ease-in-out infinite;
+  }
+  .poly-persona:not([data-settled]):is(
+      [data-state='idle'][data-reaction='happy'],
+      [data-state='success']:not([data-persona-motion='none']),
+      [data-state='speaking']:not([data-persona-motion='none'])
+    )
+    .persona-star {
+    animation: persona-sparkle 520ms var(--motion-enter);
+  }
+  .poly-persona[data-hidden] * {
+    animation-play-state: paused;
+    transition: none;
+  }
+}
+
+@keyframes persona-sway {
   50% {
-    transform: translateY(-3px);
+    transform: translateY(-1.5px) rotate(1deg);
+  }
+}
+@keyframes persona-blink {
+  46%,
+  58% {
+    transform: scaleY(0.13);
+  }
+}
+@keyframes persona-speak {
+  50% {
+    transform: scaleY(0.68);
+  }
+}
+@keyframes persona-sparkle {
+  45% {
+    transform: scale(1.13) rotate(8deg);
+  }
+}
+
+@keyframes skeleton-pulse {
+  50% {
+    opacity: 0.65;
   }
 }
 
@@ -269,9 +535,23 @@
   }
 }
 
+:root[data-motion='off'] *,
+:root[data-motion='off'] *::before,
+:root[data-motion='off'] *::after,
+:root[data-motion='off'] *::backdrop {
+  animation: none !important;
+  scroll-behavior: auto !important;
+  transition-duration: 0s !important;
+}
+
+:root[data-motion='off'] .motion-control:not(:disabled):not([aria-disabled='true']):active {
+  scale: none;
+  transform: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .poly-persona-thinking {
-    animation: none;
+  .poly-persona[data-gaze='input'] .persona-gaze {
+    transform: translateY(2px);
   }
   *,
   *::before,
@@ -299,15 +579,48 @@
   flex-direction: column;
 }
 
+.app-layout[data-chat-keyboard] {
+  --bottom-inset: 0px;
+}
+
+.chat-composer-field {
+  min-height: 2.75rem;
+  max-height: max(
+    2.75rem,
+    min(8rem, calc(var(--assistant-viewport, 100dvh) * 0.25))
+  );
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.assistant-card {
+  @apply min-w-0 rounded-lg border border-border bg-surface p-3 sm:p-4;
+}
+
+.assistant-card-heading {
+  @apply flex items-center gap-2 font-semibold wrap-anywhere;
+}
+
+.assistant-card-link {
+  @apply font-semibold text-accent-foreground underline underline-offset-4;
+}
+
+.assistant-markdown {
+  line-height: 1.65;
+}
 .assistant-markdown > * + * {
-  margin-block-start: 0.6rem;
+  margin-block-start: 0.75rem;
 }
 .assistant-markdown :is(h1, h2, h3, h4, h5, h6) {
   font-size: 1rem;
   font-weight: 700;
+  line-height: 1.4;
+}
+.assistant-markdown :is(h1, h2) {
+  font-size: 1.125rem;
 }
 .assistant-markdown :is(ul, ol) {
-  padding-inline-start: 1.25rem;
+  padding-inline-start: 1.4rem;
 }
 .assistant-markdown ul {
   list-style: disc;
@@ -315,32 +628,51 @@
 .assistant-markdown ol {
   list-style: decimal;
 }
+.assistant-markdown li + li {
+  margin-block-start: 0.3rem;
+}
 .assistant-markdown blockquote {
-  border-inline-start: 3px solid var(--control-border);
-  padding-inline-start: 0.75rem;
+  @apply rounded-r-md border-s-2 border-control-border bg-surface px-3 py-2 text-muted-foreground;
+}
+.assistant-markdown blockquote > * + * {
+  margin-block-start: 0.5rem;
 }
 .assistant-markdown a {
-  color: var(--accent-foreground);
-  text-decoration: underline;
+  @apply text-accent-foreground underline underline-offset-4;
+}
+.assistant-code,
+.assistant-table {
+  max-inline-size: 100%;
+  min-inline-size: 0;
 }
 .assistant-markdown pre {
-  max-width: 100%;
   overflow-x: auto;
+  overscroll-behavior-x: contain;
+  padding: 0.75rem;
   white-space: pre;
   overflow-wrap: normal;
-  border-radius: 0.5rem;
-  background: var(--surface);
-  padding: 0.75rem;
+  font-size: 0.875rem;
+  line-height: 1.5;
 }
 .assistant-markdown :not(pre) > code {
-  border-radius: 0.25rem;
-  background: var(--surface);
-  padding-inline: 0.2rem;
+  @apply rounded bg-muted px-1 text-sm;
 }
-.assistant-markdown :is(th, td) {
-  border: 1px solid var(--control-border);
-  padding: 0.25rem 0.5rem;
+.assistant-table table {
+  min-inline-size: 100%;
+  inline-size: max-content;
+  max-inline-size: 48rem;
 }
+.assistant-table th {
+  @apply bg-muted text-left font-semibold;
+}
+.assistant-table :is(th, td) {
+  @apply border-b border-border px-3 py-2 align-top;
+  max-inline-size: 22rem;
+}
+.assistant-table tr:last-child td {
+  border-bottom: 0;
+}
+
 @media (min-width: 64rem) {
   .app-layout[data-assistant] {
     grid-template-rows: auto minmax(0, 1fr);

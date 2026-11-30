@@ -98,11 +98,11 @@ export function TaskActionCard({
 
   return (
     <section
-      className="mt-3 space-y-3 rounded-lg border border-border bg-surface p-3"
+      className="assistant-card mt-3 space-y-3"
       aria-label={names[action.kind]}
       aria-busy={processing}
     >
-      <h3 className="font-semibold">{names[action.kind]}</h3>
+      <h3 className="assistant-card-heading">{names[action.kind]}</h3>
       <div className="grid gap-3 sm:grid-cols-2">
         {action.before && (
           <div>
@@ -120,7 +120,9 @@ export function TaskActionCard({
         )}
       </div>
       <p role="status" className="text-sm text-muted-foreground">
-        {statuses[status]}
+        <span key={status} className="motion-notice inline-block">
+          {statuses[status]}
+        </span>
       </p>
       {error && status === 'awaiting_confirmation' && (
         <p role="alert">

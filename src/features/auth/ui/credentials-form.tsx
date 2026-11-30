@@ -1,10 +1,16 @@
-import { useRef, useState, type FormEvent } from 'react'
+import {
+  useContext,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type FormEvent,
+} from 'react'
 import { Link } from 'react-router'
 import { Button } from '@/shared/ui/button'
 import { Input, PasswordInput } from '@/shared/ui/fields'
-import { PolyPersona } from '@/shared/ui/poly-persona'
 import { Spinner } from '@/shared/ui/states'
 import { routes } from '@/shared/config/routes'
+import { authPersonaContext } from '../model/auth-persona'
 import { useAuth } from '../model/auth-context'
 import {
   authMessage,
@@ -23,6 +29,14 @@ const titles = {
 
 export function CredentialsForm({ mode }: { mode: Mode }) {
   const auth = useAuth()
+  const updatePersona = useContext(authPersonaContext)
+  const [activeField, setActiveField] = useState<'email' | 'password' | null>(
+    null,
+  )
+  const [emailPosition, setEmailPosition] = useState(0)
+  const [passwordVisible, setPasswordVisible] = useState(false)
+  const [confirmationVisible, setConfirmationVisible] = useState(false)
+  const [reaction, setReaction] = useState<'success' | 'error' | null>(null)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
@@ -31,25 +45,60 @@ export function CredentialsForm({ mode }: { mode: Mode }) {
   const reset = mode === 'reset'
   const passwordField = mode !== 'forgot'
 
+  useLayoutEffect(() => {
+    const gaze =
+      passwordVisible || confirmationVisible
+        ? { direction: 'away' as const }
+        : activeField === 'password'
+          ? { direction: 'hidden' as const }
+          : activeField === 'email'
+            ? { direction: 'input' as const, position: emailPosition }
+            : undefined
+    updatePersona?.({
+      state: pending ? 'thinking' : (reaction ?? 'idle'),
+      gaze,
+    })
+  }, [
+    activeField,
+    confirmationVisible,
+    emailPosition,
+    passwordVisible,
+    pending,
+    reaction,
+    updatePersona,
+  ])
+
+  function trackEmail(input: HTMLInputElement) {
+    setReaction(null)
+    const end = input.selectionEnd ?? input.value.length
+    setEmailPosition(end / Math.max(input.value.length, 24))
+  }
+
+  function reportError(message: string) {
+    setError(message)
+    setReaction('error')
+  }
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (inFlight.current) return
     setError('')
+    setReaction(null)
     const fields = new FormData(event.currentTarget)
     const get = (name: string) => String(fields.get(name) ?? '')
     const email = get('email').trim()
     const password = get('password')
     if (!reset && !validEmail(email))
-      return setError('Введите корректный email.')
+      return reportError('Введите корректный email.')
     if (registration && !validName(get('name')))
-      return setError('Введите имя длиной до 120 символов.')
+      return reportError('Введите имя длиной до 120 символов.')
     if ((registration || reset) && !validPassword(password))
-      return setError(
+      return reportError(
         'Пароль должен содержать от 8 символов и занимать не более 72 байт.',
       )
     if ((registration || reset) && password !== get('confirm'))
-      return setError('Пароли не совпадают.')
-    if (mode === 'login' && !password) return setError('Введите пароль.')
+      return reportError('Пароли не совпадают.')
+    if (mode === 'login' && !password) return reportError('Введите пароль.')
     inFlight.current = true
     setPending(true)
     try {
@@ -72,8 +121,9 @@ export function CredentialsForm({ mode }: { mode: Mode }) {
         )
         await auth.signOut()
       }
+      setReaction('success')
     } catch (problem) {
-      setError(
+      reportError(
         mode === 'forgot'
           ? 'Запрос не удалось отправить. Повторите позже.'
           : authMessage(problem),
@@ -88,19 +138,13 @@ export function CredentialsForm({ mode }: { mode: Mode }) {
 
   return (
     <section className="space-y-5">
-      <PolyPersona state="greeting" size={72} className="-mb-2" />
       <h1 className="text-h1 font-semibold tracking-tight">{titles[mode]}</h1>
       {!auth.configured && <p role="alert">Вход сейчас недоступен.</p>}
       {message && (
         <p
           role="status"
-          className="flex gap-2 rounded-md bg-success-surface p-3 text-success"
+          className="rounded-md bg-success-surface p-3 text-success"
         >
-          <PolyPersona
-            state="success"
-            size={34}
-            className="shrink-0 self-start"
-          />
           {message}
         </p>
       )}
@@ -138,18 +182,39 @@ export function CredentialsForm({ mode }: { mode: Mode }) {
                 Email
                 <Input
                   name="email"
-                  type="email"
+                  type="text"
+                  inputMode="email"
                   autoComplete="email"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  onFocus={(event) => {
+                    setActiveField('email')
+                    trackEmail(event.currentTarget)
+                  }}
+                  onChange={(event) => trackEmail(event.currentTarget)}
+                  onSelect={(event) => trackEmail(event.currentTarget)}
+                  onBlur={() => setActiveField(null)}
                   maxLength={254}
                   required
                 />
               </label>
             )}
             {passwordField && (
-              <>
+              <div
+                className="grid min-w-0 gap-3"
+                onFocus={() => {
+                  setReaction(null)
+                  setActiveField('password')
+                }}
+                onBlur={(event) => {
+                  if (!event.currentTarget.contains(event.relatedTarget))
+                    setActiveField(null)
+                }}
+              >
                 <PasswordInput
                   label="Пароль"
                   name="password"
+                  onVisibilityChange={setPasswordVisible}
                   autoComplete={
                     mode === 'login' ? 'current-password' : 'new-password'
                   }
@@ -160,11 +225,12 @@ export function CredentialsForm({ mode }: { mode: Mode }) {
                     label="Подтверди пароль"
                     name="confirm"
                     confirmation
+                    onVisibilityChange={setConfirmationVisible}
                     autoComplete="new-password"
                     required
                   />
                 )}
-              </>
+              </div>
             )}
             <Button type="submit">
               {pending && <Spinner />}
@@ -191,7 +257,7 @@ export function CredentialsForm({ mode }: { mode: Mode }) {
             void auth
               .signOut()
               .catch(() =>
-                setError('Не удалось завершить сессию. Повторите выход.'),
+                reportError('Не удалось завершить сессию. Повторите выход.'),
               )
           }
         >

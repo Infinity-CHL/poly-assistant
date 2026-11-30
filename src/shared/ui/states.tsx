@@ -16,18 +16,6 @@ export function Spinner({ className }: { className?: string }) {
   )
 }
 
-export function Skeleton({ className }: { className?: string }) {
-  return (
-    <span
-      aria-hidden="true"
-      className={cn(
-        'block h-4 rounded-md bg-muted motion-safe:animate-pulse',
-        className,
-      )}
-    />
-  )
-}
-
 export function LoadingState({ label = 'Загрузка…' }: { label?: string }) {
   return (
     <p
@@ -52,7 +40,7 @@ export function EmptyState({
   action?: ReactNode
 }) {
   return (
-    <div className="min-w-0 rounded-xl border border-border bg-surface p-6 wrap-anywhere sm:p-8">
+    <div className="motion-reveal min-w-0 rounded-xl border border-border bg-surface p-6 wrap-anywhere sm:p-8">
       {icon ? (
         <span className="mb-4 grid size-11 place-items-center rounded-md bg-accent text-accent-foreground">
           <Icon name={icon} variant="bold-duotone" className="size-6" />
@@ -75,7 +63,7 @@ export function ErrorState({
   retry?: () => void
 }) {
   return (
-    <div className="rounded-lg bg-destructive-surface p-4 text-destructive">
+    <div className="motion-notice rounded-lg bg-destructive-surface p-4 text-destructive">
       <p role="alert" className="flex items-start gap-2 wrap-anywhere">
         <Icon name="error" />
         {message}
@@ -93,7 +81,7 @@ export function OfflineState() {
   return (
     <p
       role="status"
-      className="flex items-center gap-2 rounded-md bg-warning-surface px-3 py-2 text-sm text-warning"
+      className="motion-notice flex items-center gap-2 rounded-md bg-warning-surface px-3 py-2 text-sm text-warning"
     >
       <Icon name="wifi" />
       Нет сети. Доступна оболочка приложения.

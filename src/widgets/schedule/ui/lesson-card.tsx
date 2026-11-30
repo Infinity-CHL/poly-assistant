@@ -123,7 +123,7 @@ export function LessonCard({
         {subgroups.length > 0 && (
           <p className="text-sm">Подгруппы: {subgroups.join(', ')}</p>
         )}
-        <details className="text-sm">
+        <details className="motion-disclosure text-sm">
           <summary className="flex min-h-11 w-fit cursor-pointer items-center gap-1 font-semibold text-accent-foreground">
             <Icon name="down" className="size-4" />
             Подробнее

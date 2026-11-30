@@ -27,6 +27,16 @@ function limit(name: string, fallback: number, minimum = 1) {
   return value
 }
 
+export function isAssistantOrigin(origin: string) {
+  const url = URL.parse(origin)
+  return Boolean(
+    url && !url.hostname.includes('*') && url.origin === origin && (
+      url.protocol === 'https:' ||
+      (url.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname))
+    ),
+  )
+}
+
 export function loadAssistantConfig() {
   const ownerId = process.env.ASSISTANT_OWNER_ID?.trim().toLowerCase()
   const supabaseUrl = URL.parse(
@@ -55,15 +65,7 @@ export function loadAssistantConfig() {
     supabaseUrl.protocol !== 'https:' ||
     supabaseUrl.href !== supabaseUrl.origin + '/' ||
     !publishableKey?.startsWith('sb_publishable_') ||
-    [...allowedOrigins].some((origin) => {
-      const url = URL.parse(origin)
-      return (
-        !url ||
-        url.origin !== origin ||
-        !['http:', 'https:'].includes(url.protocol) ||
-        !['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
-      )
-    })
+    [...allowedOrigins].some((origin) => !isAssistantOrigin(origin))
   )
     throw new Error('Некорректная конфигурация сервера ассистента.')
 

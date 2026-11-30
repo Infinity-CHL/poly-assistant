@@ -1,0 +1,163 @@
+import { useLayoutEffect, useRef } from 'react'
+import {
+  VoiceInputButton,
+  VoiceInputFeedback,
+  useVoiceInput,
+} from '@/features/voice-input'
+import { maxMessageLength } from '@/features/assistant-chat'
+import { Button, IconButton } from '@/shared/ui/button'
+import { Textarea } from '@/shared/ui/fields'
+import { useTheme } from '@/shared/theme/theme-context'
+import { Icon } from '@/shared/ui/icon'
+import { shouldSubmitChatMessage } from '../model/chat-presentation'
+
+export function ChatComposer({
+  scope,
+  draft,
+  setDraft,
+  waiting,
+  stopping,
+  disabled,
+  notice,
+  canRetry,
+  send,
+  cancel,
+  retry,
+}: {
+  scope: string | null
+  draft: string
+  setDraft: (value: string) => void
+  waiting: boolean
+  stopping: boolean
+  disabled: boolean
+  notice: string | null
+  canRetry: boolean
+  send: (text: string) => void
+  cancel: () => Promise<void>
+  retry: () => void
+}) {
+  const voiceEnabled = useTheme().preferences.voice
+  const voice = useVoiceInput({
+    value: draft,
+    onChange: setDraft,
+    maxLength: maxMessageLength,
+    disabled: !voiceEnabled || disabled || waiting,
+    scope,
+  })
+  const textarea = useRef<HTMLTextAreaElement>(null)
+  const inputRow = useRef<HTMLDivElement>(null)
+
+  useLayoutEffect(() => {
+    const field = textarea.current
+    const row = inputRow.current
+    if (!field || !row || CSS.supports('field-sizing', 'content')) return
+    function fit() {
+      if (!field || field.clientWidth === 0) return
+      field.style.height = 'auto'
+      field.style.height = field.scrollHeight + 'px'
+    }
+    fit()
+    let width = row.clientWidth
+    const observer = new ResizeObserver(() => {
+      if (row.clientWidth === width) return
+      width = row.clientWidth
+      fit()
+    })
+    observer.observe(row)
+    return () => observer.disconnect()
+  }, [draft])
+
+  return (
+    <form
+      className="flex shrink-0 flex-col gap-1.5"
+      onSubmit={(event) => {
+        event.preventDefault()
+        if (!waiting && !disabled) {
+          voice.cancel()
+          send(draft)
+        }
+      }}
+    >
+      {(notice || canRetry) && (
+        <div className="flex flex-wrap items-center justify-between gap-x-2 text-sm">
+          {notice && (
+            <p role="status" className="motion-notice">
+              {notice}
+            </p>
+          )}
+          {canRetry && (
+            <Button
+              variant="ghost"
+              disabled={waiting}
+              onClick={() => {
+                voice.cancel()
+                retry()
+              }}
+            >
+              Повторить запрос
+            </Button>
+          )}
+        </div>
+      )}
+      <div
+        ref={inputRow}
+        className="flex min-w-0 items-end gap-1 rounded-xl border border-control-border bg-surface p-1.5 focus-within:outline-2 focus-within:outline-focus sm:p-2"
+      >
+        <label htmlFor="assistant-message" className="sr-only">
+          Сообщение Поли
+        </label>
+        <Textarea
+          ref={textarea}
+          id="assistant-message"
+          rows={1}
+          value={draft}
+          onChange={(event) => voice.edit(event.target.value)}
+          maxLength={maxMessageLength}
+          disabled={disabled}
+          placeholder="Напиши Поли…"
+          className="chat-composer-field flex-1 resize-none border-0 bg-transparent py-2.5 focus-visible:outline-none [field-sizing:content]"
+          onKeyDown={(event) => {
+            if (
+              shouldSubmitChatMessage(
+                event.key,
+                event.shiftKey,
+                event.nativeEvent.isComposing,
+                window.matchMedia('(any-hover: hover) and (any-pointer: fine)')
+                  .matches,
+              )
+            ) {
+              event.preventDefault()
+              if (!waiting && draft.trim())
+                event.currentTarget.form?.requestSubmit()
+            }
+          }}
+        />
+        {voiceEnabled && <VoiceInputButton voice={voice} disabled={disabled || waiting} />}
+        {waiting ? (
+          <IconButton
+            type="button"
+            aria-label="Остановить генерацию"
+            title="Остановить генерацию"
+            variant="outline"
+            disabled={stopping}
+            onClick={() => void cancel()}
+          >
+            <Icon name="close" />
+          </IconButton>
+        ) : (
+          <IconButton
+            type="submit"
+            aria-label="Отправить сообщение"
+            title="Отправить сообщение"
+            variant="default"
+            className="bg-primary text-white"
+            disabled={disabled || !draft.trim()}
+          >
+            <Icon name="send" className="text-white" />
+          </IconButton>
+        )}
+      </div>
+      {voiceEnabled && !waiting && !disabled && <VoiceInputFeedback voice={voice} />}
+    </form>
+  )
+}

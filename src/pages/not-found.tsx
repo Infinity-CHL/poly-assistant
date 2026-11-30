@@ -6,7 +6,7 @@ import { PolyPersona } from '@/shared/ui/poly-persona'
 export default function NotFoundPage() {
   return (
     <>
-      <PolyPersona size={90} state="offline" className="mb-3" />
+      <PolyPersona size={90} state="error" className="mb-3" />
       <PageHeader
         title="Страница не найдена"
         description="Проверь адрес или вернись на главную."

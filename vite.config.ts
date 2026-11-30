@@ -53,6 +53,7 @@ export default defineConfig(({ mode }) => {
           handler(html) {
             return html
               .replace('__POLY_NAME__', brand.fullName)
+              .replace('__POLY_SHORT_NAME__', brand.shortName)
               .replace('__POLY_DESCRIPTION__', brand.tagline)
               .replace('__POLY_THEME_COLOR__', themeColors.light)
               .replace('/* POLY_THEME_BOOTSTRAP */', themeBootstrap())
@@ -71,6 +72,7 @@ export default defineConfig(({ mode }) => {
           short_name: brand.shortName,
           description: brand.tagline,
           display: 'standalone',
+          id: '/',
           start_url: '/',
           scope: '/',
           lang: 'ru',

@@ -1,4 +1,5 @@
 import { queryOptions } from '@tanstack/react-query'
+import { dataApiError } from '@/shared/api/query-errors'
 import { requireSupabaseClient } from '@/shared/api/supabase'
 
 export const campusQuery = queryOptions({
@@ -18,8 +19,8 @@ export const campusQuery = queryOptions({
         .order('code')
         .abortSignal(signal),
     ])
-    if (buildings.error) throw buildings.error
-    if (rooms.error) throw rooms.error
+    if (buildings.error) throw dataApiError(buildings.error, buildings.status)
+    if (rooms.error) throw dataApiError(rooms.error, rooms.status)
     return { buildings: buildings.data, rooms: rooms.data }
   },
 })

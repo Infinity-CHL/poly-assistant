@@ -1,3 +1,4 @@
+import { dataApiError } from '../../../shared/api/query-errors.ts'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '@/shared/api/database.types'
 import { matchesDocument } from '../model/search.ts'
@@ -26,11 +27,11 @@ export function createKnowledgeReader(
     const query = client.from('knowledge_documents').select()
     if (signal) query.abortSignal(signal)
     if (category) query.eq('category', category)
-    const { data, error } = await query
+    const { data, error, status } = await query
       .order('title')
       .order('id')
       .range(offset, offset + limit - 1)
-    if (error) throw error
+    if (error) throw dataApiError(error, status)
     return data
   }
 
@@ -40,8 +41,8 @@ export function createKnowledgeReader(
     async byId(id: string) {
       const query = client.from('knowledge_documents').select().eq('id', id)
       if (signal) query.abortSignal(signal)
-      const { data, error } = await query.maybeSingle()
-      if (error) throw error
+      const { data, error, status } = await query.maybeSingle()
+      if (error) throw dataApiError(error, status)
       return data
     },
 
@@ -69,24 +70,24 @@ export function createKnowledgeReader(
     },
 
     async source(id: string) {
-      const { data, error } = await client
+      const { data, error, status } = await client
         .from('knowledge_documents')
         .select(
           'source_id,source_title,source_url,source_publisher,source_section',
         )
         .eq('id', id)
         .maybeSingle()
-      if (error) throw error
+      if (error) throw dataApiError(error, status)
       return data
     },
 
     async lastVerified(id: string) {
-      const { data, error } = await client
+      const { data, error, status } = await client
         .from('knowledge_documents')
         .select('verified_on')
         .eq('id', id)
         .maybeSingle()
-      if (error) throw error
+      if (error) throw dataApiError(error, status)
       return data?.verified_on ?? null
     },
   }

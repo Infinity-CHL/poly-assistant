@@ -1,3 +1,4 @@
+import { isAccessError, queryErrorMessage, readableQueryData } from '@/shared/api/query-errors'
 import { useMinuteClock } from '@/shared/lib/use-minute-clock'
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
@@ -18,7 +19,8 @@ import { Button, IconButton } from '@/shared/ui/button'
 import { Input } from '@/shared/ui/fields'
 import { Icon } from '@/shared/ui/icon'
 import { Card } from '@/shared/ui/surfaces'
-import { EmptyState, ErrorState, LoadingState } from '@/shared/ui/states'
+import { Skeleton, SkeletonStatus } from '@/shared/ui/skeleton'
+import { EmptyState, ErrorState } from '@/shared/ui/states'
 import { scheduleAvailability } from '../model/availability'
 import { summarizeCoverage } from '../model/coverage'
 import { LessonCard } from './lesson-card'
@@ -74,7 +76,7 @@ function LessonGroups({
     else byDay.set(day, [lesson])
   }
   return (
-    <div className="grid gap-4">
+    <div className="motion-reveal grid gap-4">
       {[...byDay].map(([day, entries]) => (
         <section key={day} className="grid gap-2">
           {day !== headingDate && (
@@ -120,8 +122,9 @@ export function ScheduleView({
     ...scheduleQueries.lastSync(viewerId, selection.groupId, 'session'),
     enabled: mode === 'exams',
   })
-  const examStart = examScope.data?.period_start
-  const examEnd = examScope.data?.period_end
+  const examData = readableQueryData(examScope)
+  const examStart = examData?.period_start
+  const examEnd = examData?.period_end
   const range =
     mode === 'exams'
       ? scheduleQueries.session(
@@ -141,12 +144,15 @@ export function ScheduleView({
     ...scheduleQueries.coverageRange(viewerId, selection.groupId, start, end),
     enabled: mode !== 'exams',
   })
-  const summary = summarizeCoverage(coverage.data ?? [], start, end)
-  const rows = lessons.data ?? []
+  const errors = mode === 'exams' ? [examScope.error, lessons.error] : [coverage.error, lessons.error]
+  const failure = errors.find(isAccessError) ?? errors.find(Boolean)
+  const denied = isAccessError(failure)
+  const summary = summarizeCoverage(denied ? [] : (coverage.data ?? []), start, end)
+  const rows = denied ? [] : (lessons.data ?? [])
   const syncedAt =
-    mode === 'exams' ? examScope.data?.last_synced_at : summary.oldestSync
+    denied ? undefined : mode === 'exams' ? examData?.last_synced_at : summary.oldestSync
   const hasCoverage =
-    mode === 'exams' ? Boolean(examScope.data) : summary.complete
+    mode === 'exams' ? Boolean(examData) : summary.complete
   const stale =
     !!syncedAt &&
     scheduleAvailability({
@@ -158,7 +164,7 @@ export function ScheduleView({
     }) === 'stale'
   const loading =
     mode === 'exams'
-      ? examScope.isPending || Boolean(examScope.data && lessons.isPending)
+      ? examScope.isPending || Boolean(examData && lessons.isPending)
       : lessons.isPending || coverage.isPending
   const failed =
     mode === 'exams'
@@ -289,10 +295,9 @@ export function ScheduleView({
           </div>
         </Card>
       )}
-      {loading && <LoadingState label="Загружаем расписание…" />}
       {failed && (
         <ErrorState
-          message="Не удалось обновить расписание."
+          message={queryErrorMessage(failure, 'Не удалось обновить расписание.', rows.length > 0)}
           retry={() => {
             if (mode === 'exams') {
               void examScope.refetch()
@@ -301,11 +306,11 @@ export function ScheduleView({
           }}
         />
       )}
-      {!loading && syncedAt && (
+      {syncedAt && (
         <p
           role="status"
           className={
-            'rounded-md px-3 py-2 text-sm ' +
+            'motion-notice rounded-md px-3 py-2 text-sm ' +
             (stale
               ? 'bg-warning-surface text-warning'
               : 'bg-info-surface text-info')
@@ -315,6 +320,29 @@ export function ScheduleView({
           <time dateTime={syncedAt}>{syncDate.format(new Date(syncedAt))}</time>
           {!hasCoverage && rows.length > 0 ? ' · Период покрыт частично' : ''}
         </p>
+      )}
+      {loading && !failed && lessons.data === undefined && (
+        <SkeletonStatus label="Загружаем расписание…" className="grid gap-4">
+          {!syncedAt && <Skeleton className="h-9 rounded-md" />}
+          {(mode === 'day' ? [0] : [0, 1]).map((day) => (
+            <div key={day} className="grid gap-2">
+              {mode !== 'day' && <Skeleton className="h-6 w-36" />}
+              {(mode === 'day' ? [0, 1, 2] : [0, 1]).map((lesson) => (
+                <Card
+                  key={lesson}
+                  className="grid gap-2 sm:grid-cols-[7rem_minmax(0,1fr)] sm:gap-4"
+                >
+                  <Skeleton className="h-5 w-24" />
+                  <div className="grid min-w-0 gap-2">
+                    <Skeleton className="h-6 w-3/4" />
+                    <Skeleton className="h-6 w-24 rounded-full" />
+                    <Skeleton className="h-5 w-36" />
+                  </div>
+                </Card>
+              ))}
+            </div>
+          ))}
+        </SkeletonStatus>
       )}
       {rows.length > 0 && (
         <LessonGroups

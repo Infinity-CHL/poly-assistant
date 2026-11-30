@@ -1,16 +1,14 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { knowledgeQueries } from '@/entities/knowledge'
+import { queryErrorMessage, readableQueryData } from '@/shared/api/query-errors'
+import { verifiedHttps } from '@/shared/lib/assistant-response'
 import { Button } from '@/shared/ui/button'
 import { SearchInput, Select } from '@/shared/ui/fields'
 import { Icon } from '@/shared/ui/icon'
 import { Badge, Card } from '@/shared/ui/surfaces'
-import {
-  EmptyState,
-  ErrorState,
-  LoadingState,
-  Skeleton,
-} from '@/shared/ui/states'
+import { Skeleton, SkeletonStatus } from '@/shared/ui/skeleton'
+import { EmptyState, ErrorState } from '@/shared/ui/states'
 
 const categories: Record<string, string> = {
   academic: 'Учебный процесс',
@@ -24,11 +22,7 @@ const categories: Record<string, string> = {
 }
 
 function safeSource(value: string | null) {
-  try {
-    return value && new URL(value).protocol === 'https:' ? value : undefined
-  } catch {
-    return undefined
-  }
+  return value ? verifiedHttps(value) : undefined
 }
 
 export default function DocumentsPage() {
@@ -41,6 +35,8 @@ export default function DocumentsPage() {
       ? knowledgeQueries.search(term, filter)
       : knowledgeQueries.list(filter),
   )
+
+  const documents = readableQueryData(query)
 
   return (
     <>
@@ -85,34 +81,48 @@ export default function DocumentsPage() {
         </form>
       </Card>
       {query.isPending && (
-        <Card>
-          <LoadingState label="Загружаем карточки…" />
-          <Skeleton className="mt-2 w-3/4" />
-        </Card>
+        <SkeletonStatus label="Загружаем карточки…">
+          <Skeleton className="mb-3 h-5 w-32" />
+          <div className="grid gap-2">
+            {[0, 1, 2, 3].map((index) => (
+              <div
+                key={index}
+                className="flex min-h-16 items-center gap-3 rounded-xl border border-border bg-surface px-3 py-3 sm:px-5"
+              >
+                <Skeleton className="size-10 shrink-0" />
+                <div className="min-w-0 grow space-y-1">
+                  <Skeleton className="h-5 w-24 rounded-full" />
+                  <Skeleton className="h-6 w-3/4" />
+                </div>
+                <Skeleton className="size-4 shrink-0" />
+              </div>
+            ))}
+          </div>
+        </SkeletonStatus>
       )}
       {query.isError && (
         <ErrorState
-          message="Не удалось загрузить базу знаний."
+          message={queryErrorMessage(query.error, 'Не удалось загрузить базу знаний.', Boolean(documents?.length))}
           retry={() => void query.refetch()}
         />
       )}
-      {query.isSuccess && !query.data.length && (
+      {!query.isError && documents && !documents.length && (
         <EmptyState
           icon="documents"
           title="Карточки не найдены"
           description="Попробуй другой запрос или выбери все категории."
         />
       )}
-      {query.isSuccess && query.data.length > 0 && (
+      {Boolean(documents?.length) && (
         <p
           className="mb-3 text-sm text-muted-foreground tabular-nums"
           role="status"
         >
-          Найдено карточек — {query.data.length}
+          Найдено карточек — {documents?.length}
         </p>
       )}
       <ul className="grid gap-2">
-        {query.data?.map((item) => {
+        {documents?.map((item) => {
           const answer = item.answer
           const record =
             answer && typeof answer === 'object' && !Array.isArray(answer)
@@ -130,9 +140,9 @@ export default function DocumentsPage() {
           return (
             <li
               key={item.id}
-              className="min-w-0 rounded-xl border border-border bg-surface"
+              className="motion-reveal min-w-0 rounded-xl border border-border bg-surface"
             >
-              <details className="group">
+              <details className="motion-disclosure group">
                 <summary className="flex min-h-16 cursor-pointer list-none items-center gap-3 rounded-xl px-3 py-3 hover:bg-muted sm:px-5 [&::-webkit-details-marker]:hidden">
                   <span className="grid size-10 shrink-0 place-items-center rounded-md bg-documents-surface text-documents-foreground">
                     <Icon
@@ -151,7 +161,7 @@ export default function DocumentsPage() {
                   </span>
                   <Icon
                     name="down"
-                    className="text-muted-foreground group-open:rotate-180"
+                    className="motion-chevron text-muted-foreground group-open:rotate-180"
                   />
                 </summary>
                 <div className="max-w-prose space-y-3 px-4 pb-4 text-foreground wrap-anywhere sm:px-5 sm:pb-5">

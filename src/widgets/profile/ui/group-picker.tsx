@@ -16,7 +16,7 @@ export function GroupPicker({
   const selected = groups.find((group) => group.id === value)
   const matches = groups.filter((group) => matchesGroup(group.code, search))
   return (
-    <fieldset className="min-w-0">
+    <fieldset className="motion-reveal min-w-0">
       <legend className="mb-1 font-semibold">Учебная группа</legend>
       {selected && (
         <p className="mb-2 text-sm text-accent-foreground">

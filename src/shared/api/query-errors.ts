@@ -10,6 +10,10 @@ export function isAccessError(error: unknown) {
     ('code' in error && ['42501', 'PGRST301', 'PGRST302', 'PGRST303'].includes(String(error.code)))
 }
 
+export function readableQueryData<T>({ data, error }: { data: T | undefined; error: unknown }) {
+  return isAccessError(error) ? undefined : data
+}
+
 export function isTemporaryQueryError(error: unknown) {
   if (!error || typeof error !== 'object' || isAccessError(error)) return false
   if ('status' in error && error.status !== 0) {

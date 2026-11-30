@@ -1,4 +1,4 @@
-export { taskApi, tasksKey, tasksQuery, type TaskDraft } from './api/tasks'
+export { taskApi, tasksQuery, type TaskDraft } from './api/tasks'
 export {
   isOverdue,
   nearestDeadlines,
@@ -8,3 +8,11 @@ export {
   type TaskFilter,
   type TaskPriority,
 } from './model/task'
+
+export { tasksKey, refreshTasks } from './model/task-cache'
+export {
+  defaultStudyPlanFilters,
+  makeStudyPlan,
+  taskGroups,
+  type StudyPlanFilters,
+} from './model/study-plan'

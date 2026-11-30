@@ -29,10 +29,12 @@ export function PasswordInput({
   label,
   className,
   confirmation = false,
+  onVisibilityChange,
   ...props
 }: Omit<ComponentProps<'input'>, 'type'> & {
   label: string
   confirmation?: boolean
+  onVisibilityChange?: (visible: boolean) => void
 }) {
   const [visible, setVisible] = useState(false)
   const fallbackId = useId()
@@ -52,7 +54,10 @@ export function PasswordInput({
           type="button"
           className="absolute inset-y-0 right-0 grid min-h-11 w-11 place-items-center rounded-md text-muted-foreground hover:text-foreground"
           aria-label={(visible ? 'Скрыть ' : 'Показать ') + password}
-          onClick={() => setVisible(!visible)}
+          onClick={() => {
+            setVisible(!visible)
+            onVisibilityChange?.(!visible)
+          }}
         >
           <Icon name={visible ? 'eyeClosed' : 'eye'} />
         </button>

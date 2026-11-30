@@ -1,7 +1,13 @@
 import { isAccessError, isTemporaryQueryError } from '@/shared/api/query-errors'
 import { useQuery } from '@tanstack/react-query'
 import { inboxQuery } from '@/entities/notification'
-import { Suspense, useLayoutEffect, useRef, useSyncExternalStore } from 'react'
+import {
+  Suspense,
+  useCallback,
+  useLayoutEffect,
+  useRef,
+  useSyncExternalStore,
+} from 'react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router'
 import { useAuth } from '@/features/auth'
 import { AssistantChatProvider } from '@/features/assistant-chat'
@@ -9,6 +15,7 @@ import { brand } from '@/shared/config/brand'
 import { routes } from '@/shared/config/routes'
 import { cn } from '@/shared/lib/utils'
 import { BrandLogo } from '@/shared/ui/brand-logo'
+import { useTheme } from '@/shared/theme/theme-context'
 import { Icon, type IconName } from '@/shared/ui/icon'
 import { PolyPersona } from '@/shared/ui/poly-persona'
 import { Avatar } from '@/shared/ui/surfaces'
@@ -71,7 +78,7 @@ function MenuLinks({
               cn(
                 'flex min-w-0 items-center rounded-lg',
                 mobile
-                  ? 'min-h-14 flex-col justify-center gap-0.5 px-0.5 py-1 text-center text-xs leading-tight'
+                  ? 'motion-nav-link min-h-14 flex-col justify-center gap-0.5 px-0.5 py-1 text-center text-xs leading-tight'
                   : 'min-h-11 gap-3 px-3 text-sm',
                 isActive
                   ? 'bg-accent font-semibold text-accent-foreground'
@@ -85,7 +92,8 @@ function MenuLinks({
               <>
                 {icon === 'persona' ? (
                   <PolyPersona
-                    state="greeting"
+                    star
+                    motion={mobile ? 'playful' : 'none'}
                     size={mobile ? 42 : 27}
                     className="-my-0.5"
                   />
@@ -106,8 +114,14 @@ function MenuLinks({
   )
 }
 
+function RouteMotion({ path, onRoute }: { path: string; onRoute: () => void }) {
+  useLayoutEffect(onRoute, [onRoute, path])
+  return null
+}
+
 export function AppLayout() {
   const { profile, user, session } = useAuth()
+  const showBadge = useTheme().preferences.notificationBadge
   const inbox = useQuery({
     ...inboxQuery(user?.id ?? ''),
     enabled: Boolean(user),
@@ -116,12 +130,20 @@ export function AppLayout() {
         ? false
         : 60_000,
   })
-  const unread = isAccessError(inbox.error) ? 0 : (inbox.data?.unread ?? 0)
+  const unread = !showBadge || isAccessError(inbox.error) ? 0 : (inbox.data?.unread ?? 0)
   const location = useLocation()
   const isAssistant =
     location.pathname === routes.assistant ||
     location.pathname.startsWith(routes.assistant + '/')
   const layout = useRef<HTMLDivElement>(null)
+  const routeContent = useRef<HTMLDivElement>(null)
+  const revealRoute = useCallback(() => {
+    const element = routeContent.current
+    if (element)
+      element.dataset.routeMotion =
+        element.dataset.routeMotion === 'a' ? 'b' : 'a'
+  }, [])
+  const motionPath = isAssistant ? routes.assistant : location.pathname
   useLayoutEffect(() => {
     const viewport = window.visualViewport
     const element = layout.current
@@ -131,12 +153,17 @@ export function AppLayout() {
         '--assistant-viewport',
         Math.floor(viewport.height) + 'px',
       )
+      element.toggleAttribute(
+        'data-chat-keyboard',
+        viewport.scale === 1 && window.innerHeight - viewport.height > 120,
+      )
     }
     resize()
     viewport.addEventListener('resize', resize)
     return () => {
       viewport.removeEventListener('resize', resize)
       element.style.removeProperty('--assistant-viewport')
+      element.removeAttribute('data-chat-keyboard')
     }
   }, [isAssistant])
   const online = useSyncExternalStore(
@@ -223,7 +250,7 @@ export function AppLayout() {
         tabIndex={-1}
         className="app-main min-w-0 py-6 sm:py-8 lg:py-8"
       >
-        <div className="mx-auto max-w-[69rem]">
+        <div ref={routeContent} className="mx-auto max-w-[69rem]">
           {!online && (
             <div className="mb-4">
               <OfflineState />
@@ -235,6 +262,7 @@ export function AppLayout() {
             accessToken={session?.access_token}
           >
             <Suspense fallback={<LoadingState label="Загружаем страницу…" />}>
+              <RouteMotion path={motionPath} onRoute={revealRoute} />
               <Outlet />
             </Suspense>
           </AssistantChatProvider>

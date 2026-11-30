@@ -18,10 +18,10 @@ export function StudentCards({ metadata }: { metadata: AssistantMetadata }) {
       {blocks.map((block) => (
         <section
           key={block.title}
-          className="rounded-lg border border-border bg-surface p-3"
+          className="assistant-card"
           aria-label={block.title}
         >
-          <h3 className="flex items-center gap-2 font-semibold">
+          <h3 className="assistant-card-heading">
             <Icon
               name={
                 block.type === 'tasks'
@@ -81,7 +81,7 @@ export function StudentCards({ metadata }: { metadata: AssistantMetadata }) {
             block.href === '/navigation') && (
             <Link
               to={block.href}
-              className="mt-2 inline-block font-medium underline"
+              className="assistant-card-link mt-2 inline-block"
             >
               {block.href === '/profile'
                 ? 'Открыть профиль'

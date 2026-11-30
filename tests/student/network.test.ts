@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { QueryClient } from '@tanstack/react-query'
-import { dataApiError, isTemporaryQueryError, shouldRetryQuery } from '../../src/shared/api/query-errors.ts'
+import { dataApiError, isTemporaryQueryError, queryErrorMessage, readableQueryData, shouldRetryQuery } from '../../src/shared/api/query-errors.ts'
 
 test('reads retry temporary failures only and stop after two retries', () => {
   const dropped = dataApiError({ code: '', message: 'TypeError: Failed to fetch' }, 0)
@@ -26,6 +26,13 @@ test('a failed refresh retains the last successful rows until the session cache 
     retry: false,
   }))
   assert.deepEqual(client.getQueryData(queryKey), ['Лекция'])
+  const data = client.getQueryData(queryKey)
+  assert.deepEqual(readableQueryData({ data, error: new TypeError('Failed to fetch') }), ['Лекция'])
+  assert.match(queryErrorMessage(new TypeError('Failed to fetch'), '', true), /последние загруженные данные/)
+  for (const status of [401, 403]) {
+    const error = dataApiError({ code: '', message: 'Недоступно' }, status)
+    assert.equal(readableQueryData({ data, error }), undefined)
+  }
   client.clear()
   assert.equal(client.getQueryData(queryKey), undefined)
 })

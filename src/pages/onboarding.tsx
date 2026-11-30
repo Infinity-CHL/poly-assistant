@@ -10,7 +10,7 @@ export default function OnboardingPage() {
   const [error, setError] = useState(false)
   return (
     <section>
-      <PolyPersona state="greeting" size={76} className="mb-2" />
+      <PolyPersona star motion="calm" size={76} className="mb-2" />
       <h1 className="text-h1 font-semibold tracking-tight">Настрой профиль</h1>
       <p className="mt-2 text-muted-foreground">
         Укажи имя и учебную группу. Подгруппа необязательна.
