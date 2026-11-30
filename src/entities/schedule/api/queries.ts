@@ -7,10 +7,10 @@ import {
   type ScheduleSelection,
 } from './reader'
 
-function reader() {
+function reader(signal?: AbortSignal) {
   const client = getSupabaseClient()
   if (!client) throw new Error('Supabase не настроен')
-  return createScheduleReader(client)
+  return createScheduleReader(client, signal)
 }
 
 export const scheduleQueries = {
@@ -34,6 +34,13 @@ export const scheduleQueries = {
       queryFn: () => reader().week(selection, monday),
     })
   },
+
+  month: (viewerId: string, selection: ScheduleSelection, start: string, end: string) =>
+    queryOptions({
+      queryKey: ['schedule', viewerId, 'month', selection, start],
+      staleTime: 60_000,
+      queryFn: ({ signal }) => reader(signal).between(selection, start, end),
+    }),
 
   next: (viewerId: string, selection: ScheduleSelection) =>
     queryOptions({

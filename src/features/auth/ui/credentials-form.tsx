@@ -1,3 +1,4 @@
+import { useBlockAppUpdate } from '@/shared/lib/update-safety'
 import { useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useLocation } from 'react-router'
 import { routes } from '@/shared/config/routes'
@@ -53,6 +54,7 @@ export function CredentialsForm({ mode }: { mode: Mode }) {
   const reset = mode === 'reset'
   const passwordField = mode !== 'forgot'
 
+  useBlockAppUpdate(pending || reset && auth.recovery)
   useAuthPersona({
     enabled: !challenge,
     field: activeField,

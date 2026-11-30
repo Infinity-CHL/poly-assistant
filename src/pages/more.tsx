@@ -6,7 +6,8 @@ import { useAuth } from '@/features/auth'
 import { routes, settingsSections } from '@/shared/config/routes'
 import { readableQueryData } from '@/shared/api/query-errors'
 import { Icon, type IconName } from '@/shared/ui/icon'
-import { Avatar, Badge } from '@/shared/ui/surfaces'
+import { Badge } from '@/shared/ui/surfaces'
+import { ProfileAvatar } from '@/entities/profile'
 
 type MenuItem = { to: string; title: string; icon: IconName }
 type MenuGroup = { id: string; title: string; items: MenuItem[] }
@@ -110,7 +111,12 @@ export default function MorePage() {
         to={routes.profile}
         className="flex min-h-20 min-w-0 items-center gap-3 rounded-xl border border-border bg-surface px-3 py-3 hover:bg-muted sm:px-4"
       >
-        <Avatar name={name} className="size-11 shrink-0 text-base" />
+        <ProfileAvatar
+          owner={user?.id}
+          path={profile?.avatar_path}
+          name={name}
+          className="size-11 text-base"
+        />
         <span className="min-w-0 flex-1">
           <span className="sr-only">Профиль</span>
           <span className="block font-semibold wrap-anywhere">{name}</span>

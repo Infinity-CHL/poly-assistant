@@ -1,3 +1,4 @@
+import { useBlockAppUpdate } from '@/shared/lib/update-safety'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { isAccessError, readableQueryData } from '@/shared/api/query-errors'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -41,6 +42,7 @@ export function useChat(ownerId: string, accessToken: string | undefined) {
   const [live, setLive] = useState<LiveTurn | null>(null)
   const [waiting, setWaiting] = useState(false)
   const [stopping, setStopping] = useState(false)
+  useBlockAppUpdate(waiting || stopping || Boolean(draft.trim()))
   const [notice, setNotice] = useState<string | null>(null)
   const [retry, setRetry] = useState<TurnRequest | null>(null)
   const active = useRef<{

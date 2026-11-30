@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { readdir, readFile } from 'node:fs/promises'
 import { test } from 'node:test'
 import { PGlite } from '@electric-sql/pglite'
+import { initializeStorage } from '../fixtures/supabase-storage.ts'
 import { categories } from '../../server/knowledge/contract.ts'
 import {
   loadDataset,
@@ -78,6 +79,7 @@ test('migration and importer are atomic, repeatable and separate drafts, demo an
       grant usage on schema auth to anon, authenticated, service_role, supabase_auth_admin;
       create function auth.uid() returns uuid language sql stable as $$ select null::uuid $$;
     `)
+    await initializeStorage(db)
     const migrations = new URL('../../supabase/migrations/', import.meta.url)
     for (const file of (await readdir(migrations))
       .filter((name) => name.endsWith('.sql'))

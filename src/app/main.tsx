@@ -47,8 +47,8 @@ createRoot(root).render(
           >
             <RouterProvider router={router} />
           </Suspense>
+          <PwaUpdate />
         </AuthProvider>
-        <PwaUpdate />
       </QueryClientProvider>
     </ThemeProvider>
   </StrictMode>,

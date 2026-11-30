@@ -1,5 +1,6 @@
+import { useBlockAppUpdate } from '@/shared/lib/update-safety'
 import { useState, useRef, type FormEvent } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useAuth, validName } from '@/features/auth'
 import { scheduleQueries } from '@/entities/schedule'
 import { getSupabaseClient } from '@/shared/api/supabase'
@@ -7,9 +8,11 @@ import { Button } from '@/shared/ui/button'
 import { Input, Select } from '@/shared/ui/fields'
 import { Skeleton, SkeletonStatus } from '@/shared/ui/skeleton'
 import { GroupPicker } from './group-picker'
+import { useProfileSubgroups } from '../model/use-profile-subgroups'
 
 export function ProfileForm() {
   const auth = useAuth()
+  const cache = useQueryClient()
   const client = getSupabaseClient()
   const [name, setName] = useState(
     auth.profile?.display_name ??
@@ -20,6 +23,9 @@ export function ProfileForm() {
   const [group, setGroup] = useState(auth.profile?.group_id ?? '')
   const [subgroup, setSubgroup] = useState(auth.profile?.subgroup_id ?? '')
   const [saving, setSaving] = useState(false)
+  useBlockAppUpdate(saving || (auth.profile !== null && (
+    name !== (auth.profile.display_name ?? '') || group !== (auth.profile.group_id ?? '') || subgroup !== (auth.profile.subgroup_id ?? '')
+  )))
   const [error, setError] = useState('')
   const [saved, setSaved] = useState(false)
   const inFlight = useRef(false)
@@ -29,20 +35,7 @@ export function ProfileForm() {
     enabled: Boolean(client && userId),
     staleTime: 60_000,
   })
-  const subgroups = useQuery({
-    queryKey: ['profile-subgroups', userId, group],
-    enabled: Boolean(client && group && userId),
-    queryFn: async ({ signal }) => {
-      const { data, error } = await client!
-        .from('academic_subgroups')
-        .select('id,code')
-        .eq('group_id', group)
-        .order('code')
-        .abortSignal(signal)
-      if (error) throw error
-      return data
-    },
-  })
+  const subgroups = useProfileSubgroups(group)
   const groupValid = groups.data?.some((item) => item.id === group)
   const subGroupValid =
     !subgroup || subgroups.data?.some((item) => item.id === subgroup)
@@ -58,7 +51,7 @@ export function ProfileForm() {
     inFlight.current = true
     setSaving(true)
     try {
-      const { error } = await client
+      const { data, error } = await client
         .from('profiles')
         .update({
           display_name: name.trim(),
@@ -66,11 +59,23 @@ export function ProfileForm() {
           subgroup_id: subgroup || null,
         })
         .eq('id', userId)
-        .select('id')
+        .select('display_name,group_id,subgroup_id')
         .single()
       if (error) throw error
-      const refreshed = await auth.refreshProfile()
-      if (refreshed.isError) throw new Error('Профиль не обновился')
+      const key = ['profile', userId]
+      if (!cache.getQueryData(key)) return
+      await cache.cancelQueries({ queryKey: key, exact: true })
+      const changedGroup =
+        group !== auth.profile?.group_id ||
+        (subgroup || null) !== auth.profile?.subgroup_id
+      cache.setQueryData<typeof auth.profile>(key, (previous) =>
+        previous ? { ...previous, ...data } : undefined,
+      )
+      if (changedGroup)
+        void cache.invalidateQueries({
+          queryKey: ['schedule', userId],
+          predicate: ({ queryKey }) => queryKey[2] !== 'groups',
+        })
       setSaved(true)
     } catch {
       setError('Не удалось сохранить профиль. Повторите попытку.')
@@ -82,7 +87,7 @@ export function ProfileForm() {
 
   return (
     <form
-      className="mt-4 space-y-4"
+      className="space-y-4"
       aria-busy={saving}
       noValidate
       onSubmit={(event) => void save(event)}
@@ -103,15 +108,6 @@ export function ProfileForm() {
           Профиль сохранён.
         </p>
       )}
-      {groups.isError && (
-        <>
-          <p role="alert">Не удалось загрузить справочник групп.</p>
-          <Button onClick={() => void groups.refetch()}>Повторить</Button>
-        </>
-      )}
-      {groups.data && !groups.data.length && (
-        <p>В справочнике пока нет учебных групп.</p>
-      )}
       <fieldset disabled={saving} className="grid min-w-0 gap-3">
         <label className="grid gap-1">
           Отображаемое имя
@@ -127,30 +123,18 @@ export function ProfileForm() {
             }}
           />
         </label>
-        {groups.isPending && (
-          <SkeletonStatus label="Загружаем группы…" className="min-w-0">
-            <Skeleton className="mb-1 h-6 w-36" />
-            {group && <Skeleton className="mb-2 h-5 w-32" />}
-            <Skeleton className="h-11" />
-            <Skeleton className="my-2 h-5 w-32" />
-            <div className="grid h-44 grid-cols-2 gap-1 overflow-hidden rounded-lg border border-border p-1 sm:grid-cols-3">
-              {Array.from({ length: 9 }, (_, index) => (
-                <Skeleton key={index} className="m-auto h-5 w-2/3" />
-              ))}
-            </div>
-          </SkeletonStatus>
-        )}
-        {groups.data && (
-          <GroupPicker
-            groups={groups.data}
-            value={group}
-            onChange={(value) => {
-              setGroup(value)
-              setSubgroup('')
-              setSaved(false)
-            }}
-          />
-        )}
+        <GroupPicker
+          groups={groups.data}
+          value={group}
+          loading={groups.isPending}
+          failed={groups.isError}
+          retry={() => void groups.refetch()}
+          onChange={(value) => {
+            setGroup(value)
+            setSubgroup('')
+            setSaved(false)
+          }}
+        />
         {group && subgroups.isPending && (
           <SkeletonStatus label="Загружаем подгруппы…" className="grid gap-1">
             <Skeleton className="h-6 w-24" />

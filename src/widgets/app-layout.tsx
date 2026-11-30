@@ -20,7 +20,7 @@ import { BackButton } from '@/shared/ui/back-button'
 import { useTheme } from '@/shared/theme/theme-context'
 import { Icon, type IconName } from '@/shared/ui/icon'
 import { PolyPersona } from '@/shared/ui/poly-persona'
-import { Avatar } from '@/shared/ui/surfaces'
+import { ProfileAvatar } from '@/entities/profile'
 import { LoadingState, OfflineState } from '@/shared/ui/states'
 
 type Destination = { to: string; label: string; icon: IconName | 'persona' }
@@ -282,7 +282,7 @@ export function AppLayout() {
               to={routes.profile}
               className="grid size-11 place-items-center rounded-full hover:bg-muted"
             >
-              <Avatar name={profile?.display_name} decorative={false} />
+              <ProfileAvatar owner={user?.id} path={profile?.avatar_path} name={profile?.display_name} />
               <span className="sr-only">Профиль</span>
             </Link>
           </div>

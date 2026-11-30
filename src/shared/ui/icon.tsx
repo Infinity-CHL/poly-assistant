@@ -14,6 +14,7 @@ const icons = {
   profile: ['user-rounded-linear', 'user-rounded-bold-duotone'],
   settings: ['settings-linear', 'settings-bold-duotone'],
   search: ['magnifier-linear'],
+  filter: ['filter-linear'],
   newChat: ['chat-round-dots-linear'],
   history: ['history-linear'],
   pen: ['pen-linear'],

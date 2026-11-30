@@ -1,3 +1,4 @@
+import { useBlockAppUpdate } from '@/shared/lib/update-safety'
 import {
   useEffect,
   useId,
@@ -43,6 +44,7 @@ export function OtpForm({
   const [notice, setNotice] = useState('')
   const seconds = Math.max(0, Math.ceil((deadline - now) / 1_000))
   const activeCell = Math.min(caret, codeLength - 1)
+  useBlockAppUpdate(Boolean(digits || pending))
   useAuthPersona({
     field: focused ? 'otp' : null,
     position: activeCell / (codeLength - 1),
