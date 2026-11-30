@@ -16,6 +16,7 @@ import { brand } from '@/shared/config/brand'
 import { routes } from '@/shared/config/routes'
 import { cn } from '@/shared/lib/utils'
 import { BrandLogo } from '@/shared/ui/brand-logo'
+import { BackButton } from '@/shared/ui/back-button'
 import { useTheme } from '@/shared/theme/theme-context'
 import { Icon, type IconName } from '@/shared/ui/icon'
 import { PolyPersona } from '@/shared/ui/poly-persona'
@@ -36,10 +37,9 @@ const secondary: Destination[] = [
   { to: routes.profile, label: 'Профиль', icon: 'profile' },
   { to: routes.settings, label: 'Настройки', icon: 'settings' },
 ]
-const mobile = [
-  ...primary,
-  { to: routes.more, label: 'Ещё', icon: 'more' } satisfies Destination,
-]
+const more: Destination = { to: routes.more, label: 'Ещё', icon: 'more' }
+const mobile = [...primary, more]
+const backFrom = new Set<string>(secondary.map(({ to }) => to))
 const pageTitles: Record<string, string> = {
   ...Object.fromEntries(
     [...primary, ...secondary].map(({ to, label }) => [to, label]),
@@ -81,11 +81,14 @@ function MenuLinks({
                 mobile
                   ? 'motion-nav-link min-h-14 flex-col justify-center gap-0.5 px-0.5 py-1 text-center text-xs leading-tight'
                   : 'min-h-11 gap-3 px-3 text-sm',
-                isActive
-                  ? 'bg-accent font-semibold text-accent-foreground'
-                  : 'font-medium hover:bg-muted hover:text-foreground',
-                !isActive &&
-                  (mobile ? 'text-foreground' : 'text-muted-foreground'),
+                mobile && icon === 'persona'
+                  ? 'app-persona-link relative'
+                  : isActive
+                    ? 'bg-accent font-semibold text-accent-foreground'
+                    : cn(
+                        'font-medium hover:bg-muted hover:text-foreground',
+                        mobile ? 'text-foreground' : 'text-muted-foreground',
+                      ),
               )
             }
           >
@@ -95,8 +98,8 @@ function MenuLinks({
                   <PolyPersona
                     star
                     motion={mobile ? 'playful' : 'none'}
-                    size={mobile ? 42 : 27}
-                    className="-my-0.5"
+                    size={mobile ? 64 : 27}
+                    className={mobile ? 'app-nav-persona' : '-my-0.5'}
                   />
                 ) : (
                   <Icon
@@ -134,45 +137,86 @@ export function AppLayout() {
   const unread =
     !showBadge || isAccessError(inbox.error) ? 0 : (inbox.data?.unread ?? 0)
   const location = useLocation()
+  const path = location.pathname.replace(/\/+$/, '') || routes.home
   const isAssistant =
-    location.pathname === routes.assistant ||
-    location.pathname.startsWith(routes.assistant + '/')
+    path === routes.assistant || path.startsWith(routes.assistant + '/')
   const layout = useRef<HTMLDivElement>(null)
+  const main = useRef<HTMLElement>(null)
   const routeContent = useRef<HTMLDivElement>(null)
   const revealRoute = useCallback(() => {
+    if (main.current) main.current.scrollTop = 0
     const element = routeContent.current
     if (element)
       element.dataset.routeMotion =
         element.dataset.routeMotion === 'a' ? 'b' : 'a'
   }, [])
-  const motionPath = isAssistant ? routes.assistant : location.pathname
+  const motionPath = isAssistant ? routes.assistant : path
   useLayoutEffect(() => {
     const viewport = window.visualViewport
     const element = layout.current
-    if (!isAssistant || !viewport || !element) return
-    const resize = () => {
+    if (!viewport || !element) return
+    const touch = window.matchMedia('(any-pointer: coarse)')
+    let frame = 0
+    let layoutWidth = window.innerWidth
+    let restingHeight = window.innerHeight
+    let keyboard = false
+
+    function update() {
+      frame = 0
+      if (!viewport || !element || Math.abs(viewport.scale - 1) > 0.01)
+        return
+
+      const active = document.activeElement
+      const editing =
+        active instanceof HTMLElement &&
+        (active.isContentEditable ||
+          active.matches(
+            'textarea, input:not([type]), input:is([type=text], [type=search], [type=email], [type=password], [type=tel], [type=url], [type=number])',
+          ))
+      if (layoutWidth !== window.innerWidth || (!editing && !keyboard)) {
+        layoutWidth = window.innerWidth
+        restingHeight = window.innerHeight
+      }
+
+      // Some keyboards resize only the visual viewport and also pan it.
+      const heightBeforeKeyboard = touch.matches
+        ? Math.max(window.innerHeight, restingHeight)
+        : window.innerHeight
+      keyboard =
+        (editing || keyboard) && heightBeforeKeyboard - viewport.height > 120
+      element.style.setProperty('--app-viewport-height', viewport.height + 'px')
       element.style.setProperty(
-        '--assistant-viewport',
-        Math.floor(viewport.height) + 'px',
+        '--app-viewport-top',
+        (keyboard ? Math.max(0, viewport.offsetTop) : 0) + 'px',
       )
-      element.toggleAttribute(
-        'data-chat-keyboard',
-        viewport.scale === 1 && window.innerHeight - viewport.height > 120,
-      )
+      element.toggleAttribute('data-keyboard', keyboard)
     }
-    resize()
-    viewport.addEventListener('resize', resize)
+
+    const scheduleUpdate = () => {
+      if (!frame) frame = requestAnimationFrame(update)
+    }
+    update()
+    viewport.addEventListener('resize', scheduleUpdate)
+    viewport.addEventListener('scroll', scheduleUpdate)
+    window.addEventListener('resize', scheduleUpdate)
+    document.addEventListener('focusin', scheduleUpdate)
+    document.addEventListener('focusout', scheduleUpdate)
     return () => {
-      viewport.removeEventListener('resize', resize)
-      element.style.removeProperty('--assistant-viewport')
-      element.removeAttribute('data-chat-keyboard')
+      cancelAnimationFrame(frame)
+      viewport.removeEventListener('resize', scheduleUpdate)
+      viewport.removeEventListener('scroll', scheduleUpdate)
+      window.removeEventListener('resize', scheduleUpdate)
+      document.removeEventListener('focusin', scheduleUpdate)
+      document.removeEventListener('focusout', scheduleUpdate)
+      element.style.removeProperty('--app-viewport-height')
+      element.style.removeProperty('--app-viewport-top')
+      element.removeAttribute('data-keyboard')
     }
-  }, [isAssistant])
+  }, [])
   const online = useSyncExternalStore(
     subscribeConnection,
     () => navigator.onLine,
   )
-  const path = location.pathname
   const title = isAssistant
     ? 'Ассистент'
     : (pageTitles[path] ?? brand.displayName)
@@ -205,7 +249,7 @@ export function AppLayout() {
         </Link>
         <nav aria-label="Основная навигация" className="grid gap-6">
           <MenuLinks links={primary} />
-          <MenuLinks links={secondary} />
+          <MenuLinks links={[...secondary, more]} />
         </nav>
         <p className="mt-auto px-3 pt-8 text-xs text-muted-foreground">
           {brand.tagline}
@@ -213,9 +257,12 @@ export function AppLayout() {
       </aside>
       <header className="app-header border-b border-border bg-surface">
         <div className="mx-auto flex min-h-16 max-w-[69rem] items-center justify-between gap-3">
-          <HeaderTitle className="min-w-0 text-sm font-semibold wrap-anywhere">
-            {title}
-          </HeaderTitle>
+          <div className="flex min-w-0 items-center gap-1 sm:gap-2">
+            <BackButton fallback={backFrom.has(path) ? routes.more : undefined} />
+            <HeaderTitle className="min-w-0 text-sm font-semibold wrap-anywhere">
+              {title}
+            </HeaderTitle>
+          </div>
           <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-3">
             <Link
               to={routes.notifications}
@@ -248,6 +295,7 @@ export function AppLayout() {
         <MenuLinks links={mobile} mobile />
       </nav>
       <main
+        ref={main}
         id="main-content"
         tabIndex={-1}
         className="app-main min-w-0 py-6 sm:py-8 lg:py-8"
@@ -258,9 +306,9 @@ export function AppLayout() {
             groupId={profile?.group_id}
             token={session?.access_token}
             visible={
-              location.pathname === routes.home ||
-              location.pathname === routes.schedule ||
-              location.pathname === routes.profile
+              path === routes.home ||
+              path === routes.schedule ||
+              path === routes.profile
             }
           />
           {!online && (

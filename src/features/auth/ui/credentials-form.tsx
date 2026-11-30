@@ -1,27 +1,24 @@
-import {
-  useContext,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type FormEvent,
-} from 'react'
-import { Link } from 'react-router'
-import { brand } from '@/shared/config/brand'
+import { useLayoutEffect, useRef, useState, type FormEvent } from 'react'
+import { Link, useLocation } from 'react-router'
 import { routes } from '@/shared/config/routes'
 import { Button } from '@/shared/ui/button'
 import { Input, PasswordInput } from '@/shared/ui/fields'
-import { Spinner } from '@/shared/ui/states'
-import { Badge } from '@/shared/ui/surfaces'
-import { authPersonaContext } from '../model/auth-persona'
+import { Icon } from '@/shared/ui/icon'
+import type { OtpPurpose } from '../api/service'
 import { useAuth } from '../model/auth-context'
+import { useAuthPersona } from '../model/use-auth-persona'
 import {
+  authErrorCode,
   authMessage,
+  safeDestination,
   validEmail,
   validName,
   validPassword,
 } from '../model/auth-rules'
+import { OtpForm, otpResendDelay } from './otp-form'
 
 type Mode = 'login' | 'register' | 'forgot' | 'reset'
+type Challenge = { email: string; purpose: OtpPurpose; resendAfter: number }
 const titles = {
   login: 'Вход',
   register: 'Регистрация',
@@ -31,7 +28,10 @@ const titles = {
 
 export function CredentialsForm({ mode }: { mode: Mode }) {
   const auth = useAuth()
-  const updatePersona = useContext(authPersonaContext)
+  const { search } = useLocation()
+  const next = safeDestination(new URLSearchParams(search).get('next'))
+  const returnSearch =
+    next === routes.home ? '' : '?next=' + encodeURIComponent(next)
   const [activeField, setActiveField] = useState<'email' | 'password' | null>(
     null,
   )
@@ -42,51 +42,72 @@ export function CredentialsForm({ mode }: { mode: Mode }) {
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
+  const [challenge, setChallenge] = useState<Challenge>()
+  const [emailDraft, setEmailDraft] = useState('')
+  const [nameDraft, setNameDraft] = useState('')
+  const [unconfirmedEmail, setUnconfirmedEmail] = useState('')
   const inFlight = useRef(false)
+  const emailInput = useRef<HTMLInputElement>(null)
+  const editingEmail = useRef(false)
   const registration = mode === 'register'
-  const showBeta = registration || mode === 'login'
   const reset = mode === 'reset'
   const passwordField = mode !== 'forgot'
 
-  useLayoutEffect(() => {
-    const gaze =
-      passwordVisible || confirmationVisible
-        ? { direction: 'away' as const }
-        : activeField === 'password'
-          ? { direction: 'hidden' as const }
-          : activeField === 'email'
-            ? { direction: 'input' as const, position: emailPosition }
-            : undefined
-    updatePersona?.({
-      state: pending ? 'thinking' : (reaction ?? 'idle'),
-      gaze,
-    })
-  }, [
-    activeField,
-    confirmationVisible,
-    emailPosition,
-    passwordVisible,
+  useAuthPersona({
+    enabled: !challenge,
+    field: activeField,
+    position: activeField === 'email' ? emailPosition : 0,
+    passwordVisible: passwordVisible || confirmationVisible,
     pending,
     reaction,
-    updatePersona,
-  ])
+  })
+
+  useLayoutEffect(() => {
+    if (challenge || !editingEmail.current) return
+    editingEmail.current = false
+    emailInput.current?.focus()
+  }, [challenge])
 
   function trackEmail(input: HTMLInputElement) {
-    setReaction(null)
     const end = input.selectionEnd ?? input.value.length
     setEmailPosition(end / Math.max(input.value.length, 24))
   }
 
-  function reportError(message: string) {
-    setError(message)
+  function reportError(text: string) {
+    setError(text)
     setReaction('error')
+  }
+
+  function showCode(email: string, purpose: OtpPurpose) {
+    setPasswordVisible(false)
+    setConfirmationVisible(false)
+    setActiveField(null)
+    setChallenge({ email, purpose, resendAfter: Date.now() + otpResendDelay })
+  }
+
+  async function resendUnconfirmed() {
+    if (inFlight.current || !unconfirmedEmail) return
+    inFlight.current = true
+    setPending(true)
+    setError('')
+    try {
+      await auth.resendSignup(unconfirmedEmail)
+      showCode(unconfirmedEmail, 'signup')
+    } catch (problem) {
+      reportError(authMessage(problem))
+    } finally {
+      inFlight.current = false
+      setPending(false)
+    }
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (inFlight.current) return
+    if (inFlight.current || !auth.configured || (reset && !auth.recovery))
+      return
     setError('')
     setReaction(null)
+    setUnconfirmedEmail('')
     const fields = new FormData(event.currentTarget)
     const get = (name: string) => String(fields.get(name) ?? '')
     const email = get('email').trim()
@@ -102,30 +123,29 @@ export function CredentialsForm({ mode }: { mode: Mode }) {
     if ((registration || reset) && password !== get('confirm'))
       return reportError('Пароли не совпадают.')
     if (mode === 'login' && !password) return reportError('Введите пароль.')
+
+    if (!reset) setEmailDraft(email)
+    if (registration) setNameDraft(get('name'))
     inFlight.current = true
     setPending(true)
     try {
       if (mode === 'login') await auth.signIn(email, password)
       if (registration && !(await auth.signUp(get('name'), email, password))) {
-        setMessage(
-          'Если регистрация доступна, на указанный email придёт письмо. Откройте ссылку в этом браузере.',
-        )
+        showCode(email, 'signup')
       }
       if (mode === 'forgot') {
         await auth.requestReset(email)
-        setMessage(
-          'Если доступ можно восстановить, на этот email придёт письмо. Откройте ссылку в этом браузере.',
-        )
+        showCode(email, 'recovery')
       }
       if (reset) {
         await auth.updatePassword(password)
-        setMessage(
-          'Пароль обновлён. Завершите сессию восстановления, чтобы войти с новым паролем.',
-        )
+        setMessage('Пароль обновлён. Войдите с новым паролем.')
         await auth.signOut()
       }
       setReaction('success')
     } catch (problem) {
+      if (mode === 'login' && authErrorCode(problem) === 'email_not_confirmed')
+        setUnconfirmedEmail(email)
       reportError(
         mode === 'forgot'
           ? 'Запрос не удалось отправить. Повторите позже.'
@@ -137,28 +157,31 @@ export function CredentialsForm({ mode }: { mode: Mode }) {
     }
   }
 
-  if (reset && auth.isLoading) return <p role="status">Проверяем ссылку…</p>
+  if (challenge) {
+    return (
+      <OtpForm
+        {...challenge}
+        onEditEmail={() => {
+          editingEmail.current = true
+          setReaction(null)
+          setError('')
+          setUnconfirmedEmail('')
+          setChallenge(undefined)
+        }}
+      />
+    )
+  }
+
+  if (reset && auth.isLoading) return <p role="status">Проверяем доступ…</p>
 
   return (
-    <section className="space-y-5">
-      <div>
-        {showBeta && (
-          <div className="mb-2 flex items-center gap-2 text-sm font-semibold">
-            {brand.displayName} <Badge tone="brand">Beta</Badge>
-          </div>
-        )}
-        <h1 className="text-h1 font-semibold tracking-tight">{titles[mode]}</h1>
-        {showBeta && (
-          <p className="mt-2 text-sm text-muted-foreground">
-            {brand.betaNotice}
-          </p>
-        )}
-      </div>
+    <section className="space-y-4">
+      <h1 className="text-h2 font-semibold tracking-tight">{titles[mode]}</h1>
       {!auth.configured && <p role="alert">Вход сейчас недоступен.</p>}
       {message && (
         <p
           role="status"
-          className="rounded-md bg-success-surface p-3 text-success"
+          className="rounded-md bg-success-surface p-3 text-sm text-success"
         >
           {message}
         </p>
@@ -166,47 +189,59 @@ export function CredentialsForm({ mode }: { mode: Mode }) {
       {error && (
         <p
           role="alert"
-          className="rounded-md bg-destructive-surface p-3 text-destructive wrap-anywhere"
+          className="rounded-md bg-destructive-surface p-3 text-sm text-destructive wrap-anywhere"
         >
           {error}
         </p>
       )}
-      {!message && (!reset || auth.recovery) && (
-        <form
-          noValidate
-          className="space-y-4"
-          onSubmit={(event) => void submit(event)}
+      {unconfirmedEmail && (
+        <Button
+          variant="outline"
+          loading={pending}
+          onClick={() => void resendUnconfirmed()}
         >
+          Отправить код подтверждения
+        </Button>
+      )}
+      {!message && (!reset || auth.recovery) && (
+        <form noValidate onSubmit={(event) => void submit(event)}>
           <fieldset
             disabled={pending || !auth.configured}
             className="grid min-w-0 gap-3"
           >
             {registration && (
-              <label className="grid gap-1">
+              <label className="grid gap-1 text-sm">
                 Имя
                 <Input
                   name="name"
                   autoComplete="name"
                   maxLength={120}
+                  defaultValue={nameDraft}
                   required
                 />
               </label>
             )}
             {!reset && (
-              <label className="grid gap-1">
+              <label className="grid gap-1 text-sm">
                 Email
                 <Input
+                  ref={emailInput}
                   name="email"
                   type="text"
                   inputMode="email"
-                  autoComplete="email"
+                  autoComplete={mode === 'login' ? 'username' : 'email'}
                   autoCapitalize="none"
                   spellCheck={false}
+                  defaultValue={emailDraft}
                   onFocus={(event) => {
                     setActiveField('email')
+                    setReaction(null)
                     trackEmail(event.currentTarget)
                   }}
-                  onChange={(event) => trackEmail(event.currentTarget)}
+                  onChange={(event) => {
+                    setUnconfirmedEmail('')
+                    trackEmail(event.currentTarget)
+                  }}
                   onSelect={(event) => trackEmail(event.currentTarget)}
                   onBlur={() => setActiveField(null)}
                   maxLength={254}
@@ -216,7 +251,7 @@ export function CredentialsForm({ mode }: { mode: Mode }) {
             )}
             {passwordField && (
               <div
-                className="grid min-w-0 gap-3"
+                className="grid min-w-0 gap-3 text-sm"
                 onFocus={() => {
                   setReaction(null)
                   setActiveField('password')
@@ -247,23 +282,22 @@ export function CredentialsForm({ mode }: { mode: Mode }) {
                 )}
               </div>
             )}
-            <Button type="submit">
-              {pending && <Spinner />}
-              {pending
-                ? 'Отправляем…'
-                : {
-                    login: 'Войти',
-                    register: 'Зарегистрироваться',
-                    forgot: 'Отправить ссылку',
-                    reset: 'Сохранить пароль',
-                  }[mode]}
+            <Button type="submit" loading={pending && !unconfirmedEmail}>
+              {
+                {
+                  login: 'Войти',
+                  register: 'Зарегистрироваться',
+                  forgot: 'Отправить код',
+                  reset: 'Сохранить пароль',
+                }[mode]
+              }
             </Button>
           </fieldset>
         </form>
       )}
       {reset && !auth.recovery && !message && (
-        <p role="alert">
-          Ссылка не подтверждена. Запросите новую ссылку для восстановления.
+        <p role="alert" className="text-sm">
+          Сессия восстановления недоступна. Запросите новый код.
         </p>
       )}
       {reset && message && auth.recovery && (
@@ -279,28 +313,22 @@ export function CredentialsForm({ mode }: { mode: Mode }) {
           Завершить сессию
         </Button>
       )}
-      <nav aria-label="Доступ к аккаунту" className="flex flex-wrap gap-x-4">
-        {mode !== 'login' && (
-          <Link
-            className="inline-flex min-h-11 items-center rounded-md font-medium text-accent-foreground underline-offset-4 hover:underline"
-            to={routes.login}
-          >
-            Войти
+      <nav
+        aria-label="Доступ к аккаунту"
+        className="flex flex-wrap gap-x-4 text-sm"
+      >
+        {mode !== 'login' && (!reset || !auth.recovery) && (
+          <Link className={authLink} to={routes.login + returnSearch}>
+            <Icon name="left" className="size-4" /> К входу
           </Link>
         )}
         {mode === 'login' && (
-          <Link
-            className="inline-flex min-h-11 items-center rounded-md font-medium text-accent-foreground underline-offset-4 hover:underline"
-            to={routes.register}
-          >
+          <Link className={authLink} to={routes.register + returnSearch}>
             Регистрация
           </Link>
         )}
-        {mode !== 'forgot' && (
-          <Link
-            className="inline-flex min-h-11 items-center rounded-md font-medium text-accent-foreground underline-offset-4 hover:underline"
-            to={routes.forgotPassword}
-          >
+        {(mode === 'login' || (reset && !auth.recovery && !message)) && (
+          <Link className={authLink} to={routes.forgotPassword + returnSearch}>
             Восстановить доступ
           </Link>
         )}
@@ -308,3 +336,6 @@ export function CredentialsForm({ mode }: { mode: Mode }) {
     </section>
   )
 }
+
+const authLink =
+  'inline-flex min-h-11 items-center gap-1 rounded-md font-medium text-accent-foreground underline-offset-4 hover:underline'

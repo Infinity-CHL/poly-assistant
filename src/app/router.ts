@@ -1,7 +1,8 @@
-import { lazy } from 'react'
+import { createElement, lazy } from 'react'
 import { createBrowserRouter } from 'react-router'
 import { routes } from '@/shared/config/routes'
 import { AppLayout } from '@/widgets/app-layout'
+import { PreAuthInstallOffer } from '@/features/pwa-install'
 import {
   AuthLayout,
   OnboardingGuard,
@@ -11,7 +12,10 @@ import {
 
 export const router = createBrowserRouter([
   {
-    Component: AuthLayout,
+    Component: () =>
+      createElement(AuthLayout, {
+        beforeEntry: createElement(PreAuthInstallOffer),
+      }),
     children: [
       {
         Component: PublicOnlyRoute,

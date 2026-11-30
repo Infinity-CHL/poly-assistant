@@ -1,6 +1,7 @@
-import { useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { useAssistantChat } from '@/features/assistant-chat'
 import { queryErrorMessage, readableQueryData } from '@/shared/api/query-errors'
+import { cn } from '@/shared/lib/utils'
 import { Button, IconButton } from '@/shared/ui/button'
 import { Input, SearchInput } from '@/shared/ui/fields'
 import { Icon } from '@/shared/ui/icon'
@@ -11,15 +12,40 @@ import { Skeleton, SkeletonStatus } from '@/shared/ui/skeleton'
 
 type HistoryAction = { id: string; title: string; kind: 'rename' | 'delete' }
 
+function HistorySkeleton() {
+  return (
+    <SkeletonStatus
+      label="Загружаем диалоги…"
+      className="min-h-0 space-y-2 overflow-hidden px-1"
+    >
+      <Skeleton className="my-2 h-3 w-18" />
+      {[0, 1, 2, 3].map((index) => (
+        <div
+          key={index}
+          className="grid min-h-14 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-lg border border-border px-2"
+        >
+          <Skeleton className={index % 2 ? 'w-3/4' : 'w-full'} />
+          <div className="flex gap-4 px-3">
+            <Skeleton className="size-5 rounded-full" />
+            <Skeleton className="size-5 rounded-full" />
+          </div>
+        </div>
+      ))}
+    </SkeletonStatus>
+  )
+}
+
 export function ChatHistory({
   onSelect,
   close,
 }: {
-  onSelect: () => void
+  onSelect?: () => void
   close?: () => void
 }) {
   const { history, chatId, switchChat, rename, remove, waiting } =
     useAssistantChat()
+  const id = useId()
+  const renameField = useRef<HTMLInputElement>(null)
   const [search, setSearch] = useState('')
   const [action, setAction] = useState<HistoryAction | null>(null)
   const [actionOpen, setActionOpen] = useState(false)
@@ -27,16 +53,36 @@ export function ChatHistory({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const data = readableQueryData(history)
+  const filter = search.trim().toLocaleLowerCase('ru-RU')
   const list = (data ?? []).filter((chat) =>
-    chat.title
-      .toLocaleLowerCase('ru-RU')
-      .includes(search.trim().toLocaleLowerCase('ru-RU')),
+    chat.title.toLocaleLowerCase('ru-RU').includes(filter),
   )
-
   const groups = groupChatHistory(list, new Date(useMinuteClock()))
+  const validTitle = Boolean(title.trim() && title.trim() !== action?.title)
+  const renameOpen = actionOpen && action?.kind === 'rename'
+
+  useEffect(() => {
+    if (renameOpen) renameField.current?.select()
+  }, [renameOpen])
+
+  function openAction(
+    chat: Omit<HistoryAction, 'kind'>,
+    kind: HistoryAction['kind'],
+  ) {
+    setTitle(chat.title)
+    setError('')
+    setAction({ id: chat.id, title: chat.title, kind })
+    setActionOpen(true)
+  }
 
   async function confirm() {
-    if (!action || !actionOpen || busy) return
+    if (
+      !action ||
+      !actionOpen ||
+      busy ||
+      (action.kind === 'rename' && !validTitle)
+    )
+      return
     setBusy(true)
     setError('')
     try {
@@ -54,7 +100,7 @@ export function ChatHistory({
 
   return (
     <>
-      <div className="flex min-w-0 items-center justify-between gap-2">
+      <div className="flex min-w-0 shrink-0 items-center justify-between gap-2">
         <h2 className="text-h3 font-semibold">Диалоги</h2>
         {close && (
           <IconButton aria-label="Закрыть историю" onClick={close}>
@@ -62,116 +108,118 @@ export function ChatHistory({
           </IconButton>
         )}
       </div>
-      <SearchInput
-        aria-label="Поиск по названиям"
-        placeholder="Найти диалог"
-        value={search}
-        onChange={(event) => setSearch(event.target.value)}
-      />
-      {history.isPending && (
-        <SkeletonStatus
-          label="Загружаем диалоги…"
-          className="min-h-0 overflow-hidden"
-        >
-          {[0, 1, 2, 3].map((index) => (
-            <div key={index} className="px-3">
-              <div className="flex h-11 items-center">
-                <Skeleton className="w-4/5" />
-              </div>
-              <div className="flex h-9 items-center gap-3">
-                <Skeleton className="h-3 w-20" />
-                <Skeleton className="h-3 w-12" />
-              </div>
-            </div>
-          ))}
-        </SkeletonStatus>
-      )}
-      {history.isError && (
-        <div className="text-sm">
-          <p role="alert">{queryErrorMessage(history.error, 'Не удалось загрузить историю.', Boolean(data?.length))}</p>
-          <Button variant="ghost" onClick={() => void history.refetch()}>
-            Повторить
-          </Button>
-        </div>
-      )}
-      {!history.isError && data && !list.length && (
-        <div className="rounded-lg border border-border p-3 text-sm">
-          <p className="font-semibold">
-            {search.trim() ? 'Диалоги не найдены' : 'Здесь пока нет диалогов'}
-          </p>
-          <p className="mt-1 text-muted-foreground">
-            {search.trim()
-              ? 'Проверь название или очисти поиск.'
-              : 'Начни новый чат, чтобы сохранить переписку.'}
-          </p>
-          {search.trim() && (
-            <Button
-              variant="ghost"
-              className="mt-1"
-              onClick={() => setSearch('')}
-            >
-              Очистить поиск
+      <div className="shrink-0">
+        <SearchInput
+          aria-label="Поиск по названиям"
+          placeholder="Найти диалог"
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+        />
+      </div>
+      {!data && history.isPending && <HistorySkeleton />}
+      <div
+        className="min-h-0 flex-1 space-y-4 overflow-x-hidden overflow-y-auto overscroll-contain px-1 pb-1"
+        role="region"
+        aria-label="Список диалогов"
+        tabIndex={0}
+      >
+        {history.isError && (
+          <div className="text-sm">
+            <p role="alert">
+              {queryErrorMessage(
+                history.error,
+                'Не удалось загрузить историю.',
+                Boolean(data?.length),
+              )}
+            </p>
+            <Button variant="ghost" onClick={() => void history.refetch()}>
+              Повторить
             </Button>
-          )}
-        </div>
-      )}
-      <div className="min-h-0 space-y-3 overflow-y-auto overscroll-contain">
+          </div>
+        )}
+        {!history.isError && data && !list.length && (
+          <div className="rounded-lg border border-dashed border-border px-3 py-5 text-center text-sm">
+            <Icon
+              name={filter ? 'search' : 'history'}
+              className="mb-2 size-6 text-muted-foreground"
+            />
+            <p className="font-semibold">
+              {filter ? 'Диалоги не найдены' : 'Здесь пока нет диалогов'}
+            </p>
+            <p className="mt-1 text-muted-foreground">
+              {filter
+                ? 'Попробуй изменить запрос.'
+                : 'Начни новый чат, чтобы сохранить переписку.'}
+            </p>
+            {filter && (
+              <Button
+                variant="ghost"
+                className="mt-2"
+                onClick={() => setSearch('')}
+              >
+                Очистить поиск
+              </Button>
+            )}
+          </div>
+        )}
         {groups.map(({ label, items }) => (
           <section key={label} aria-label={label}>
-            <h3 className="px-3 pb-1 text-xs font-semibold text-muted-foreground">
+            <h3 className="mb-2 px-1 text-xs font-semibold text-muted-foreground">
               {label}
             </h3>
-            <ul>
-              {items.map((chat) => (
-                <li
-                  key={chat.id}
-                  className={
-                    chat.id === chatId
-                      ? 'motion-reveal rounded-lg bg-accent'
-                      : 'motion-reveal rounded-lg hover:bg-muted'
-                  }
-                >
-                  <button
-                    type="button"
-                    className="block min-h-11 w-full truncate rounded-md px-3 text-left text-sm font-semibold"
-                    title={chat.title}
-                    aria-current={chat.id === chatId ? 'page' : undefined}
-                    onClick={() => {
-                      if (chat.id !== chatId) switchChat(chat.id)
-                      onSelect()
-                    }}
+            <ul className="space-y-2">
+              {items.map((chat) => {
+                const active = chat.id === chatId
+                const titleId = id + '-' + chat.id
+                return (
+                  <li
+                    key={chat.id}
+                    className={cn(
+                      'grid min-h-14 min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center rounded-lg border px-1',
+                      active
+                        ? 'border-control-border bg-accent text-accent-foreground'
+                        : 'border-border bg-surface',
+                    )}
                   >
-                    {chat.title}
-                  </button>
-                  <div className="flex flex-wrap px-1">
-                    <Button
-                      variant="ghost"
-                      className="min-h-9 px-2 text-xs"
-                      disabled={waiting}
+                    <button
+                      type="button"
+                      className="min-h-11 min-w-0 rounded-md px-1.5 py-1.5 text-left text-sm leading-snug font-semibold hover:underline"
+                      aria-current={active ? 'page' : undefined}
+                      title={chat.title}
                       onClick={() => {
-                        setTitle(chat.title)
-                        setError('')
-                        setAction({ ...chat, kind: 'rename' })
-                        setActionOpen(true)
+                        if (!active) switchChat(chat.id)
+                        onSelect?.()
                       }}
                     >
-                      Переименовать
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      className="min-h-9 px-2 text-xs"
-                      disabled={waiting}
-                      onClick={() => {
-                        setError('')
-                        setAction({ ...chat, kind: 'delete' })
-                        setActionOpen(true)
-                      }}
-                    >
-                      Удалить
-                    </Button>
-                  </div>
-                </li>
-              ))}
+                      <span id={titleId} className="line-clamp-3 wrap-anywhere">
+                        {chat.title}
+                      </span>
+                    </button>
+                    <div className="flex">
+                      <IconButton
+                        aria-label="Переименовать диалог"
+                        aria-describedby={titleId}
+                        title="Переименовать диалог"
+                        className="text-muted-foreground"
+                        disabled={waiting}
+                        onClick={() => openAction(chat, 'rename')}
+                      >
+                        <Icon name="pen" />
+                      </IconButton>
+                      <IconButton
+                        aria-label="Удалить диалог"
+                        aria-describedby={titleId}
+                        title="Удалить диалог"
+                        className="text-muted-foreground"
+                        disabled={waiting}
+                        onClick={() => openAction(chat, 'delete')}
+                      >
+                        <Icon name="trash" />
+                      </IconButton>
+                    </div>
+                  </li>
+                )
+              })}
             </ul>
           </section>
         ))}
@@ -182,10 +230,8 @@ export function ChatHistory({
           onDismiss={() => {
             if (!busy) setActionOpen(false)
           }}
-          aria-label={
-            action.kind === 'rename' ? 'Переименовать диалог' : 'Удалить диалог'
-          }
-          className="m-auto max-h-dvh w-[min(24rem,calc(100%-2rem))] rounded-xl border border-border bg-surface p-4 text-foreground backdrop:bg-black/45"
+          aria-labelledby={id + '-action-heading'}
+          className="chat-history-action m-auto w-[min(24rem,calc(100%-2rem))] overflow-y-auto rounded-xl border border-border bg-surface p-4 text-foreground backdrop:bg-black/45"
         >
           <form
             className="grid gap-3"
@@ -194,23 +240,29 @@ export function ChatHistory({
               void confirm()
             }}
           >
-            <h2 className="text-h3 font-semibold">
-              {action.kind === 'rename' ? 'Новое название' : 'Удалить диалог?'}
+            <h2 id={id + '-action-heading'} className="text-h3 font-semibold">
+              {action.kind === 'rename'
+                ? 'Переименовать диалог'
+                : 'Удалить диалог?'}
             </h2>
             {action.kind === 'rename' ? (
-              <Input
-                aria-label="Название диалога"
-                maxLength={240}
-                value={title}
-                onChange={(event) => setTitle(event.target.value)}
-              />
+              <label className="grid gap-1 text-sm">
+                Название диалога
+                <Input
+                  ref={renameField}
+                  maxLength={240}
+                  readOnly={busy}
+                  value={title}
+                  onChange={(event) => setTitle(event.target.value)}
+                />
+              </label>
             ) : (
               <p className="text-sm wrap-anywhere">
                 «{action.title}» и все его сообщения будут удалены.
               </p>
             )}
             {error && (
-              <p role="alert" className="text-sm">
+              <p role="alert" className="text-sm text-destructive">
                 {error}
               </p>
             )}
@@ -226,7 +278,7 @@ export function ChatHistory({
                 type="submit"
                 variant={action.kind === 'delete' ? 'destructive' : 'default'}
                 loading={busy}
-                disabled={action.kind === 'rename' && !title.trim()}
+                disabled={action.kind === 'rename' && !validTitle}
               >
                 {action.kind === 'delete' ? 'Удалить диалог' : 'Сохранить'}
               </Button>

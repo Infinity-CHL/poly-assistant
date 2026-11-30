@@ -1,13 +1,13 @@
 import { queryErrorMessage } from '@/shared/api/query-errors'
-import { useState, type ReactNode } from 'react'
+import { useCallback, useState, type ReactNode } from 'react'
 import { useAssistantChat } from '@/features/assistant-chat'
 import { Button, IconButton } from '@/shared/ui/button'
 import { Icon } from '@/shared/ui/icon'
 import { PolyPersona, type PersonaState } from '@/shared/ui/poly-persona'
-import { MotionDialog } from '@/shared/ui/motion-dialog'
 import { useChatScroll } from '../model/use-chat-scroll'
 import { ChatComposer } from './chat-composer'
 import { ChatHistory } from './chat-history'
+import { ChatHistoryPanel } from './chat-history-panel'
 import type { AssistantMetadata } from '@/shared/lib/assistant-response'
 import { StudentCards } from './student-cards'
 import { KnowledgeCards } from './knowledge-cards'
@@ -180,8 +180,9 @@ export function AssistantView() {
     open: boolean
     generation: number
   }>()
-  const closeMobileHistory = () =>
+  const closeMobileHistory = useCallback(() => {
     setMobileHistory((current) => current && { ...current, open: false })
+  }, [])
   const {
     viewport,
     content: transcript,
@@ -209,7 +210,7 @@ export function AssistantView() {
       : responsePhase
 
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 gap-4">
+    <div className="flex min-h-0 min-w-0 flex-1">
       <section
         aria-label="Чат"
         className="mx-auto flex min-h-0 min-w-0 w-full max-w-[44rem] flex-1 flex-col gap-2"
@@ -218,6 +219,8 @@ export function AssistantView() {
           <Button
             variant="ghost"
             aria-expanded={mobileHistory?.open ?? false}
+            aria-haspopup="dialog"
+            aria-controls={mobileHistory ? 'assistant-history-panel' : undefined}
             className="lg:hidden"
             onClick={() =>
               setMobileHistory((current) => ({
@@ -231,6 +234,7 @@ export function AssistantView() {
           <Button
             variant="ghost"
             aria-expanded={desktopHistory}
+            aria-controls="assistant-history-sidebar"
             className="hidden lg:inline-flex"
             onClick={() => setDesktopHistory(!desktopHistory)}
           >
@@ -389,29 +393,23 @@ export function AssistantView() {
           retry={retry}
         />
       </section>
-      {desktopHistory && (
-        <aside
-          aria-label="История диалогов"
-          className="hidden min-h-0 w-60 shrink-0 flex-col gap-3 border-l border-border pl-4 lg:flex"
-        >
-          <ChatHistory onSelect={() => undefined} />
-        </aside>
-      )}
+      <aside
+        id="assistant-history-sidebar"
+        aria-label="История диалогов"
+        className="chat-history-sidebar"
+        data-open={desktopHistory || undefined}
+        inert={!desktopHistory}
+      >
+        <div className="chat-history-sidebar-content flex h-full min-h-0 flex-col gap-3 border-l border-border pl-4">
+          <ChatHistory />
+        </div>
+      </aside>
       {mobileHistory && (
-        <MotionDialog
+        <ChatHistoryPanel
           open={mobileHistory.open}
-          aria-label="История диалогов"
-          className="m-0 h-dvh max-h-dvh max-w-[86vw] w-80 rounded-r-xl border border-border bg-surface p-4 text-foreground backdrop:bg-black/45"
+          generation={mobileHistory.generation}
           onDismiss={closeMobileHistory}
-        >
-          <div className="flex h-full min-h-0 flex-col gap-3">
-            <ChatHistory
-              key={mobileHistory.generation}
-              onSelect={closeMobileHistory}
-              close={closeMobileHistory}
-            />
-          </div>
-        </MotionDialog>
+        />
       )}
     </div>
   )

@@ -78,6 +78,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             signUp: unavailable,
             signOut: unavailable,
             requestReset: unavailable,
+            resendSignup: unavailable,
+            verifyEmailOtp: unavailable,
             updatePassword: unavailable,
             exchange: unavailable,
           },

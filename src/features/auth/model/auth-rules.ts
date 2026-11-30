@@ -43,14 +43,20 @@ export function validPassword(value: string) {
   return value.length >= 8 && new TextEncoder().encode(value).length <= 72
 }
 
+export function authErrorCode(error: unknown) {
+  return error && typeof error === 'object' && 'code' in error ? error.code : null
+}
+
 export function authMessage(error: unknown) {
-  const code =
-    error && typeof error === 'object' && 'code' in error ? error.code : null
-  switch (code) {
+  switch (authErrorCode(error)) {
     case 'invalid_credentials':
       return 'Неверный email или пароль.'
     case 'email_not_confirmed':
-      return 'Сначала подтвердите email по ссылке из письма.'
+      return 'Подтвердите email. Введите код из письма или запросите новый.'
+    case 'otp_expired':
+    case 'otp_disabled':
+    case 'invalid_otp':
+      return 'Код неверный или просрочен. Проверьте его или запросите новый.'
     case 'weak_password':
       return 'Пароль не соответствует требованиям безопасности.'
     case 'over_request_rate_limit':

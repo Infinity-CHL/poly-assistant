@@ -1,6 +1,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '@/shared/api/database.types'
 
+export type OtpPurpose = 'signup' | 'recovery'
+
 export function createAuthService(client: SupabaseClient<Database>) {
   const { auth } = client
   const callback = () => new URL('/auth/callback', window.location.origin).href
@@ -31,6 +33,24 @@ export function createAuthService(client: SupabaseClient<Database>) {
     async requestReset(email: string) {
       // Keep a single public response for known and unknown addresses.
       await auth.resetPasswordForEmail(email.trim(), { redirectTo: callback() })
+    },
+    async resendSignup(email: string) {
+      const { error } = await auth.resend({
+        type: 'signup',
+        email: email.trim(),
+        options: { emailRedirectTo: callback() },
+      })
+      if (error) throw error
+    },
+    async verifyEmailOtp(purpose: OtpPurpose, email: string, token: string) {
+      if (!/^\d{6}$/.test(token)) throw new Error('Invalid OTP length')
+      const { data, error } = await auth.verifyOtp({
+        email: email.trim(),
+        token,
+        type: purpose === 'recovery' ? 'recovery' : 'email',
+      })
+      if (error) throw error
+      if (!data.session) throw new Error('Missing OTP session')
     },
     async updatePassword(password: string) {
       const { error } = await auth.updateUser({ password })

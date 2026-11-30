@@ -1,7 +1,9 @@
-import { useId, useState } from 'react'
+import { useId, useLayoutEffect, useState } from 'react'
+import { useLocation } from 'react-router'
 import { version } from '../../package.json'
 import { InstallEntry } from '@/features/pwa-install'
 import { brand } from '@/shared/config/brand'
+import { settingsSections } from '@/shared/config/routes'
 import { useTheme } from '@/shared/theme/theme-context'
 import { Icon } from '@/shared/ui/icon'
 import { Button } from '@/shared/ui/button'
@@ -80,7 +82,10 @@ function FeedbackSection() {
   }
 
   return (
-    <details className="motion-disclosure">
+    <details
+      id={settingsSections.feedback}
+      className="motion-disclosure scroll-mt-2"
+    >
       <summary className="cursor-pointer py-3 font-semibold">
         Обратная связь и сотрудничество
       </summary>
@@ -120,6 +125,21 @@ function FeedbackSection() {
 
 export default function SettingsPage() {
   const { preferences, prefersReduced, setPreference } = useTheme()
+  const { hash, key } = useLocation()
+  useLayoutEffect(() => {
+    const section = Object.values(settingsSections).find(
+      (id) => '#' + id === hash,
+    )
+    if (!section) return
+    const target = document.getElementById(section)
+    if (!target) return
+    const isDetails = target instanceof HTMLDetailsElement
+    if (isDetails) target.open = true
+    target.scrollIntoView({ block: 'start', inline: 'nearest' })
+    const focusTarget = isDetails ? target.querySelector('summary') : target
+    focusTarget?.focus({ preventScroll: true })
+  }, [hash, key])
+
   return (
     <div className="grid items-start gap-4 lg:grid-cols-2">
       <div className="grid gap-4">
@@ -158,8 +178,17 @@ export default function SettingsPage() {
       <Card>
         <h2 className="mb-2 text-h3 font-semibold">Приложение</h2>
         <div className="divide-y divide-border text-sm">
-          <InstallEntry placement="settings" />
-          <details className="motion-disclosure">
+          <div
+            id={settingsSections.install}
+            tabIndex={-1}
+            className="scroll-mt-2"
+          >
+            <InstallEntry placement="settings" />
+          </div>
+          <details
+            id={settingsSections.privacy}
+            className="motion-disclosure scroll-mt-2"
+          >
             <summary className="cursor-pointer py-3 font-semibold">
               Конфиденциальность
             </summary>
@@ -183,7 +212,10 @@ export default function SettingsPage() {
             </div>
           </details>
           <FeedbackSection />
-          <details className="motion-disclosure">
+          <details
+            id={settingsSections.about}
+            className="motion-disclosure scroll-mt-2"
+          >
             <summary className="cursor-pointer py-3 font-semibold">
               О приложении
             </summary>

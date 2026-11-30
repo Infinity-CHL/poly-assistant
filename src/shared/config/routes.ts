@@ -17,3 +17,10 @@ export const routes = {
   more: '/more',
   settings: '/settings',
 } as const
+
+export const settingsSections = {
+  install: 'installation',
+  privacy: 'privacy',
+  feedback: 'feedback',
+  about: 'about',
+} as const

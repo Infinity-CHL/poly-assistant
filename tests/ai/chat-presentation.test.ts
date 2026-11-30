@@ -11,8 +11,8 @@ test('история учитывает московскую полночь и �
   const history = [
     { id: 'today', updated_at: '2026-11-29T21:02:00Z' },
     { id: 'yesterday', updated_at: '2026-11-29T20:59:00Z' },
-    { id: 'week', updated_at: '2026-11-23T21:00:00Z' },
-    { id: 'older', updated_at: '2026-11-23T20:59:00Z' },
+    { id: 'week', updated_at: '2026-11-22T21:00:00Z' },
+    { id: 'older', updated_at: '2026-11-22T20:59:00Z' },
   ]
   assert.deepEqual(
     groupChatHistory(history, now).map((group) => [
@@ -22,7 +22,7 @@ test('история учитывает московскую полночь и �
     [
       ['Сегодня', 'today'],
       ['Вчера', 'yesterday'],
-      ['Последние 7 дней', 'week'],
+      ['Предыдущие 7 дней', 'week'],
       ['Более ранние', 'older'],
     ],
   )

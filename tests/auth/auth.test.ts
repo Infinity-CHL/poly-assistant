@@ -109,6 +109,16 @@ test('auth service uses SDK operations and keeps recovery responses neutral', as
       resetPasswordForEmail: async () => ({
         error: { code: 'user_not_found' },
       }),
+      resend: async (input: unknown) => {
+        calls.push(input)
+        return { error: null }
+      },
+      verifyOtp: async (input: { type: string; token: string }) => {
+        calls.push(input)
+        return input.token === '000001'
+          ? { data: { session: null }, error: { code: 'otp_expired' } }
+          : { data: { session: { user: { id: 'student' } } }, error: null }
+      },
       updateUser: async (input: unknown) => {
         calls.push(input)
         return { error: null }
@@ -139,8 +149,40 @@ test('auth service uses SDK operations and keeps recovery responses neutral', as
       denied,
     )
     assert.match(authMessage(denied), /Неверный/)
-    assert.match(authMessage({ code: 'email_not_confirmed' }), /подтвердите/)
+    assert.match(authMessage({ code: 'email_not_confirmed' }), /подтвердите/i)
+    await service.resendSignup(' good@example.invalid ')
+    assert.deepEqual(calls.at(-1), {
+      type: 'signup',
+      email: 'good@example.invalid',
+      options: { emailRedirectTo: 'http://localhost:5173/auth/callback' },
+    })
+    const beforeVerification = calls.length
+    await assert.rejects(
+      service.verifyEmailOtp('signup', 'good@example.invalid', '23'),
+    )
+    assert.equal(calls.length, beforeVerification)
+    await service.verifyEmailOtp('signup', ' good@example.invalid ', '012345')
+    assert.deepEqual(calls.at(-1), {
+      type: 'email',
+      email: 'good@example.invalid',
+      token: '012345',
+    })
+    await assert.rejects(
+      service.verifyEmailOtp('recovery', 'student@example.invalid', '000001'),
+      { code: 'otp_expired' },
+    )
+    assert.match(authMessage({ code: 'otp_expired' }), /просрочен/)
     await service.requestReset('unknown@example.invalid')
+    await service.verifyEmailOtp(
+      'recovery',
+      'student@example.invalid',
+      '123456',
+    )
+    assert.deepEqual(calls.at(-1), {
+      type: 'recovery',
+      email: 'student@example.invalid',
+      token: '123456',
+    })
     await service.exchange('test-code')
     await service.updatePassword('updated-password')
     await service.signOut()

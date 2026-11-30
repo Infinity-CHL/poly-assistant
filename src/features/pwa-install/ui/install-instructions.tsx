@@ -33,6 +33,18 @@ const androidSteps = [
   ],
 ] as const satisfies ReadonlyArray<readonly [IconName, string]>
 
+const desktopSteps = [
+  ['external', 'Открой Поли во внешнем браузере.'],
+  [
+    'monitor',
+    'Нажми значок установки в адресной строке. Если его нет, проверь пункт установки приложения в меню браузера.',
+  ],
+  [
+    'check',
+    'Подтверди установку. Если браузер её не поддерживает, продолжай пользоваться Поли на этой странице.',
+  ],
+] as const satisfies ReadonlyArray<readonly [IconName, string]>
+
 function Steps({
   items,
 }: {
@@ -75,25 +87,25 @@ export function InstallInstructions({
         Установить приложение
       </h2>
       <div className="mt-3 space-y-4 text-sm">
-        {(embedded || platform === 'other') && (
+        {embedded && (
           <p className="text-muted-foreground">
-            {embedded
-              ? 'Открой ссылку во внешнем браузере через меню мессенджера или скопируй её в Safari или Chrome.'
-              : 'На смартфоне открой эту же страницу в Safari или Chrome. Если она открыта внутри мессенджера, воспользуйся его меню или скопируй ссылку.'}
+            Открой ссылку во внешнем браузере через меню мессенджера или
+            скопируй её в Safari или Chrome.
           </p>
         )}
-        {platform !== 'android' && (
+        {platform === 'ios' && (
           <section className="space-y-2" aria-label="iPhone или iPad">
             <h3 className="font-semibold">iPhone и iPad</h3>
             <Steps items={iosSteps} />
           </section>
         )}
-        {platform !== 'ios' && (
+        {platform === 'android' && (
           <section className="space-y-2" aria-label="Android">
             <h3 className="font-semibold">Android</h3>
             <Steps items={androidSteps} />
           </section>
         )}
+        {platform === 'other' && <Steps items={desktopSteps} />}
       </div>
       <Button
         variant="secondary"

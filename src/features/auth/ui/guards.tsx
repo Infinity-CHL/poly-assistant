@@ -1,9 +1,10 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Navigate, Outlet, useLocation } from 'react-router'
 import { Button } from '@/shared/ui/button'
 import { PolyPersona } from '@/shared/ui/poly-persona'
 import { Skeleton, SkeletonStatus } from '@/shared/ui/skeleton'
-import { Card } from '@/shared/ui/surfaces'
+import { Badge, Card } from '@/shared/ui/surfaces'
+import { brand } from '@/shared/config/brand'
 import { ErrorState, LoadingState } from '@/shared/ui/states'
 import { routes } from '@/shared/config/routes'
 import { authPersonaContext, type AuthPersonaCue } from '../model/auth-persona'
@@ -15,7 +16,13 @@ import {
   type StudentRole,
 } from '../model/auth-rules'
 
-function AuthCard({ pathname }: { pathname: string }) {
+function AuthCard({
+  pathname,
+  beforeEntry,
+}: {
+  pathname: string
+  beforeEntry?: ReactNode
+}) {
   const auth = useAuth()
   const [cue, setCue] = useState<AuthPersonaCue>({ state: 'idle' })
   const signInRoute = pathname === routes.login || pathname === routes.register
@@ -28,17 +35,25 @@ function AuthCard({ pathname }: { pathname: string }) {
   return (
     <div className="grid w-full min-w-0 max-w-md gap-3">
       {showPersona && (
-        <PolyPersona
-          star
-          motion="calm"
-          settle
-          size={120}
-          className="mx-auto sm:w-32"
-          state={signedIn ? 'success' : cue.state}
-          gaze={cue.gaze}
-        />
+        <div>
+          <PolyPersona
+            star
+            greet
+            motion="calm"
+            settle
+            size={200}
+            className="mx-auto w-[clamp(180px,48vw,220px)]"
+            state={signedIn ? 'success' : cue.state}
+            gaze={signedIn ? undefined : cue.gaze}
+          />
+          <div className="mt-1 flex items-center justify-center gap-2">
+            <span className="text-h2 font-extrabold">{brand.displayName}</span>
+            <Badge tone="brand">Beta</Badge>
+          </div>
+        </div>
       )}
-      <div className="rounded-xl border border-border bg-surface p-4 sm:p-8">
+      {signInRoute && !auth.isLoading && !auth.isAuthenticated && beforeEntry}
+      <div className="rounded-xl border border-border bg-surface p-4 sm:p-6">
         <authPersonaContext.Provider value={setCue}>
           <Outlet />
         </authPersonaContext.Provider>
@@ -47,11 +62,11 @@ function AuthCard({ pathname }: { pathname: string }) {
   )
 }
 
-export function AuthLayout() {
+export function AuthLayout({ beforeEntry }: { beforeEntry?: ReactNode }) {
   const { pathname } = useLocation()
   return (
     <main className="auth-layout grid place-items-center">
-      <AuthCard key={pathname} pathname={pathname} />
+      <AuthCard key={pathname} pathname={pathname} beforeEntry={beforeEntry} />
     </main>
   )
 }

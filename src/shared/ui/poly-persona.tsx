@@ -13,7 +13,7 @@ import { themeContext } from '@/shared/theme/theme-context'
 export type PersonaState =
   'idle' | 'blink' | 'happy' | 'thinking' | 'speaking' | 'success' | 'error'
 export type PersonaGaze =
-  { direction: 'input'; position: number } | { direction: 'hidden' | 'away' }
+  { direction: 'input' | 'otp'; position: number } | { direction: 'hidden' | 'away' }
 
 type PersonaMotion = 'none' | 'calm' | 'playful'
 
@@ -54,7 +54,7 @@ export const PolyPersona = memo(function PolyPersona({
 
   const gazeDirection = gaze?.direction
   const gazeStyle =
-    gaze?.direction === 'input'
+    gaze?.direction === 'input' || gaze?.direction === 'otp'
       ? ({
           '--persona-gaze-x': gaze.position * 7 - 3.5 + 'px',
         } as CSSProperties)
