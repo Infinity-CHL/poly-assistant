@@ -1,11 +1,4 @@
-import {
-  appendFileSync,
-  cpSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  writeFileSync,
-} from 'node:fs'
+import { appendFileSync, cpSync, mkdirSync, mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { spawnSync } from 'node:child_process'
@@ -21,6 +14,12 @@ import {
   withoutPackageVersion,
 } from './release-plan.ts'
 import { runRelease } from './run-release.ts'
+import {
+  cliFailureDetails,
+  stageVercelFrontend,
+  vercelCliVersion,
+  writeVercelPrebuilt,
+} from './vercel-staging.ts'
 import {
   isReleaseVersion,
   releaseNoteKinds,
@@ -68,6 +67,7 @@ function command(
   args: string[],
   variables = safeEnv,
   timeout = 120_000,
+  diagnosticLabel?: string,
 ) {
   const result = spawnSync(program, args, {
     env: variables,
@@ -75,13 +75,26 @@ function command(
     timeout,
     maxBuffer: 8 * 1024 * 1024,
   })
-  if (result.status !== 0)
+  if (result.status !== 0) {
+    const detail = diagnosticLabel
+      ? cliFailureDetails(
+          [result.stdout, result.stderr].filter(Boolean).join('\n'),
+          env,
+        )
+      : ''
+    const status =
+      result.status ??
+      (result.error as NodeJS.ErrnoException | undefined)?.code ??
+      result.signal ??
+      'launch failure'
     throw new Error(
-      program +
+      (diagnosticLabel ?? program) +
         ' failed (' +
-        (result.status ?? 'timeout or launch failure') +
-        ')',
+        status +
+        ')' +
+        (detail ? ': ' + detail : ''),
     )
+  }
   return result.stdout
 }
 
@@ -196,9 +209,6 @@ async function main() {
       },
       accept,
     )
-  const vercelScope = vercelOrg.startsWith('team_')
-    ? '&teamId=' + encodeURIComponent(vercelOrg)
-    : ''
   const vercel = (path: string) =>
     request('https://api.vercel.com' + path, {
       headers: { Authorization: 'Bearer ' + vercelToken },
@@ -206,13 +216,25 @@ async function main() {
   const vercelCli = (args: string[]) =>
     command(
       'npx',
-      ['--yes', 'vercel@48.12.0', ...args, '--token', vercelToken],
+      [
+        '--yes',
+        '--package=vercel@' + vercelCliVersion,
+        '--',
+        'vercel',
+        ...args,
+        '--no-color',
+        '--token',
+        vercelToken,
+      ],
       {
         ...safeEnv,
         VERCEL_ORG_ID: vercelOrg,
         VERCEL_PROJECT_ID: vercelProject,
+        NO_COLOR: '1',
+        VERCEL_TELEMETRY_DISABLED: '1',
       },
       7 * 60_000,
+      'Vercel CLI ' + vercelCliVersion + ' ' + args[0],
     )
   const restHeaders = { apikey: releaseKey, 'Content-Type': 'application/json' }
   const marker = { sha, version: candidate.version }
@@ -320,26 +342,6 @@ async function main() {
       }) => deploy,
     )
   }
-  async function lookupFrontend() {
-    const query =
-      '/v6/deployments?projectId=' +
-      encodeURIComponent(vercelProject) +
-      '&target=production&limit=20&meta-releaseSha=' +
-      sha +
-      vercelScope
-    const { deployments } = await (await vercel(query)).json()
-    return deployments.find(
-      (item: { meta?: { releaseSha?: string }; state: string }) =>
-        item.meta?.releaseSha === sha &&
-        !['ERROR', 'CANCELED'].includes(item.state),
-    )
-  }
-  function stageOrigin(host: string) {
-    if (!/^[a-z0-9-]+\.vercel\.app$/.test(host))
-      throw new Error('Vercel staging URL is invalid')
-    return 'https://' + host
-  }
-
   report('Версия и SHA', candidate.version + ' · ' + sha)
   report('CI', 'OK · обязательная проверка workflow')
   await runRelease(
@@ -400,54 +402,38 @@ async function main() {
       },
       async stageFrontend() {
         await checkHead()
-        const found = await lookupFrontend()
-        if (found) return stageOrigin(found.url)
-        command(
-          process.execPath,
-          ['node_modules/vite/bin/vite.js', 'build'],
-          {
-            ...safeEnv,
-            VITE_SUPABASE_URL: supabase,
-            VITE_SUPABASE_PUBLISHABLE_KEY: supabaseKey,
-            VITE_ASSISTANT_API_URL: backend,
-          },
-          180_000,
-        )
-        writeFileSync('dist/release-build.json', JSON.stringify(marker))
-        checkArtifacts('dist', env)
-        mkdirSync('.vercel/output/static', { recursive: true })
-        const config = JSON.parse(readFileSync('vercel.json', 'utf8'))
-        writeFileSync(
-          '.vercel/project.json',
-          JSON.stringify({ projectId: vercelProject, orgId: vercelOrg }),
-        )
-        writeFileSync(
-          '.vercel/output/config.json',
-          JSON.stringify({
-            version: 3,
-            routes: [
+        return stageVercelFrontend({
+          orgId: vercelOrg,
+          projectId: vercelProject,
+          domain: new URL(frontend).hostname,
+          sha,
+          read: async (path) => (await vercel(path)).json(),
+          build: () => {
+            command(
+              process.execPath,
+              ['node_modules/vite/bin/vite.js', 'build'],
               {
-                src: '/release-build\\.json',
-                headers: { 'Cache-Control': 'no-store' },
-                continue: true,
+                ...safeEnv,
+                VITE_SUPABASE_URL: supabase,
+                VITE_SUPABASE_PUBLISHABLE_KEY: supabaseKey,
+                VITE_ASSISTANT_API_URL: backend,
               },
-              ...config.routes,
-            ],
-          }),
-        )
-        cpSync('dist', '.vercel/output/static', { recursive: true })
-        const result = vercelCli([
-          'deploy',
-          '--prebuilt',
-          '--prod',
-          '--skip-domain',
-          '--yes',
-          '--meta',
-          'releaseSha=' + sha,
-        ])
-        const url = result.trim().split(/\r?\n/).at(-1)
-        if (!url) throw new Error('No Vercel staging deployment returned')
-        return stageOrigin(new URL(url).hostname)
+              180_000,
+            )
+            writeVercelPrebuilt(
+              process.cwd(),
+              { projectId: vercelProject, orgId: vercelOrg },
+              marker,
+              (dist) => {
+                checkArtifacts(dist, env)
+              },
+            )
+          },
+          deploy: vercelCli,
+          verify: async (origin) => {
+            await poll(() => checkFrontend(origin, true), 180_000)
+          },
+        })
       },
       async migrate() {
         await checkHead()
