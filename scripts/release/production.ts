@@ -436,48 +436,51 @@ async function main() {
         })
       },
       async migrate() {
-        await checkHead()
-        const plan = migrationPlan()
-        const directory = mkdtempSync(join(tmpdir(), 'poly-approved-sql-'))
-        const target = join(directory, 'supabase')
-        mkdirSync(join(target, 'migrations'), { recursive: true })
-        cpSync('supabase/config.jsonc', join(target, 'config.jsonc'))
-        for (const file of plan.staged)
-          cpSync(
-            'supabase/migrations/' + file,
-            join(target, 'migrations', file),
-          )
-        const cli = [
-          'db',
-          'push',
-          '--remote=' + projectRef,
-          '--skip-vault',
-          '--workdir',
-          directory,
-          '--output-format',
-          'json',
-        ]
-        const preview = () =>
-          previewMigrations(
-            command(
-              'node_modules/.bin/supabase',
-              [...cli, '--dry-run'],
-              supabaseEnv,
-            ),
-            plan.eligible,
-          )
-        const pending = preview()
-        if (pending.length)
+      await checkHead()
+      const plan = migrationPlan()
+      const directory = mkdtempSync(join(tmpdir(), 'poly-approved-sql-'))
+      const target = join(directory, 'supabase')
+      mkdirSync(join(target, 'migrations'), { recursive: true })
+      cpSync('supabase/config.jsonc', join(target, 'config.jsonc'))
+      for (const file of plan.staged)
+        cpSync(
+          'supabase/migrations/' + file,
+          join(target, 'migrations', file),
+        )
+      const cli = [
+        'db',
+        'push',
+        '--remote=' + projectRef,
+        '--skip-vault',
+        '--workdir',
+        directory,
+        '--output-format',
+        'json',
+      ]
+      const preview = () =>
+        previewMigrations(
           command(
             'node_modules/.bin/supabase',
-            [...cli, '--yes'],
+            [...cli, '--dry-run'],
             supabaseEnv,
-            180_000,
-          )
-        if (preview().length)
-          throw new Error('Migration history did not converge')
-        return pending
-      },
+            120_000,
+            'Supabase CLI dry-run',
+          ),
+          plan.eligible,
+        )
+      const pending = preview()
+      if (pending.length)
+        command(
+          'node_modules/.bin/supabase',
+          [...cli, '--yes'],
+          supabaseEnv,
+          180_000,
+          'Supabase CLI apply migrations',
+        )
+      if (preview().length)
+        throw new Error('Migration history did not converge')
+      return pending
+    },
       async deployBackend() {
         await checkHead()
         const rows = await renderDeploys()
