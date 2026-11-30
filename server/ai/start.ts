@@ -1,5 +1,14 @@
+import { Pool } from 'pg'
+import {
+  scheduleSyncInterval,
+  startScheduleAutoSync,
+} from '../schedule/auto-sync.ts'
+import { createOnDemandSchedule } from '../schedule/on-demand.ts'
+import { officialArchiveSource } from '../schedule/official-archive.ts'
+import { createSupabaseVerifier } from './supabase-auth.ts'
 import { createCrossDomainTools } from './cross-domain.ts'
 import { loadAssistantConfig, loadGigaChatConfig } from './config.ts'
+import { routeProvider } from './model-routing.ts'
 import { createEngine } from './engine.ts'
 import { createAssistantServer } from './http.ts'
 import { GigaChatError, createGigaChatClient } from './providers/gigachat.ts'
@@ -8,14 +17,26 @@ import { createScheduleIntelligence } from './schedule/intelligence.ts'
 import { createTaskActionProposer } from './student/task-actions.ts'
 import { createStudentIntelligence } from './student/intelligence.ts'
 import { createChatStore } from './store.ts'
-import { ChatError } from './types.ts'
 
 const production = process.argv.includes('--production')
 
 async function loadDependencies() {
   try {
     const config = loadAssistantConfig()
-    const provider = createGigaChatClient(loadGigaChatConfig())
+    const gigaChat = createGigaChatClient({
+      ...loadGigaChatConfig(),
+      maxRequestBytes: config.maxRequestBytes,
+    })
+    if (
+      production &&
+      config.access.mode === 'authenticated' &&
+      process.env.ASSISTANT_FREEMIUM_PUBLIC_ACCESS_APPROVED !== 'true'
+    ) {
+      console.error(
+        'Публичный режим ассистента требует отдельного подтверждения условий GigaChat.',
+      )
+      return undefined
+    }
     const { secretKey, ...settings } = config
     if (
       production &&
@@ -35,7 +56,7 @@ async function loadDependencies() {
         'Укажи серверный SUPABASE_SECRET_KEY в .env.server.local для истории чата.',
       )
     if (production && process.env.ASSISTANT_PREFLIGHT_ON_START === 'true') {
-      const [supabase, gigaChat] = await Promise.allSettled([
+      const [supabase, gigaChatProbe] = await Promise.allSettled([
         fetch(new URL('/auth/v1/settings', config.supabaseUrl), {
           headers: { apikey: config.publishableKey },
           redirect: 'error',
@@ -44,23 +65,29 @@ async function loadDependencies() {
           await response.body?.cancel()
           if (!response.ok) throw new Error('Supabase unavailable')
         }),
-        provider.listModels().then((models) => {
-          if (!models.includes(config.model))
+        gigaChat.listModels().then((models) => {
+          if (
+            Object.values(config.routing).some(({ id }) => !models.includes(id))
+          )
             throw new Error('Model unavailable')
         }),
       ])
       console.info('Проверка egress Supabase HTTPS — ' + supabase.status)
       console.info(
-        'Проверка egress GigaChat OAuth и модели — ' + gigaChat.status,
+        'Проверка egress GigaChat OAuth и модели — ' + gigaChatProbe.status,
       )
       if (
-        gigaChat.status === 'rejected' &&
-        gigaChat.reason instanceof GigaChatError
+        gigaChatProbe.status === 'rejected' &&
+        gigaChatProbe.reason instanceof GigaChatError
       )
-        console.error(gigaChat.reason.message)
-      if (supabase.status !== 'fulfilled' || gigaChat.status !== 'fulfilled')
+        console.error(gigaChatProbe.reason.message)
+      if (
+        supabase.status !== 'fulfilled' ||
+        gigaChatProbe.status !== 'fulfilled'
+      )
         return undefined
     }
+    const provider = routeProvider('gigachat', gigaChat, config.routing)
     const retrieveKnowledge = createKnowledgeRetrieval(
       config.supabaseUrl,
       config.publishableKey,
@@ -73,27 +100,27 @@ async function loadDependencies() {
               config.supabaseUrl,
               config.publishableKey,
               provider,
-              config.model,
+              config.routing.tools.id,
             )
           : undefined,
       crossDomain: createCrossDomainTools(
         config.supabaseUrl,
         config.publishableKey,
         provider,
-        config.model,
+        config.routing.tools.id,
         retrieveKnowledge,
       ),
       student: createStudentIntelligence(
         config.supabaseUrl,
         config.publishableKey,
         provider,
-        config.model,
+        config.routing.tools.id,
       ),
       schedule: createScheduleIntelligence(
         config.supabaseUrl,
         config.publishableKey,
         provider,
-        config.model,
+        config.routing.tools.id,
       ),
       retrieveKnowledge,
       store: secretKey
@@ -101,36 +128,11 @@ async function loadDependencies() {
         : undefined,
       chat: createEngine(
         provider,
-        config.model,
+        config.routing.chat.id,
         config.inputTokens,
         config.outputTokens,
       ),
-      async verifyUser(token: string, signal: AbortSignal) {
-        const response = await fetch(
-          new URL('/auth/v1/user', config.supabaseUrl),
-          {
-            headers: {
-              apikey: config.publishableKey,
-              Authorization: 'Bearer ' + token,
-            },
-            redirect: 'error',
-            signal,
-          },
-        )
-        if ([400, 401, 403].includes(response.status)) return null
-        if (!response.ok) throw new ChatError('provider_unavailable')
-
-        const user: unknown = await response.json()
-        if (
-          !user ||
-          typeof user !== 'object' ||
-          !('id' in user) ||
-          typeof user.id !== 'string'
-        ) {
-          throw new ChatError('provider_unavailable')
-        }
-        return user.id.toLowerCase()
-      },
+      verifyUser: createSupabaseVerifier(config),
     }
   } catch {
     console.error('Проверь серверные переменные Supabase и GigaChat.')
@@ -138,6 +140,57 @@ async function loadDependencies() {
   }
 }
 
+function loadScheduleImport() {
+  if (process.env.SCHEDULE_DYNAMIC_IMPORT_ENABLED !== 'true') return undefined
+  try {
+    const config = loadAssistantConfig()
+    const connectionString = process.env.SCHEDULE_DATABASE_URL
+    const url = URL.parse(connectionString ?? '')
+    if (
+      !url ||
+      !['postgres:', 'postgresql:'].includes(url.protocol) ||
+      (!['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) &&
+        (url.searchParams.get('sslmode') !== 'verify-full' ||
+          process.env.NODE_TLS_REJECT_UNAUTHORIZED === '0'))
+    )
+      throw new Error('Некорректная строка подключения.')
+    const intervalMs =
+      process.env.SCHEDULE_AUTO_SYNC_ENABLED === 'true'
+        ? scheduleSyncInterval(process.env.SCHEDULE_AUTO_SYNC_INTERVAL_HOURS)
+        : null
+    const pool = new Pool({
+      connectionString,
+      max: 4,
+      connectionTimeoutMillis: 5_000,
+      statement_timeout: 20_000,
+    })
+    pool.on('error', () =>
+      console.error('Потеряно соединение импорта расписания.'),
+    )
+    const { ensure, syncDue } = createOnDemandSchedule(pool, officialArchiveSource())
+    let stopSync: (() => Promise<void>) | undefined
+    return {
+      allowedOrigins: config.allowedOrigins,
+      verifyUser: createSupabaseVerifier(config),
+      ensure,
+      startSync() {
+        if (intervalMs === null) return
+        stopSync = startScheduleAutoSync(syncDue, intervalMs, () =>
+          console.error('Сбой фоновой синхронизации расписания.'),
+        )
+      },
+      async close() {
+        await stopSync?.()
+        await pool.end()
+      },
+    }
+  } catch {
+    console.error('Импорт расписания отключён. Проверь серверные параметры.')
+    return undefined
+  }
+}
+
+const scheduleImport = loadScheduleImport()
 const dependencies = await loadDependencies()
 if (production && !dependencies) process.exit(1)
 
@@ -165,8 +218,9 @@ if (
 }
 const server = createAssistantServer(
   dependencies,
-  dependencies?.allowedOrigins ?? new Set(),
+  dependencies?.allowedOrigins ?? scheduleImport?.allowedOrigins ?? new Set(),
   hostedName,
+  scheduleImport,
 )
 server.on('error', () => {
   console.error(
@@ -175,6 +229,7 @@ server.on('error', () => {
   process.exitCode = 1
 })
 server.listen(port, host, () => {
+  scheduleImport?.startSync()
   console.log(
     'API ассистента слушает http://' +
       host +
@@ -185,9 +240,12 @@ server.listen(port, host, () => {
 })
 
 function shutdown() {
-  void server.shutdown().catch(() => {
-    process.exitCode = 1
-  })
+  void server
+    .shutdown()
+    .then(() => scheduleImport?.close())
+    .catch(() => {
+      process.exitCode = 1
+    })
 }
 
 process.once('SIGTERM', shutdown)

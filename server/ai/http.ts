@@ -1,3 +1,9 @@
+import { ScheduleError } from '../schedule/contract.ts'
+import type { createOnDemandSchedule } from '../schedule/on-demand.ts'
+import { assistantRole, type AssistantAccess } from './access.ts'
+import { createAssistantQueue } from './queue.ts'
+import { withProviderTurn, type ProviderAccounting } from './provider-turn.ts'
+import { uuidPattern } from '../../src/shared/lib/task-action.ts'
 import { once } from 'node:events'
 import {
   createServer,
@@ -38,6 +44,9 @@ import {
 
 interface AssistantDependencies {
   ownerId: string
+  access?: AssistantAccess
+  queueSize?: number
+  queueWaitMs?: number
   messageChars: number
   verifyUser: (token: string, signal: AbortSignal) => Promise<string | null>
   chat: ReturnType<typeof createEngine>
@@ -55,6 +64,16 @@ const errors: Record<ChatErrorCode, readonly [number, string]> = {
   invalid_request: [400, 'Проверь формат и размер сообщения.'],
   rate_limited: [429, 'Дождись окончания генерации.'],
   quota_exceeded: [429, 'Дневной лимит исчерпан. Попробуй завтра.'],
+  server_quota_exceeded: [
+    429,
+    'Общий дневной лимит ассистента исчерпан. Попробуй завтра.',
+  ],
+  model_quota_exceeded: [
+    429,
+    'Дневной лимит модели исчерпан. Попробуй завтра.',
+  ],
+  queue_full: [503, 'Очередь ассистента заполнена. Попробуй чуть позже.'],
+  queue_timeout: [504, 'Время ожидания в очереди истекло. Попробуй снова.'],
   timeout: [504, 'Поли не успел ответить. Попробуй снова.'],
   provider_unavailable: [503, 'Поли временно не может ответить.'],
   missing_configuration: [503, 'Чат пока недоступен.'],
@@ -116,10 +135,17 @@ export function createAssistantServer(
   deps: AssistantDependencies | undefined,
   allowedOrigins: ReadonlySet<string>,
   hostedName?: string,
+  scheduleImport?: {
+    verifyUser: AssistantDependencies['verifyUser']
+    ensure: ReturnType<typeof createOnDemandSchedule>['ensure']
+  },
 ) {
   let draining = false
   let shutdownPromise: Promise<void> | undefined
-  let active: { attemptId: string; cancel: AbortController } | undefined
+  const queue = createAssistantQueue(
+    deps?.queueSize ?? 8,
+    deps?.queueWaitMs ?? 45_000,
+  )
 
   async function handle(request: IncomingMessage, response: ServerResponse) {
     response.setHeader('Cache-Control', 'no-store')
@@ -132,6 +158,21 @@ export function createAssistantServer(
       if (!response.destroyed)
         return response.write('data: ' + JSON.stringify(event) + '\n\n')
       return false
+    }
+
+    const cancellation = new AbortController()
+    let heartbeat: ReturnType<typeof setInterval> | undefined
+    function openStream() {
+      if (response.headersSent || response.destroyed) return
+      response.writeHead(200, {
+        'Content-Type': 'text/event-stream; charset=utf-8',
+        'X-Accel-Buffering': 'no',
+      })
+      response.flushHeaders()
+      heartbeat = setInterval(() => {
+        if (!response.destroyed && !response.writableNeedDrain)
+          response.write(': keep-alive\n\n')
+      }, 15_000)
     }
 
     try {
@@ -164,7 +205,15 @@ export function createAssistantServer(
       if (draining) throw new ChatError('provider_unavailable')
       const stop = request.url === '/api/assistant/chat/stop'
       const action = request.url === '/api/assistant/actions/decide'
-      if (!stop && !action && request.url !== '/api/assistant/chat') {
+      const importsSchedule = request.url === '/api/schedule/import'
+      const quota = request.url === '/api/assistant/quota'
+      if (
+        !stop &&
+        !action &&
+        !quota &&
+        !importsSchedule &&
+        request.url !== '/api/assistant/chat'
+      ) {
         return json(response, 404, {
           code: 'invalid_request',
           message: 'Маршрут не найден.',
@@ -187,26 +236,67 @@ export function createAssistantServer(
           request.headers.authorization ?? '',
         )?.[1]
       if (!token) throw new ChatError('unauthorized')
+      if (importsSchedule) {
+        if (!scheduleImport) throw new ChatError('missing_configuration')
+        const userId = await scheduleImport.verifyUser(
+          token,
+          AbortSignal.any([disconnect.signal, AbortSignal.timeout(5_000)]),
+        )
+        if (!userId) throw new ChatError('unauthorized')
+        const input = await readBody(request)
+        if (
+          !input ||
+          typeof input !== 'object' ||
+          !('groupId' in input) ||
+          typeof input.groupId !== 'string' ||
+          !uuidPattern.test(input.groupId) ||
+          ('refresh' in input && typeof input.refresh !== 'boolean')
+        )
+          throw new ChatError('invalid_request')
+        try {
+          const state = await scheduleImport.ensure(
+            userId,
+            input.groupId,
+            'refresh' in input && input.refresh === true,
+          )
+          return json(response, 200, state)
+        } catch (error) {
+          if (
+            error instanceof ScheduleError &&
+            error.code === 'group_forbidden'
+          )
+            throw new ChatError('forbidden')
+          throw error
+        }
+      }
       if (!deps) throw new ChatError('missing_configuration')
       const owner = await deps.verifyUser(
         token,
         AbortSignal.any([disconnect.signal, AbortSignal.timeout(5_000)]),
       )
       if (!owner) throw new ChatError('unauthorized')
-      if (owner !== deps.ownerId) throw new ChatError('forbidden')
+      const role = assistantRole(owner, deps.ownerId, deps.access)
+      if (!role) throw new ChatError('forbidden')
 
       const input = await readBody(request)
       if (draining) throw new ChatError('provider_unavailable')
+      if (quota) {
+        if (!deps.store?.quota) throw new ChatError('missing_configuration')
+        return json(response, 200, {
+          remaining: await deps.store.quota(owner, role),
+        })
+      }
       if (stop) {
         if (
           !input ||
           typeof input !== 'object' ||
           !('attemptId' in input) ||
-          typeof input.attemptId !== 'string'
+          typeof input.attemptId !== 'string' ||
+          !uuidPattern.test(input.attemptId)
         ) {
           throw new ChatError('invalid_request')
         }
-        if (active?.attemptId === input.attemptId) active.cancel.abort()
+        queue.cancel(owner, input.attemptId)
         response.writeHead(204)
         return response.end()
       }
@@ -223,26 +313,25 @@ export function createAssistantServer(
 
       const turn = readTurn(input, deps.messageChars)
       if (!deps.store) throw new ChatError('missing_configuration')
-      if (active) throw new ChatError('rate_limited')
-      disconnect.signal.throwIfAborted()
-
-      const cancellation = new AbortController()
-      const deadline = AbortSignal.timeout(90_000)
-      const signal = AbortSignal.any([
+      const waitingSignal = AbortSignal.any([
         disconnect.signal,
         cancellation.signal,
-        deadline,
       ])
-      active = { attemptId: turn.attemptId, cancel: cancellation }
-      let heartbeat: ReturnType<typeof setInterval> | undefined
+      const release = await queue.acquire(
+        { owner, attempt: turn.attemptId, cancel: cancellation },
+        waitingSignal,
+        () => {
+          openStream()
+          emit({ type: 'queued' })
+        },
+      )
       try {
-        const saved = await deps.store.begin(owner, turn)
+        waitingSignal.throwIfAborted()
+        const deadline = AbortSignal.timeout(90_000)
+        const signal = AbortSignal.any([waitingSignal, deadline])
+        const saved = await deps.store.begin(owner, turn, role)
         if (!response.destroyed) {
-          response.writeHead(200, {
-            'Content-Type': 'text/event-stream; charset=utf-8',
-            'X-Accel-Buffering': 'no',
-          })
-          response.flushHeaders()
+          openStream()
           emit({
             type: 'start',
             chatId: saved.chatId,
@@ -259,10 +348,19 @@ export function createAssistantServer(
           return response.end()
         }
 
-        heartbeat = setInterval(() => {
-          if (!response.destroyed && !response.writableNeedDrain)
-            response.write(': keep-alive\n\n')
-        }, 15_000)
+        const accounting: ProviderAccounting = {
+          async begin(provider, model, dailyTokens) {
+            if (!deps.store?.beginModel)
+              throw new ChatError('missing_configuration')
+            await deps.store.beginModel(
+              owner,
+              turn.attemptId,
+              provider,
+              model,
+              dailyTokens,
+            )
+          },
+        }
         let metadata: AssistantMetadata | undefined
         let text = ''
         let status: FinalStatus = 'completed'
@@ -388,17 +486,19 @@ export function createAssistantServer(
             yield ground.text
           }
 
-          for await (const chunk of answer()) {
+          await withProviderTurn(async () => {
+            for await (const chunk of answer()) {
+              signal.throwIfAborted()
+              const delta = chunk.replaceAll('\0', '')
+              if (text.length + delta.length > 16_000)
+                throw new ChatError('provider_unavailable')
+              text += delta
+              if (delta && !emit({ type: 'delta', text: delta }))
+                await once(response, 'drain', { signal })
+            }
             signal.throwIfAborted()
-            const delta = chunk.replaceAll('\0', '')
-            if (text.length + delta.length > 16_000)
-              throw new ChatError('provider_unavailable')
-            text += delta
-            if (delta && !emit({ type: 'delta', text: delta }))
-              await once(response, 'drain', { signal })
-          }
-          signal.throwIfAborted()
-          if (!text.trim()) throw new ChatError('provider_unavailable')
+            if (!text.trim()) throw new ChatError('provider_unavailable')
+          }, accounting)
         } catch (error) {
           status =
             cancellation.signal.aborted || disconnect.signal.aborted
@@ -419,6 +519,7 @@ export function createAssistantServer(
           status,
           text,
           metadata,
+          accounting.actualTokens,
         )
         emit({
           type: 'end',
@@ -430,14 +531,17 @@ export function createAssistantServer(
         })
         response.end()
       } finally {
-        clearInterval(heartbeat)
-        active = undefined
+        release()
       }
     } catch (error) {
       if (response.destroyed) return
       const code = errorCode(error)
       if (response.headersSent) {
-        emit({ type: 'end', status: 'error', code })
+        emit(
+          cancellation.signal.aborted
+            ? { type: 'end', status: 'interrupted' }
+            : { type: 'end', status: 'error', code },
+        )
         response.end()
         return
       }
@@ -445,6 +549,8 @@ export function createAssistantServer(
       if (!request.complete || !request.readableEnded)
         response.setHeader('Connection', 'close')
       json(response, status, { code, message })
+    } finally {
+      clearInterval(heartbeat)
     }
   }
 
@@ -470,7 +576,7 @@ export function createAssistantServer(
           if (error) reject(error)
           else resolve()
         })
-        active?.cancel.abort()
+        queue.shutdown()
       })
       return shutdownPromise
     },

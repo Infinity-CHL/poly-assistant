@@ -1,4 +1,12 @@
 import { get } from 'node:http'
+import {
+  reportProviderUsage,
+  withProviderTurn,
+} from '../../server/ai/provider-turn.ts'
+import {
+  readModelRouting,
+  routeProvider,
+} from '../../server/ai/model-routing.ts'
 import { isAssistantOrigin } from '../../server/ai/config.ts'
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
@@ -352,7 +360,7 @@ test('составной ответ проходит через HTTP и при �
     async (resource: URL | string | Request, init: RequestInit) => {
       const url = new URL(resource instanceof Request ? resource.url : resource)
       if (url.hostname === '127.0.0.1') return originalFetch(resource, init)
-      if (url.pathname.endsWith('/begin_chat_turn')) {
+      if (url.pathname.endsWith('/begin_assistant_turn')) {
         const data = JSON.parse(String(init.body))
         assert.equal(data.p_owner, 'owner')
         const run = !persisted
@@ -365,7 +373,7 @@ test('составной ответ проходит через HTTP и при �
           history: run ? [{ role: 'user', content: input.text }] : [],
         })
       }
-      if (url.pathname.endsWith('/finish_chat_turn_with_metadata')) {
+      if (url.pathname.endsWith('/finish_assistant_turn_with_usage')) {
         persisted = JSON.parse(String(init.body))
         assert.deepEqual(persisted?.p_metadata, metadata)
         assert.equal(persisted?.p_text, generated)
@@ -384,7 +392,10 @@ test('составной ответ проходит через HTTP и при �
   const store = createChatStore({
     supabaseUrl: new URL('https://project.supabase.co'),
     secretKey: 'sb_secret_mock',
-    dailyLimit: 100,
+    dailyLimits: { owner: 100, team: 30, student: 10 },
+    globalDailyLimit: 100,
+    globalTokenLimit: 3_100_000,
+    tokenReservation: 30_720,
     chatLimit: 50,
     messageLimit: 200,
     contextLimit: 20,
@@ -449,7 +460,9 @@ test('адаптер GigaChat использует один запрос ген�
       }
       return new Response(
         'data: {"choices":[{"delta":{"content":"Первый фрагмент"}}]}\n\n' +
-          (calls === 2 ? 'data: [DONE]\n\n' : ''),
+          (calls === 2
+            ? 'data: {"usage":{"total_tokens":37}}\n\ndata: [DONE]\n\n'
+            : ''),
         { headers: { 'Content-Type': 'text/event-stream' } },
       )
     },
@@ -471,9 +484,18 @@ test('адаптер GigaChat использует один запрос ген�
     args: { start: '2026-11-30' },
   })
   assert.equal(calls, 1)
-  assert.deepEqual(await Array.fromAsync(engine(trusted, signal)), [
-    'Первый фрагмент',
-  ])
+  const accounting = {
+    async begin() {},
+    actualTokens: undefined as number | undefined,
+  }
+  assert.deepEqual(
+    await withProviderTurn(
+      () => Array.fromAsync(engine(trusted, signal)),
+      accounting,
+    ),
+    ['Первый фрагмент'],
+  )
+  assert.equal(accounting.actualTokens, 37)
   assert.equal(calls, 2)
   const broken = engine(trusted, signal)
   assert.deepEqual(await broken.next(), {
@@ -683,4 +705,49 @@ test('Render health is anonymous, host and CORS stay constrained, shutdown persi
   assert.equal((await stream.next()).done, true)
   await shutdown
   assert.deepEqual(finished, ['interrupted'])
+})
+
+test('a streamed response reserves its configured model and saves measured usage with history', async (t) => {
+  const operations: unknown[] = []
+  const provider = routeProvider(
+    'mock',
+    {
+      async *streamText(model) {
+        operations.push(['provider', model])
+        yield 'Поток'
+        reportProviderUsage({ total_tokens: 51 })
+      },
+      async selectFunction() {
+        assert.fail('Unexpected function call')
+      },
+      async selectScheduleFunction() {
+        assert.fail('Unexpected schedule function call')
+      },
+    },
+    readModelRouting({}, 100_000),
+  )
+  const post = await start(t, createEngine(provider, 'ignored', 12_288, 100), {
+    ...mockStore(
+      async (owner, _turn, _answer, status, text, _metadata, tokens) => {
+        operations.push(['finish', owner, status, text, tokens])
+      },
+    ),
+    async beginModel(owner, attempt, provider, model, limit) {
+      operations.push(['model', owner, attempt, provider, model, limit])
+    },
+  })
+  const response = await post()
+  assert(response.body)
+  const frames = (await Array.fromAsync(readEventData(response.body))).map(
+    (frame) => JSON.parse(frame),
+  )
+  assert.deepEqual(
+    frames.map((frame) => frame.type),
+    ['start', 'delta', 'end'],
+  )
+  assert.deepEqual(operations, [
+    ['model', 'owner', attemptId, 'mock', 'GigaChat-2-Pro', 100_000],
+    ['provider', 'GigaChat-2-Pro'],
+    ['finish', 'owner', 'completed', 'Поток', 51],
+  ])
 })

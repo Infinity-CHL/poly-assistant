@@ -97,6 +97,41 @@ export function compareSchedule(previous: StoredLesson[], next: Lesson[]) {
   return { unchanged, added, edits: [...edits.values()], missing, ambiguous }
 }
 
+type MissingLessonSignal =
+  | { kind: 'possible_reschedule'; replacement: Lesson }
+  | { kind: 'possible_cancellation' | 'unresolved' }
+
+// The source supplies neither stable lesson IDs nor verified cancellation flags.
+export function detectMissingLessonSignals(
+  missing: StoredLesson[],
+  added: Lesson[],
+) {
+  const bySubjectAndType = (lesson: Lesson) =>
+    JSON.stringify([lesson.subject, lesson.type])
+  const missingKeys = index(missing, ({ lesson }) => bySubjectAndType(lesson))
+  const addedKeys = index(added, bySubjectAndType)
+  const addedSubjects = new Set(added.map(({ subject }) => subject))
+  const addedTimes = new Set(added.map(({ startsAt }) => startsAt))
+  return new Map<string, MissingLessonSignal>(
+    missing.map(({ id, lesson }) => {
+      const key = bySubjectAndType(lesson)
+      const candidates = addedKeys.get(key) ?? []
+      if (
+        !addedSubjects.has(lesson.subject) &&
+        !addedTimes.has(lesson.startsAt)
+      )
+        return [id, { kind: 'possible_cancellation' }]
+      if (missingKeys.get(key)?.length === 1 && candidates.length === 1) {
+        return [
+          id,
+          { kind: 'possible_reschedule', replacement: candidates[0]! },
+        ]
+      }
+      return [id, { kind: 'unresolved' }]
+    }),
+  )
+}
+
 export async function synchronizeSchedule(
   store: ScheduleStore,
   source: ScheduleSource,

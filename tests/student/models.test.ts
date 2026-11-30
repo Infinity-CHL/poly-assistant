@@ -35,11 +35,15 @@ test('campus prefixes are recognized only in room codes and map links preserve t
   assert.equal(campusCodeForRoom('ПК-506'), 'pk')
   assert.equal(campusCodeForRoom('Спортзал'), undefined)
   assert.equal(campusMatches('Большая Семёновская, 38', 'семеновская 38'), true)
-  const url = new URL(campusLocation('Москва, ул. Прянишникова, 2А', true))
-  assert.equal(
-    url.searchParams.get('destination'),
-    'Москва, ул. Прянишникова, 2А',
-  )
+  const address = 'Москва, ул. Прянишникова, 2А'
+  const map = new URL(campusLocation(address))
+  assert.equal(map.origin, 'https://yandex.ru')
+  assert.equal(map.pathname, '/maps/')
+  assert.equal(map.searchParams.get('text'), address)
+  const route = new URL(campusLocation(address, true))
+  assert.equal(route.origin, map.origin)
+  assert.equal(route.searchParams.get('mode'), 'routes')
+  assert.equal(route.searchParams.get('rtext'), '~' + address)
 })
 test('overdue requires an active task and reached deadline', () => {
   const now = Date.parse('2026-11-28T12:00:00Z')

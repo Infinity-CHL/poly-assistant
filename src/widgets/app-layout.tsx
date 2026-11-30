@@ -10,6 +10,7 @@ import {
 } from 'react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router'
 import { useAuth } from '@/features/auth'
+import { GroupScheduleImport } from '@/features/schedule-import'
 import { AssistantChatProvider } from '@/features/assistant-chat'
 import { brand } from '@/shared/config/brand'
 import { routes } from '@/shared/config/routes'
@@ -130,7 +131,8 @@ export function AppLayout() {
         ? false
         : 60_000,
   })
-  const unread = !showBadge || isAccessError(inbox.error) ? 0 : (inbox.data?.unread ?? 0)
+  const unread =
+    !showBadge || isAccessError(inbox.error) ? 0 : (inbox.data?.unread ?? 0)
   const location = useLocation()
   const isAssistant =
     location.pathname === routes.assistant ||
@@ -251,6 +253,16 @@ export function AppLayout() {
         className="app-main min-w-0 py-6 sm:py-8 lg:py-8"
       >
         <div ref={routeContent} className="mx-auto max-w-[69rem]">
+          <GroupScheduleImport
+            viewer={user?.id}
+            groupId={profile?.group_id}
+            token={session?.access_token}
+            visible={
+              location.pathname === routes.home ||
+              location.pathname === routes.schedule ||
+              location.pathname === routes.profile
+            }
+          />
           {!online && (
             <div className="mb-4">
               <OfflineState />

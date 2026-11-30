@@ -6,10 +6,12 @@ import {
   type FormEvent,
 } from 'react'
 import { Link } from 'react-router'
+import { brand } from '@/shared/config/brand'
+import { routes } from '@/shared/config/routes'
 import { Button } from '@/shared/ui/button'
 import { Input, PasswordInput } from '@/shared/ui/fields'
 import { Spinner } from '@/shared/ui/states'
-import { routes } from '@/shared/config/routes'
+import { Badge } from '@/shared/ui/surfaces'
 import { authPersonaContext } from '../model/auth-persona'
 import { useAuth } from '../model/auth-context'
 import {
@@ -42,6 +44,7 @@ export function CredentialsForm({ mode }: { mode: Mode }) {
   const [message, setMessage] = useState('')
   const inFlight = useRef(false)
   const registration = mode === 'register'
+  const showBeta = registration || mode === 'login'
   const reset = mode === 'reset'
   const passwordField = mode !== 'forgot'
 
@@ -138,7 +141,19 @@ export function CredentialsForm({ mode }: { mode: Mode }) {
 
   return (
     <section className="space-y-5">
-      <h1 className="text-h1 font-semibold tracking-tight">{titles[mode]}</h1>
+      <div>
+        {showBeta && (
+          <div className="mb-2 flex items-center gap-2 text-sm font-semibold">
+            {brand.displayName} <Badge tone="brand">Beta</Badge>
+          </div>
+        )}
+        <h1 className="text-h1 font-semibold tracking-tight">{titles[mode]}</h1>
+        {showBeta && (
+          <p className="mt-2 text-sm text-muted-foreground">
+            {brand.betaNotice}
+          </p>
+        )}
+      </div>
       {!auth.configured && <p role="alert">Вход сейчас недоступен.</p>}
       {message && (
         <p

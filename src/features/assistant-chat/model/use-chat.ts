@@ -10,6 +10,7 @@ import { routes } from '@/shared/config/routes'
 import {
   AssistantRequestError,
   decideTaskAction,
+  loadAssistantQuota,
   maxMessageLength,
   stopAnswer,
   streamAnswer,
@@ -23,6 +24,7 @@ type TranscriptMessage = NonNullable<
 
 interface LiveTurn {
   turn: TurnRequest
+  queued?: boolean
   answerId?: string
   metadata?: AssistantMetadata
   text: string
@@ -49,6 +51,13 @@ export function useChat(ownerId: string, accessToken: string | undefined) {
   const historyKey = ['assistant-history', ownerId]
   const chatKey = ['assistant-chat', ownerId, chatId]
 
+  const quotaKey = ['assistant-quota', ownerId]
+  const quota = useQuery({
+    queryKey: quotaKey,
+    queryFn: ({ signal }) => loadAssistantQuota(accessToken, signal),
+    enabled: Boolean(ownerId && chatPath && accessToken),
+    retry: false,
+  })
   const history = useQuery({
     queryKey: historyKey,
     queryFn: ({ signal }) => listChats(ownerId, signal),
@@ -96,7 +105,11 @@ export function useChat(ownerId: string, accessToken: string | undefined) {
         controller.signal,
       )) {
         if (active.current !== request) return
-        if (event.type === 'start') {
+        if (event.type === 'queued') {
+          current.queued = true
+        } else if (event.type === 'start') {
+          current.queued = false
+          void cache.invalidateQueries({ queryKey: quotaKey })
           current.answerId = event.answerId
           if (turn.newChat && pathRef.current === routes.assistant) {
             void navigate(routes.assistant + '/' + event.chatId, {
@@ -107,7 +120,10 @@ export function useChat(ownerId: string, accessToken: string | undefined) {
         } else if (event.type === 'delta') {
           current.text += event.text
         } else {
+          current.queued = false
           current.status = event.status
+          if (!current.answerId && event.status === 'interrupted')
+            setNotice('Запрос отменён.')
           current.metadata = event.metadata
         }
         setLive({ ...current })
@@ -118,21 +134,33 @@ export function useChat(ownerId: string, accessToken: string | undefined) {
         error instanceof AssistantRequestError
           ? error
           : new AssistantRequestError('backend_unavailable')
+      current.queued = false
       current.status = controller.signal.aborted ? 'interrupted' : 'error'
       setLive({ ...current })
       setNotice(
         controller.signal.aborted ? 'Генерация остановлена.' : failure.message,
       )
       if (
-        !current.answerId ||
-        failure.code === 'backend_unavailable' ||
-        failure.code === 'storage_unavailable'
+        !controller.signal.aborted &&
+        ((!current.answerId &&
+          ![
+            'unauthorized',
+            'forbidden',
+            'quota_exceeded',
+            'server_quota_exceeded',
+            'model_quota_exceeded',
+          ].includes(failure.code)) ||
+          failure.code === 'backend_unavailable' ||
+          failure.code === 'storage_unavailable')
       )
         setRetry(turn)
     } finally {
       if (active.current === request) {
         try {
-          await invalidate(turn.chatId)
+          await Promise.all([
+            invalidate(turn.chatId),
+            cache.invalidateQueries({ queryKey: quotaKey }),
+          ])
         } finally {
           if (active.current === request) {
             active.current = null
@@ -200,7 +228,9 @@ export function useChat(ownerId: string, accessToken: string | undefined) {
   }
 
   const overlay =
-    !isAccessError(selected.error) && live && (live.turn.chatId === chatId || (!chatId && live.turn.newChat))
+    !isAccessError(selected.error) &&
+    live &&
+    (live.turn.chatId === chatId || (!chatId && live.turn.newChat))
       ? live
       : null
   const messages: TranscriptMessage[] = [...(readableQueryData(selected) ?? [])]
@@ -260,6 +290,8 @@ export function useChat(ownerId: string, accessToken: string | undefined) {
     messages,
     waiting,
     responsePhase,
+    queued: Boolean(overlay?.queued),
+    remaining: readableQueryData(quota),
     stopping,
     notice: overlay ? notice : null,
     draft,

@@ -162,6 +162,8 @@ export function AssistantView() {
     setDraft,
     waiting,
     responsePhase,
+    queued,
+    remaining,
     stopping,
     notice,
     send,
@@ -192,7 +194,8 @@ export function AssistantView() {
   const loading = Boolean(chatId && selected.isPending && !messages.length)
   const unavailable = Boolean(
     chatId &&
-    (selected.isError || (!messages.length && selected.isSuccess && !selected.data)),
+    (selected.isError ||
+      (!messages.length && selected.isSuccess && !selected.data)),
   )
   const finalMessage = messages.at(-1)
   const pendingWithoutMessage =
@@ -264,7 +267,11 @@ export function AssistantView() {
                 <div>
                   <p role="alert">
                     {selected.isError
-                      ? queryErrorMessage(selected.error, 'Не удалось загрузить диалог.', messages.length > 0)
+                      ? queryErrorMessage(
+                          selected.error,
+                          'Не удалось загрузить диалог.',
+                          messages.length > 0,
+                        )
                       : 'Диалог не найден.'}
                   </p>
                   {selected.isError && (
@@ -341,7 +348,11 @@ export function AssistantView() {
               </ol>
               {pendingWithoutMessage && (
                 <PolyMessage persona="thinking">
-                  <span role="status">Готовлю ответ…</span>
+                  <span role="status">
+                    {queued
+                      ? 'Запрос ожидает в очереди…'
+                      : 'Поли формирует ответ…'}
+                  </span>
                 </PolyMessage>
               )}
               {errorWithoutMessage && <PolyMessage persona="error" />}
@@ -359,6 +370,11 @@ export function AssistantView() {
             </IconButton>
           )}
         </div>
+        {remaining !== undefined && (
+          <p className="text-xs text-muted-foreground" aria-live="polite">
+            Запросов на сегодня: {remaining}
+          </p>
+        )}
         <ChatComposer
           scope={chatId}
           draft={draft}

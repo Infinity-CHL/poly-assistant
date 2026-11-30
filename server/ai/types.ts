@@ -23,6 +23,10 @@ export type ChatErrorCode =
   | 'invalid_request'
   | 'rate_limited'
   | 'quota_exceeded'
+  | 'server_quota_exceeded'
+  | 'model_quota_exceeded'
+  | 'queue_full'
+  | 'queue_timeout'
   | 'timeout'
   | 'provider_unavailable'
   | 'missing_configuration'
@@ -33,6 +37,7 @@ export type ChatErrorCode =
   | 'storage_unavailable'
 
 export type ChatEvent =
+  | { type: 'queued' }
   | { type: 'start'; chatId: string; answerId: string }
   | { type: 'delta'; text: string }
   | {

@@ -1,6 +1,10 @@
+import { readAssistantAccess } from './access.ts'
+import { readModelRouting } from './model-routing.ts'
+
 export interface GigaChatConfig {
   authorizationKey: string
   timeoutMs: number
+  maxRequestBytes?: number
 }
 
 export function loadGigaChatConfig(): GigaChatConfig {
@@ -30,10 +34,12 @@ function limit(name: string, fallback: number, minimum = 1) {
 export function isAssistantOrigin(origin: string) {
   const url = URL.parse(origin)
   return Boolean(
-    url && !url.hostname.includes('*') && url.origin === origin && (
-      url.protocol === 'https:' ||
-      (url.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname))
-    ),
+    url &&
+    !url.hostname.includes('*') &&
+    url.origin === origin &&
+    (url.protocol === 'https:' ||
+      (url.protocol === 'http:' &&
+        ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname))),
   )
 }
 
@@ -69,19 +75,35 @@ export function loadAssistantConfig() {
   )
     throw new Error('Некорректная конфигурация сервера ассистента.')
 
+  const inputTokens = limit('ASSISTANT_INPUT_TOKENS', 12288, 256)
+  const outputTokens = limit('ASSISTANT_OUTPUT_TOKENS', 2048)
+  const globalTokenLimit = limit('ASSISTANT_GLOBAL_DAILY_TOKENS', 3_100_000)
+  const maxRequestBytes = inputTokens + 12_288
+
   return {
     ownerId,
+    access: readAssistantAccess(process.env),
     supabaseUrl,
     publishableKey,
     secretKey: secretKey?.startsWith('sb_secret_') ? secretKey : undefined,
-    dailyLimit: limit('ASSISTANT_DAILY_LIMIT', 100),
+    dailyLimits: {
+      owner: limit('ASSISTANT_DAILY_LIMIT', 100),
+      team: limit('ASSISTANT_TEAM_DAILY_LIMIT', 30),
+      student: limit('ASSISTANT_STUDENT_DAILY_LIMIT', 10),
+    },
+    globalDailyLimit: limit('ASSISTANT_GLOBAL_DAILY_LIMIT', 100),
+    globalTokenLimit,
+    tokenReservation: maxRequestBytes + Math.max(outputTokens, 256) + 4_096,
+    maxRequestBytes,
+    queueSize: limit('ASSISTANT_QUEUE_SIZE', 8),
+    queueWaitMs: limit('ASSISTANT_QUEUE_WAIT_MS', 45_000),
     chatLimit: limit('ASSISTANT_CHAT_LIMIT', 50),
     messageLimit: limit('ASSISTANT_MESSAGE_LIMIT', 200, 2),
     messageChars: limit('ASSISTANT_MESSAGE_CHARS', 4000),
     contextLimit: limit('ASSISTANT_CONTEXT_MESSAGES', 20),
-    inputTokens: limit('ASSISTANT_INPUT_TOKENS', 12288, 256),
-    outputTokens: limit('ASSISTANT_OUTPUT_TOKENS', 2048),
+    inputTokens,
+    outputTokens,
     allowedOrigins,
-    model: process.env.LLM_MODEL?.trim() || 'GigaChat-2-Pro',
+    routing: readModelRouting(process.env, globalTokenLimit),
   }
 }

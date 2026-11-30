@@ -321,7 +321,10 @@ test('перечтение хранилища восстанавливает к�
     createChatStore({
       supabaseUrl: url,
       secretKey: 'sb_secret_mock',
-      dailyLimit: 100,
+      dailyLimits: { owner: 100, team: 30, student: 10 },
+      globalDailyLimit: 100,
+      globalTokenLimit: 3_100_000,
+      tokenReservation: 30_720,
       chatLimit: 50,
       messageLimit: 200,
       contextLimit: 20,

@@ -1,3 +1,4 @@
+import { yandexMapsLink } from './yandex-maps.ts'
 import { readTaskAction, type TaskAction } from './task-action.ts'
 
 export type BlockKind =
@@ -92,13 +93,29 @@ export function object(value: unknown): Record<string, unknown> {
   return value as Record<string, unknown>
 }
 
-function mapLink(value: unknown, path: '/maps/search/' | '/maps/dir/') {
+function mapLink(value: unknown, route = false) {
   if (typeof value !== 'string') return undefined
   const safe = verifiedHttps(value)
   if (!safe) return undefined
   const url = new URL(safe)
-  return url.origin === 'https://www.google.com' && url.pathname === path
-    ? safe
+  let address: string | null = null
+  if (url.origin === 'https://yandex.ru' && url.pathname === '/maps/') {
+    if (route) {
+      const point = url.searchParams.get('rtext')
+      if (url.searchParams.get('mode') === 'routes' && point?.startsWith('~'))
+        address = point.slice(1)
+    } else {
+      address = url.searchParams.get('text')
+    }
+  } else if (
+    url.origin === 'https://www.google.com' &&
+    url.pathname === (route ? '/maps/dir/' : '/maps/search/')
+  ) {
+    // Existing chat cards may still contain links persisted by the previous provider.
+    address = url.searchParams.get(route ? 'destination' : 'query')
+  }
+  return address?.trim() && !address.includes('~')
+    ? yandexMapsLink(address, route)
     : undefined
 }
 
@@ -140,8 +157,8 @@ export function readAssistantMetadata(
         : undefined,
       ...(type === 'campus'
         ? {
-            mapHref: mapLink(mapHref, '/maps/search/'),
-            routeHref: mapLink(routeHref, '/maps/dir/'),
+            mapHref: mapLink(mapHref),
+            routeHref: mapLink(routeHref, true),
           }
         : {}),
       href:

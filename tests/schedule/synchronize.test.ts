@@ -11,7 +11,10 @@ import {
 } from '../../server/schedule/contract.ts'
 import { normalizeSchedule } from '../../server/schedule/normalize.ts'
 import { PgScheduleStore } from '../../server/schedule/pg-store.ts'
-import { synchronizeSchedule } from '../../server/schedule/synchronize.ts'
+import {
+  detectMissingLessonSignals,
+  synchronizeSchedule,
+} from '../../server/schedule/synchronize.ts'
 import { fixtureSource } from '../../server/schedule/university-source.ts'
 
 const scope: Scope = {
@@ -21,6 +24,25 @@ const scope: Scope = {
   periodEnd: '2027-01-11',
 }
 const source = fixtureSource()
+
+test('pairs a unique disappeared lesson with a possible replacement', async () => {
+  const snapshot = normalizeSchedule(
+    await source.read(scope),
+    scope.group,
+    scope.mode,
+  )
+  const lesson = snapshot.lessons[0]!
+  const replacement = { ...lesson, startsAt: '2026-09-14T11:00:00Z' }
+  assert.deepEqual(
+    detectMissingLessonSignals([{ id: 'lesson', lesson }], [replacement]).get(
+      'lesson',
+    ),
+    {
+      kind: 'possible_reschedule',
+      replacement,
+    },
+  )
+})
 
 async function checkedDatabase() {
   const db = await PGlite.create()
@@ -166,6 +188,21 @@ test('migration and transactional importer preserve last success, detect changes
     assert.equal(missing.status, 'held')
     assert.equal(missing.missing, 6)
     assert.equal(missing.code, 'missing_unverified')
+    assert.deepEqual(
+      (
+        await db.query(
+          "select distinct new_values from public.schedule_lesson_changes where kind='source_missing'",
+        )
+      ).rows,
+      [
+        {
+          new_values: {
+            candidateKind: 'possible_cancellation',
+            confirmed: false,
+          },
+        },
+      ],
+    )
 
     const moved = await run(
       modified((raw) => {
@@ -175,6 +212,10 @@ test('migration and transactional importer preserve last success, detect changes
       }),
     )
     assert.equal(moved.code, 'ambiguous_change')
+    const ambiguous = await db.query(
+      "select 1 from public.schedule_lesson_changes where kind='source_missing' and new_values->>'candidateKind'='unresolved'",
+    )
+    assert.ok(ambiguous.rows.length)
 
     const incomplete = await run(
       modified((raw) => {

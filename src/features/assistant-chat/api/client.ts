@@ -17,6 +17,11 @@ const errors = {
   invalid_request: 'Проверь длину сообщения и попробуй снова.',
   rate_limited: 'Поли ещё обрабатывает запрос. Попробуй чуть позже.',
   quota_exceeded: 'Дневной лимит чата исчерпан. Возвращайся завтра.',
+  server_quota_exceeded:
+    'Общий дневной лимит ассистента исчерпан. Попробуй завтра.',
+  model_quota_exceeded: 'Дневной лимит модели исчерпан. Попробуй завтра.',
+  queue_full: 'Очередь ассистента заполнена. Попробуй чуть позже.',
+  queue_timeout: 'Время ожидания в очереди истекло. Попробуй снова.',
   timeout: 'Поли не успел ответить. Попробуй снова.',
   provider_unavailable: 'Поли временно не может ответить. Попробуй позже.',
   missing_configuration: 'Чат пока недоступен.',
@@ -70,7 +75,7 @@ async function request(
 
   if (
     hostedOrigin &&
-    path === '/api/assistant/chat' &&
+    (path === '/api/assistant/chat' || path === '/api/assistant/quota') &&
     Date.now() >= readyUntil
   ) {
     if (!(await waitForAssistantHost(hostedOrigin, signal)))
@@ -122,7 +127,9 @@ export async function* streamAnswer(
       const value: unknown = JSON.parse(data)
       if (!isRecord(value)) break
 
-      if (
+      if (!started && value.type === 'queued') {
+        yield { type: 'queued' }
+      } else if (
         !started &&
         value.type === 'start' &&
         value.chatId === turn.chatId &&
@@ -137,9 +144,8 @@ export async function* streamAnswer(
       ) {
         yield { type: 'delta', text: value.text }
       } else if (
-        started &&
         value.type === 'end' &&
-        (value.status === 'completed' ||
+        ((started && value.status === 'completed') ||
           value.status === 'interrupted' ||
           value.status === 'error')
       ) {
@@ -167,6 +173,23 @@ export async function* streamAnswer(
       navigator.onLine === false ? 'offline' : 'backend_unavailable',
     )
   }
+}
+
+export async function loadAssistantQuota(
+  token: string | undefined,
+  signal: AbortSignal,
+) {
+  const response = await request('/api/assistant/quota', {}, token, signal)
+  const value: unknown = await response.json()
+  if (
+    !isRecord(value) ||
+    typeof value.remaining !== 'number' ||
+    !Number.isInteger(value.remaining) ||
+    value.remaining < 0 ||
+    value.remaining > 100
+  )
+    throw new AssistantRequestError('storage_unavailable')
+  return value.remaining
 }
 
 export async function stopAnswer(attemptId: string, token: string | undefined) {

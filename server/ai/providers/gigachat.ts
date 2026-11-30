@@ -1,5 +1,6 @@
 import { readEventData } from '../../../src/shared/lib/event-stream.ts'
 import { randomUUID } from 'node:crypto'
+import { assertProviderBudget, reportProviderUsage } from '../provider-turn.ts'
 import type { GigaChatConfig } from '../config.ts'
 import { ChatError, type ProviderMessage } from '../types.ts'
 
@@ -74,6 +75,11 @@ export function createGigaChatClient(config: GigaChatConfig) {
     signal?: AbortSignal,
     streaming = false,
   ): Promise<unknown> {
+    if (stage === 'Генерация' && config.maxRequestBytes !== undefined)
+      assertProviderBudget(
+        typeof init.body === 'string' ? init.body : undefined,
+        config.maxRequestBytes,
+      )
     const timeout = AbortSignal.timeout(streaming ? 90_000 : config.timeoutMs)
     try {
       const response = await fetch(url, {
@@ -190,6 +196,7 @@ export function createGigaChatClient(config: GigaChatConfig) {
         signal,
       ),
     )
+    reportProviderUsage(response.usage)
     const choice = Array.isArray(response.choices)
       ? record(response.choices[0])
       : {}
@@ -303,6 +310,7 @@ export function createGigaChatClient(config: GigaChatConfig) {
           return
         }
         const frame = record(JSON.parse(data))
+        reportProviderUsage(frame.usage)
         if (frame.error) throw new ChatError('provider_unavailable')
         const choice = Array.isArray(frame.choices)
           ? record(frame.choices[0])

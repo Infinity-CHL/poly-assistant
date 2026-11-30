@@ -31,14 +31,28 @@ test('поиск корпусов понимает названия, адрес�
     JSON.parse(JSON.stringify(match.metadata)),
   )
   assert.match(restored?.blocks[0]?.summary ?? '', /Корчагина, 22/)
-  assert.match(
-    restored?.blocks[0]?.mapHref ?? '',
-    /^https:\/\/www\.google\.com\/maps\/search\//,
-  )
-  assert.match(
-    restored?.blocks[0]?.routeHref ?? '',
-    /^https:\/\/www\.google\.com\/maps\/dir\//,
-  )
+  const { mapHref, routeHref, summary } = restored?.blocks[0] ?? {}
+  assert(mapHref && routeHref && summary)
+  assert.equal(new URL(mapHref).origin, 'https://yandex.ru')
+  assert.equal(new URL(mapHref).searchParams.get('text'), summary)
+  assert.equal(new URL(routeHref).searchParams.get('rtext'), '~' + summary)
+  const oldCard = readAssistantMetadata({
+    blocks: [
+      {
+        type: 'campus',
+        title: 'Корпус',
+        mapHref:
+          'https://www.google.com/maps/search/?api=1&query=' +
+          encodeURIComponent(summary),
+        routeHref:
+          'https://www.google.com/maps/dir/?api=1&destination=' +
+          encodeURIComponent(summary),
+      },
+    ],
+    sources: [],
+  })
+  assert.equal(oldCard?.blocks[0]?.mapHref, mapHref)
+  assert.equal(oldCard?.blocks[0]?.routeHref, routeHref)
   assert.equal(restored?.blocks[0]?.href, '/navigation')
   const untrusted = readAssistantMetadata({
     blocks: [

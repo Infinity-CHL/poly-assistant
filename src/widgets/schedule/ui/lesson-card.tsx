@@ -1,6 +1,10 @@
 import { Link } from 'react-router'
 import type { ScheduleEntry } from '@/entities/schedule'
-import { campusCodeForRoom, type Campus } from '@/entities/campus'
+import {
+  campusCodeForRoom,
+  campusLocation,
+  type Campus,
+} from '@/entities/campus'
 import { routes } from '@/shared/config/routes'
 import { moscowClock } from '@/shared/lib/student-date'
 import { Icon } from '@/shared/ui/icon'
@@ -98,20 +102,29 @@ export function LessonCard({
               return (
                 <li
                   key={label + index}
-                  className="flex items-center gap-1 text-muted-foreground"
+                  className="flex flex-wrap items-center gap-x-1 text-muted-foreground"
                 >
                   <Icon name="navigation" className="size-4" />
                   {campus ? (
-                    <Link
-                      className="inline-flex min-h-11 items-center text-accent-foreground underline"
-                      to={
-                        routes.navigation +
-                        '?campus=' +
-                        encodeURIComponent(campus.code)
-                      }
-                    >
-                      {label} · {campus.name}
-                    </Link>
+                    <>
+                      <Link
+                        className="inline-flex min-h-11 items-center text-accent-foreground underline"
+                        to={
+                          routes.navigation +
+                          '?campus=' +
+                          encodeURIComponent(campus.code)
+                        }
+                      >
+                        {label} · {campus.name}
+                      </Link>
+                      <a
+                        href={campusLocation(campus.address)}
+                        aria-label={'На Яндекс Картах: ' + campus.address}
+                        className="inline-flex min-h-11 items-center gap-1 rounded-md px-2 font-medium text-accent-foreground underline"
+                      >
+                        Карта <Icon name="external" className="size-4" />
+                      </a>
+                    </>
                   ) : (
                     label
                   )}

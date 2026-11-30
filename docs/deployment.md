@@ -24,7 +24,9 @@
 | `ASSISTANT_ALLOWED_ORIGINS` | Точные HTTPS origin фронтенда через запятую. Для первого выпуска укажи только основной домен Vercel | Да |
 | `NODE_EXTRA_CA_CERTS` | Путь к официальному PEM с цепочкой Минцифры, загруженному через Render Secret Files | Нужен, если цепочки нет в trust store |
 | `ASSISTANT_PREFLIGHT_ON_START` | Временно включает обязательную проверку исходящих запросов из запущенного экземпляра Render, включая OAuth и наличие выбранной модели | На первом согласованном запуске |
-| `LLM_MODEL` | Идентификатор модели | Опционально |
+| `ASSISTANT_ENABLED_MODEL_TIERS`, `ASSISTANT_CHAT_MODEL_TIER`, `ASSISTANT_TOOL_MODEL_TIER` | Разрешённые модели и маршруты текста и инструментов | Опционально, по умолчанию Pro |
+| `ASSISTANT_MODEL_PRO_DAILY_TOKENS`, `ASSISTANT_MODEL_LITE_DAILY_TOKENS` | Дневные бюджеты моделей в пределах общего лимита | Опционально |
+| `LLM_MODEL` | Совместимость с прежним параметром Pro | Устаревающий параметр |
 | `ASSISTANT_TASK_ACTIONS_ENABLED` | Включение согласованных действий через защищённый RPC | Опционально |
 | `ASSISTANT_DAILY_LIMIT`, `ASSISTANT_CHAT_LIMIT`, `ASSISTANT_MESSAGE_LIMIT`, `ASSISTANT_MESSAGE_CHARS`, `ASSISTANT_CONTEXT_MESSAGES`, `ASSISTANT_INPUT_TOKENS`, `ASSISTANT_OUTPUT_TOKENS` | Серверные лимиты. Значения можно понизить относительно встроенных | Опционально |
 | `PORT`, `RENDER_EXTERNAL_HOSTNAME` | Порт и публичное имя сервиса | Выдаёт Render |

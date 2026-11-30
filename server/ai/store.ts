@@ -1,3 +1,4 @@
+import type { AssistantRole } from './access.ts'
 import type { TaskActionRequest } from '../../src/shared/lib/task-action.ts'
 import {
   object,
@@ -26,7 +27,15 @@ export interface ChatStore {
     ownerId: string,
     request: TaskActionRequest,
   ): Promise<AssistantMetadata>
-  begin(ownerId: string, turn: TurnRequest): Promise<Turn>
+  begin(ownerId: string, turn: TurnRequest, role?: AssistantRole): Promise<Turn>
+  quota?(ownerId: string, role: AssistantRole): Promise<number>
+  beginModel?(
+    ownerId: string,
+    attemptId: string,
+    provider: string,
+    model: string,
+    dailyTokens: number,
+  ): Promise<void>
   previous?(
     ownerId: string,
     turn: TurnRequest,
@@ -39,6 +48,7 @@ export interface ChatStore {
     status: FinalStatus,
     text: string,
     metadata?: AssistantMetadata,
+    actualTokens?: number,
   ): Promise<void>
 }
 
@@ -51,7 +61,10 @@ export interface PreviousTurn {
 interface StoreConfig {
   supabaseUrl: URL
   secretKey: string
-  dailyLimit: number
+  dailyLimits: Record<AssistantRole, number>
+  globalDailyLimit: number
+  globalTokenLimit: number
+  tokenReservation: number
   chatLimit: number
   messageLimit: number
   contextLimit: number
@@ -62,6 +75,9 @@ const rejected = [
   'invalid_request',
   'rate_limited',
   'quota_exceeded',
+  'server_quota_exceeded',
+  'model_quota_exceeded',
+  'queue_full',
   'chat_limit',
   'message_limit',
 ] as const
@@ -89,7 +105,6 @@ export function createChatStore(config: StoreConfig): ChatStore {
   async function rpc(
     name: string,
     payload: Record<string, unknown>,
-    optional = false,
   ): Promise<unknown> {
     let response: Response
     let result: unknown
@@ -112,14 +127,6 @@ export function createChatStore(config: StoreConfig): ChatStore {
       throw new ChatError('storage_unavailable')
     }
     if (!response.ok) {
-      if (
-        optional &&
-        result &&
-        typeof result === 'object' &&
-        'code' in result &&
-        result.code === 'PGRST202'
-      )
-        return undefined
       const message =
         result && typeof result === 'object' && 'message' in result
           ? result.message
@@ -163,8 +170,22 @@ export function createChatStore(config: StoreConfig): ChatStore {
   }
 
   return {
-    async begin(ownerId, turn) {
-      const result = await rpc('begin_chat_turn', {
+    async quota(ownerId, role) {
+      const remaining = await rpc('get_assistant_quota', {
+        p_owner: ownerId,
+        p_daily_limit: config.dailyLimits[role],
+      })
+      if (
+        typeof remaining !== 'number' ||
+        !Number.isInteger(remaining) ||
+        remaining < 0 ||
+        remaining > config.dailyLimits[role]
+      )
+        throw new ChatError('storage_unavailable')
+      return remaining
+    },
+    async begin(ownerId, turn, role = 'owner') {
+      const result = await rpc('begin_assistant_turn', {
         p_owner: ownerId,
         p_chat: turn.chatId,
         p_new: turn.newChat,
@@ -173,7 +194,10 @@ export function createChatStore(config: StoreConfig): ChatStore {
         p_text: turn.text ?? null,
         p_chat_limit: config.chatLimit,
         p_message_limit: config.messageLimit,
-        p_daily_limit: config.dailyLimit,
+        p_daily_limit: config.dailyLimits[role],
+        p_global_limit: config.globalDailyLimit,
+        p_token_limit: config.globalTokenLimit,
+        p_token_reservation: config.tokenReservation,
         p_context_limit: config.contextLimit,
       })
       if (!result || typeof result !== 'object')
@@ -213,6 +237,17 @@ export function createChatStore(config: StoreConfig): ChatStore {
           metadata = readAssistantMetadata(answer.assistant_metadata)
       }
       return { run, chatId, answerId, text, status, history, metadata }
+    },
+    async beginModel(ownerId, attemptId, provider, model, dailyTokens) {
+      const saved = await rpc('begin_assistant_model', {
+        p_owner: ownerId,
+        p_attempt: attemptId,
+        p_provider: provider,
+        p_model: model,
+        p_reservation: config.tokenReservation,
+        p_token_limit: dailyTokens,
+      })
+      if (saved !== true) throw new ChatError('provider_unavailable')
     },
     async decideTaskAction(ownerId, request) {
       const result = await rpc('decide_assistant_task_action', {
@@ -256,7 +291,15 @@ export function createChatStore(config: StoreConfig): ChatStore {
         metadata: readAssistantMetadata(answer.assistant_metadata),
       }
     },
-    async finish(ownerId, turn, answerId, status, text, metadata) {
+    async finish(
+      ownerId,
+      turn,
+      answerId,
+      status,
+      text,
+      metadata,
+      actualTokens,
+    ) {
       const payload = {
         p_owner: ownerId,
         p_chat: turn.chatId,
@@ -265,13 +308,11 @@ export function createChatStore(config: StoreConfig): ChatStore {
         p_status: status,
         p_text: text,
       }
-      const saved = metadata
-        ? ((await rpc(
-            'finish_chat_turn_with_metadata',
-            { ...payload, p_metadata: metadata },
-            true,
-          )) ?? (await rpc('finish_chat_turn', payload)))
-        : await rpc('finish_chat_turn', payload)
+      const saved = await rpc('finish_assistant_turn_with_usage', {
+        ...payload,
+        p_metadata: metadata ?? null,
+        p_actual_tokens: actualTokens ?? null,
+      })
       if (saved !== true) throw new ChatError('storage_unavailable')
     },
   }

@@ -1,0 +1,233 @@
+import { useRef } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { assistantApiOrigin } from '@/shared/config/assistant-api'
+import {
+  scheduleImportModes,
+  type GroupScheduleStatus,
+  type ScheduleModeStatus,
+} from '@/shared/lib/schedule-import'
+import { universityLinks } from '@/shared/lib/university-links'
+import { Button } from '@/shared/ui/button'
+
+const origin = assistantApiOrigin(import.meta.env.VITE_ASSISTANT_API_URL) ?? ''
+const statuses = new Set([
+  'loading',
+  'available',
+  'stale',
+  'unavailable',
+  'missing',
+])
+const syncDate = new Intl.DateTimeFormat('ru-RU', {
+  timeZone: 'Europe/Moscow',
+  dateStyle: 'short',
+  timeStyle: 'short',
+})
+const captions = { regular: 'Обычное расписание', session: 'Расписание сессии' }
+const messages = {
+  loading: 'загружается',
+  available: 'доступно',
+  stale: 'данные устарели',
+  unavailable: 'источник недоступен',
+  missing: 'в источнике пока нет расписания',
+}
+
+function isModeStatus(value: unknown): value is ScheduleModeStatus {
+  return Boolean(
+    value &&
+    typeof value === 'object' &&
+    'status' in value &&
+    typeof value.status === 'string' &&
+    statuses.has(value.status) &&
+    (!('syncedAt' in value) ||
+      (typeof value.syncedAt === 'string' &&
+        Number.isFinite(Date.parse(value.syncedAt)))) &&
+    (!('sourceUnavailable' in value) ||
+      typeof value.sourceUnavailable === 'boolean'),
+  )
+}
+
+async function requestStatus(
+  groupId: string,
+  token: string,
+  refresh: boolean,
+  signal: AbortSignal,
+) {
+  const response = await fetch(origin + '/api/schedule/import', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: 'Bearer ' + token,
+    },
+    body: JSON.stringify({ groupId, refresh }),
+    signal: AbortSignal.any([signal, AbortSignal.timeout(100_000)]),
+    cache: 'no-store',
+    redirect: 'error',
+    credentials: 'omit',
+  })
+  if (!response.ok) {
+    const problem: unknown = await response.json().catch(() => null)
+    if (
+      response.status === 503 &&
+      problem &&
+      typeof problem === 'object' &&
+      'code' in problem &&
+      problem.code === 'missing_configuration'
+    )
+      return null
+    throw new Error('Не удалось проверить расписание.')
+  }
+  const result: unknown = await response.json()
+  if (
+    !result ||
+    typeof result !== 'object' ||
+    !('regular' in result) ||
+    !('session' in result) ||
+    !isModeStatus(result.regular) ||
+    !isModeStatus(result.session)
+  )
+    throw new Error('Не удалось проверить расписание.')
+  return { regular: result.regular, session: result.session }
+}
+
+export function GroupScheduleImport({
+  viewer,
+  groupId,
+  token,
+  visible,
+}: {
+  viewer?: string
+  groupId?: string | null
+  token?: string
+  visible: boolean
+}) {
+  const scope = viewer + ':' + groupId
+  const manual = useRef<string | null>(null)
+  const key = ['schedule-import', viewer, groupId] as const
+  const query = useQuery<GroupScheduleStatus | null>({
+    queryKey: key,
+    enabled: Boolean(viewer && groupId && token),
+    staleTime: 5 * 60_000,
+    refetchOnReconnect: false,
+    retry: false,
+    refetchInterval: ({ state }) =>
+      !state.error &&
+      scheduleImportModes.some(
+        (mode) => state.data?.[mode].status === 'loading',
+      )
+        ? 3_000
+        : false,
+    async queryFn({ signal, client }) {
+      if (!viewer || !groupId || !token) return null
+      const refresh = manual.current === scope
+      manual.current = null
+      const previous = client.getQueryData<GroupScheduleStatus | null>(key)
+      const result = await requestStatus(groupId, token, refresh, signal)
+      signal.throwIfAborted()
+      if (
+        result &&
+        scheduleImportModes.some(
+          (mode) =>
+            result[mode].syncedAt &&
+            result[mode].syncedAt !== previous?.[mode].syncedAt,
+        )
+      ) {
+        void client.invalidateQueries({
+          queryKey: ['schedule', viewer],
+          predicate: ({ queryKey }) =>
+            queryKey.some(
+              (part) =>
+                part === groupId ||
+                (part !== null &&
+                  typeof part === 'object' &&
+                  'groupId' in part &&
+                  part.groupId === groupId),
+            ),
+        })
+      }
+      return result
+    },
+  })
+
+  if (!visible || !viewer || !groupId || !token || query.data === null)
+    return null
+  const data = query.data
+  const checking =
+    query.isFetching ||
+    Boolean(
+      query.data &&
+      scheduleImportModes.some(
+        (mode) => query.data?.[mode].status === 'loading',
+      ),
+    )
+  const retry =
+    query.isError ||
+    Boolean(
+      query.data &&
+      scheduleImportModes.some(
+        (mode) => query.data?.[mode].status !== 'available',
+      ),
+    )
+
+  return (
+    <aside
+      aria-label="Доступность расписания"
+      className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-border bg-surface px-3 py-2 text-sm text-muted-foreground"
+    >
+      <div role="status" className="min-w-0 flex-1">
+        {!query.data && query.isFetching && <p>Загружаем расписание группы…</p>}
+        {query.isError && (
+          <p>
+            Не удалось проверить обновления.{' '}
+            <a className="underline" href={universityLinks.schedule}>
+              Официальное расписание
+            </a>
+          </p>
+        )}
+        {data &&
+          scheduleImportModes.map((mode) => {
+            const { status, syncedAt, sourceUnavailable } = data[mode]
+            return (
+              <p key={mode}>
+                {captions[mode]} · {messages[status]}
+                {sourceUnavailable && status !== 'unavailable'
+                  ? ', источник недоступен'
+                  : ''}
+                {syncedAt && (
+                  <span>
+                    {' '}
+                    · обновлено {syncDate.format(new Date(syncedAt))} МСК
+                  </span>
+                )}
+                {status !== 'available' && status !== 'loading' && (
+                  <>
+                    {' · '}
+                    <a
+                      className="underline"
+                      href={
+                        universityLinks.schedule +
+                        (mode === 'session' ? 'session' : '')
+                      }
+                    >
+                      На сайте университета
+                    </a>
+                  </>
+                )}
+              </p>
+            )
+          })}
+      </div>
+      {retry && (
+        <Button
+          variant="outline"
+          disabled={checking && !query.isError}
+          onClick={() => {
+            manual.current = scope
+            void query.refetch()
+          }}
+        >
+          Повторить загрузку
+        </Button>
+      )}
+    </aside>
+  )
+}

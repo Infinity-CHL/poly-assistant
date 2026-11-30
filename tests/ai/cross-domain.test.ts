@@ -262,11 +262,11 @@ test('ближайшая пара сопоставляется с корпусо
       '',
     /Корчагина, 22/,
   )
-  assert.match(
-    next?.metadata?.blocks.find((block) => block.type === 'campus')
-      ?.routeHref ?? '',
-    /maps\/dir\//,
-  )
+  const campus = next?.metadata?.blocks.find((block) => block.type === 'campus')
+  assert(campus?.routeHref)
+  const route = new URL(campus.routeHref)
+  assert.equal(route.origin, 'https://yandex.ru')
+  assert.equal(route.searchParams.get('rtext'), '~' + campus.summary)
   const day = await run('Нужно ли мне завтра менять корпус?')
   assert.match(day?.text ?? '', /потребуется переход/)
   assert.equal(

@@ -40,7 +40,7 @@ export default defineConfig(({ command, mode }) => {
         deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/server/**'],
       },
       proxy: {
-        '^/api/assistant(?:/|$)': {
+        '^/api/(?:assistant|schedule)(?:/|$)': {
           target: 'http://127.0.0.1:' + port,
           changeOrigin: true,
         },

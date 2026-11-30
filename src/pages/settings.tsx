@@ -1,11 +1,21 @@
-import { useId } from 'react'
+import { useId, useState } from 'react'
 import { version } from '../../package.json'
 import { InstallEntry } from '@/features/pwa-install'
 import { brand } from '@/shared/config/brand'
 import { useTheme } from '@/shared/theme/theme-context'
 import { Icon } from '@/shared/ui/icon'
-import { Card } from '@/shared/ui/surfaces'
+import { Button } from '@/shared/ui/button'
+import { Badge, Card } from '@/shared/ui/surfaces'
 import { ThemeSwitcher } from '@/shared/ui/theme-switcher'
+
+const feedbackEmail = 'javohir.dev.19@gmail.com'
+const feedbackTopics = [
+  ['Сообщить об ошибке', 'Поли: сообщение об ошибке'],
+  ['Предложить идею', 'Поли: идея для приложения'],
+  ['Оставить отзыв', 'Поли: отзыв'],
+  ['Рекламное сотрудничество', 'Поли: рекламное сотрудничество'],
+  ['Коммерческие предложения', 'Поли: коммерческое предложение'],
+] as const
 
 const team = [
   ['Миржалилов Жавохир', 'Архитектура и разработка SPA'],
@@ -51,6 +61,60 @@ function Preference({
         className="size-5 shrink-0 accent-primary focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-focus"
       />
     </label>
+  )
+}
+
+function FeedbackSection() {
+  const [copyStatus, setCopyStatus] = useState('')
+
+  async function copyAddress() {
+    setCopyStatus('')
+    try {
+      await navigator.clipboard.writeText(feedbackEmail)
+      setCopyStatus('Адрес скопирован.')
+    } catch {
+      setCopyStatus(
+        'Не удалось скопировать адрес. Его можно выделить и скопировать вручную.',
+      )
+    }
+  }
+
+  return (
+    <details className="motion-disclosure">
+      <summary className="cursor-pointer py-3 font-semibold">
+        Обратная связь и сотрудничество
+      </summary>
+      <div className="space-y-2 pb-3">
+        <ul className="grid gap-x-4 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
+          {feedbackTopics.map(([label, subject]) => (
+            <li key={label}>
+              <a
+                href={
+                  'mailto:' +
+                  feedbackEmail +
+                  '?subject=' +
+                  encodeURIComponent(subject)
+                }
+                className="inline-flex min-h-11 items-center font-medium text-accent-foreground underline underline-offset-4"
+              >
+                {label}
+              </a>
+            </li>
+          ))}
+        </ul>
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="wrap-anywhere text-muted-foreground">
+            {feedbackEmail}
+          </span>
+          <Button variant="outline" onClick={() => void copyAddress()}>
+            <Icon name="copy" className="size-4" /> Скопировать адрес
+          </Button>
+        </div>
+        <p role="status" className="text-sm text-muted-foreground empty:hidden">
+          {copyStatus}
+        </p>
+      </div>
+    </details>
   )
 }
 
@@ -118,24 +182,23 @@ export default function SettingsPage() {
               </p>
             </div>
           </details>
-          <section className="space-y-1 py-3">
-            <h3 className="font-semibold">Обратная связь</h3>
-            <p className="text-muted-foreground">
-              Канал обратной связи пока не указан.
-            </p>
-          </section>
+          <FeedbackSection />
           <details className="motion-disclosure">
             <summary className="cursor-pointer py-3 font-semibold">
               О приложении
             </summary>
             <div className="space-y-3 pb-2 text-muted-foreground">
               <p>
-                <strong className="text-foreground">
-                  {brand.displayName} · {brand.fullName}
-                </strong>
+                <span className="inline-flex flex-wrap items-center gap-2">
+                  <strong className="text-foreground">
+                    {brand.displayName} · {brand.fullName}
+                  </strong>
+                  <Badge tone="brand">Beta</Badge>
+                </span>
                 <br />
                 Версия {version}
               </p>
+              <p>{brand.betaNotice}</p>
               <p>
                 Учебный проект Московского Политеха. Поли помогает студентам
                 следить за расписанием и задачами, находить корпуса и получать

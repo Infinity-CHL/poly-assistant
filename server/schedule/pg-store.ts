@@ -8,6 +8,7 @@ import type { Lesson, Location, NormalizedSchedule } from './normalize.ts'
 import {
   compareSchedule,
   type ScheduleStore,
+  detectMissingLessonSignals,
   type StoredLesson,
   type SyncResult,
 } from './synchronize.ts'
@@ -187,6 +188,7 @@ export class PgScheduleStore implements ScheduleStore {
       const hold = async (
         code: string,
         missing: StoredLesson[] = [],
+        added: Lesson[] = [],
       ): Promise<SyncResult> => {
         const log = await this.log(
           target,
@@ -197,14 +199,17 @@ export class PgScheduleStore implements ScheduleStore {
           0,
           code,
         )
+        const signals = detectMissingLessonSignals(missing, added)
         for (const entry of missing) {
+          const signal = signals.get(entry.id)
           await this.history(
             target,
             log.id,
             entry.id,
             'source_missing',
             entry.lesson,
-            null,
+            signal?.kind === 'possible_reschedule' ? signal.replacement : null,
+            signal?.kind,
           )
         }
         return { status: 'held', code, ...summary, missing: missing.length }
@@ -237,6 +242,7 @@ export class PgScheduleStore implements ScheduleStore {
         return hold(
           changes.ambiguous ? 'ambiguous_change' : 'missing_unverified',
           changes.missing,
+          changes.added,
         )
       }
 
@@ -464,6 +470,7 @@ export class PgScheduleStore implements ScheduleStore {
     kind: 'changed' | 'source_missing',
     before: Lesson,
     after: Lesson | null,
+    candidateKind?: string,
   ) {
     await this.db.query(
       `insert into public.schedule_lesson_changes
@@ -476,7 +483,9 @@ export class PgScheduleStore implements ScheduleStore {
         target.groupId,
         kind,
         historyValues(before),
-        historyValues(after),
+        candidateKind
+          ? { ...historyValues(after), candidateKind, confirmed: false }
+          : historyValues(after),
       ],
     )
   }

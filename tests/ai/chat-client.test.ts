@@ -3,6 +3,7 @@ import { assistantApiOrigin } from '../../src/shared/config/assistant-api.ts'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
+  loadAssistantQuota,
   stopAnswer,
   streamAnswer,
   type TurnRequest,
@@ -191,4 +192,37 @@ test('production accepts only an HTTPS origin and warms Render without JWT or PO
     name: 'AbortError',
   })
   assert.equal(fetch.mock.callCount(), 1)
+})
+
+test('client reads an interrupted queued turn and validates the authenticated quota response', async (t) => {
+  let remaining = 9
+  t.mock.method(
+    globalThis,
+    'fetch',
+    async (url: string, init?: RequestInit) => {
+      assert.equal(
+        new Headers(init?.headers).get('Authorization'),
+        'Bearer token',
+      )
+      if (url === '/api/assistant/quota') return Response.json({ remaining })
+      assert.equal(url, '/api/assistant/chat')
+      return new Response(
+        'data: {"type":"queued"}\n\ndata: {"type":"end","status":"interrupted"}\n\n',
+        {
+          headers: { 'Content-Type': 'text/event-stream' },
+        },
+      )
+    },
+  )
+  const signal = new AbortController().signal
+  const events = await Array.fromAsync(streamAnswer(turn, 'token', signal))
+  assert.deepEqual(events, [
+    { type: 'queued' },
+    { type: 'end', status: 'interrupted' },
+  ])
+  assert.equal(await loadAssistantQuota('token', signal), 9)
+  remaining = -1
+  await assert.rejects(loadAssistantQuota('token', signal), {
+    code: 'storage_unavailable',
+  })
 })

@@ -83,13 +83,4 @@ export function campusCodeForRoom(label: string) {
   return prefix ? campusesByPrefix[prefix] : undefined
 }
 
-export function campusLocation(address: string, route = false) {
-  const url = new URL(
-    route
-      ? 'https://www.google.com/maps/dir/'
-      : 'https://www.google.com/maps/search/',
-  )
-  url.searchParams.set('api', '1')
-  url.searchParams.set(route ? 'destination' : 'query', address)
-  return url.href
-}
+export { yandexMapsLink as campusLocation } from '../../../shared/lib/yandex-maps.ts'
