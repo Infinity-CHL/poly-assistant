@@ -7,6 +7,7 @@ import {
 } from '../../src/shared/lib/release-version.ts'
 
 export const projectRef = 'hstvofipasoatdcechdq'
+export const poolerHost = 'aws-1-eu-west-1.pooler.supabase.com'
 
 export function migrationPlan() {
   const policy = JSON.parse(
@@ -53,21 +54,33 @@ export function migrationPlan() {
   return { staged, eligible }
 }
 
-export function previewMigrations(output: string, eligible: string[]) {
-  // Supabase CLI 3.4 prints progress followed by the JSON result.
+export function previewMigrations(
+  output: string,
+  eligible: string[],
+  usePooler = false,
+) {
   const line = output
     .split(/\r?\n/)
     .reverse()
     .find((entry) => entry.trim().startsWith('{'))
+
   const result = line ? JSON.parse(line) : null
+
   const migrations =
     result?.migrations ?? (result?.upToDate === true ? [] : null)
   const seeds = result?.seeds ?? (result?.upToDate === true ? [] : null)
   const roles = result?.roles ?? (result?.upToDate === true ? [] : null)
+
+  const targetValid = usePooler
+    ? result?.target?.kind === 'db-url' &&
+      result.target.host === poolerHost &&
+      result.target.port === 5432
+    : result?.target?.project_ref === projectRef &&
+      result.target.environment === 'production'
+
   if (
     result?.dryRun !== true ||
-    result.target?.project_ref !== projectRef ||
-    result.target?.environment !== 'production' ||
+    !targetValid ||
     !Array.isArray(migrations) ||
     !Array.isArray(seeds) ||
     seeds.length ||
@@ -79,6 +92,7 @@ export function previewMigrations(output: string, eligible: string[]) {
     throw new Error(
       'Unexpected target, history or unapproved production migrations',
     )
+
   return migrations as string[]
 }
 
