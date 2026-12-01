@@ -557,7 +557,13 @@ async function main() {
       async promote(deployment) {
         await checkHead()
         if (!(await activeMarker(frontend)))
-          vercelCli(['promote', deployment, '--yes'])
+          vercelCli([
+            'promote',
+            deployment,
+            '--yes',
+            '--scope',
+            'javohir-s-projects6',
+          ])
       },
       async smoke() {
         await poll(() => checkFrontend(frontend, false), 180_000)
