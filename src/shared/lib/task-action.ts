@@ -1,3 +1,8 @@
+import { readUuid, validTimestamp } from './data-validation.ts'
+import { isTaskPriority, isTaskStatus, readTaskTitle } from './task-values.ts'
+
+export { uuidPattern } from './data-validation.ts'
+
 export const taskActionKinds = [
   'create_task',
   'update_task',
@@ -32,32 +37,21 @@ export interface TaskAction {
   after: TaskActionValues | null
 }
 
-export const uuidPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
-
 function record(value: unknown) {
   return value && typeof value === 'object' && !Array.isArray(value)
     ? (value as Record<string, unknown>)
     : {}
 }
 
-function timestamp(value: unknown): value is string {
-  return (
-    typeof value === 'string' &&
-    value.length <= 35 &&
-    Number.isFinite(Date.parse(value))
-  )
-}
-
 function values(value: unknown): TaskActionValues | null | undefined {
   if (value === null) return null
-  const { title, dueAt, priority, status } = record(value)
+  const { title: input, dueAt, priority, status } = record(value)
+  const title = readTaskTitle(input)
   if (
-    typeof title !== 'string' ||
-    !title.trim() ||
-    Array.from(title).length > 240 ||
-    (dueAt !== null && !timestamp(dueAt)) ||
-    (priority !== 'low' && priority !== 'normal' && priority !== 'high') ||
-    (status !== 'pending' && status !== 'completed')
+    title === null ||
+    (dueAt !== null && !validTimestamp(dueAt)) ||
+    !isTaskPriority(priority) ||
+    !isTaskStatus(status)
   )
     return undefined
   return { title, dueAt, priority, status }
@@ -65,18 +59,18 @@ function values(value: unknown): TaskActionValues | null | undefined {
 
 export function readTaskAction(value: unknown): TaskAction | undefined {
   const {
-    id,
+    id: rawId,
     kind,
     state,
     expiresAt,
     before: rawBefore,
     after: rawAfter,
   } = record(value)
+  const id = readUuid(rawId)
   const before = values(rawBefore)
   const after = values(rawAfter)
   if (
-    typeof id !== 'string' ||
-    !uuidPattern.test(id) ||
+    id === null ||
     (kind !== 'create_task' &&
       kind !== 'update_task' &&
       kind !== 'complete_task' &&
@@ -86,7 +80,7 @@ export function readTaskAction(value: unknown): TaskAction | undefined {
       state !== 'cancelled' &&
       state !== 'failed' &&
       state !== 'expired') ||
-    !timestamp(expiresAt) ||
+    !validTimestamp(expiresAt) ||
     before === undefined ||
     after === undefined ||
     (kind === 'create_task' ? before !== null : before === null) ||

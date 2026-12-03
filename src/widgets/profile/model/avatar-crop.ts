@@ -28,7 +28,21 @@ export function cropSquare(width: number, height: number, crop: Crop) {
   return { size, x: clamp(crop.x, width), y: clamp(crop.y, height) }
 }
 
+export function validAvatarDimensions(width: number, height: number) {
+  return (
+    Number.isInteger(width) &&
+    Number.isInteger(height) &&
+    width > 0 &&
+    height > 0 &&
+    width <= 16_384 &&
+    height <= 16_384 &&
+    width * height <= 64_000_000
+  )
+}
+
 export function compressAvatar(image: HTMLImageElement, crop: Crop) {
+  if (!validAvatarDimensions(image.naturalWidth, image.naturalHeight))
+    throw new Error('Слишком большое или повреждённое изображение.')
   const square = cropSquare(image.naturalWidth, image.naturalHeight, crop)
   const canvas = document.createElement('canvas')
   canvas.width = canvas.height = avatarOutputSize
@@ -50,7 +64,8 @@ export function compressAvatar(image: HTMLImageElement, crop: Crop) {
   return new Promise<Blob>((resolve, reject) => {
     canvas.toBlob(
       (blob) => {
-        if (blob?.type === 'image/jpeg' && blob.size <= 524288) resolve(blob)
+        if (blob?.type === 'image/jpeg' && blob.size > 0 && blob.size <= 524288)
+          resolve(blob)
         else reject(new Error('Не удалось сжать фотографию.'))
       },
       'image/jpeg',

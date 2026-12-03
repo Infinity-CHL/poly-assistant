@@ -22,7 +22,11 @@ test('credentials and return routes are validated', () => {
   assert.equal(validPassword('short'), false)
   assert.equal(validPassword('ёж'.repeat(30)), false)
   assert.equal(validPassword('password-1'), true)
-  assert.equal(safeDestination('/assistant/abc-123?x=1'), '/assistant/abc-123')
+  assert.equal(safeDestination('/assistant/abc-123?x=1'), '/')
+  assert.equal(
+    safeDestination('/assistant/11111111-1111-4111-8111-111111111111?x=1'),
+    '/assistant/11111111-1111-4111-8111-111111111111',
+  )
   for (const route of [
     '//example.invalid',
     'https://example.invalid',
@@ -63,7 +67,13 @@ test('guards handle startup, errors, onboarding, recovery and completed profiles
     'reset',
   )
   assert.equal(isComplete(null), false)
-  assert.equal(isComplete({ display_name: 'Тест', group_id: '42' }), true)
+  assert.equal(
+    isComplete({
+      display_name: 'Тест',
+      group_id: '11111111-1111-4111-8111-111111111111',
+    }),
+    true,
+  )
 })
 
 test('initial SDK session, refresh, recovery and logout preserve account boundaries', () => {
@@ -92,6 +102,7 @@ test('auth service uses SDK operations and keeps recovery responses neutral', as
   })
   const calls: unknown[] = []
   const denied = { code: 'invalid_credentials' }
+  let resetError: { code: string; status?: number } = { code: 'user_not_found' }
   const client = {
     auth: {
       signUp: async (input: unknown) => {
@@ -107,7 +118,7 @@ test('auth service uses SDK operations and keeps recovery responses neutral', as
         return { error: null }
       },
       resetPasswordForEmail: async () => ({
-        error: { code: 'user_not_found' },
+        error: resetError,
       }),
       resend: async (input: unknown) => {
         calls.push(input)
@@ -183,6 +194,12 @@ test('auth service uses SDK operations and keeps recovery responses neutral', as
       email: 'student@example.invalid',
       token: '123456',
     })
+    await assert.rejects(service.exchange('bad/code'))
+    resetError = { code: 'unexpected_failure', status: 503 }
+    await assert.rejects(
+      service.requestReset('good@example.invalid'),
+      resetError,
+    )
     await service.exchange('test-code')
     await service.updatePassword('updated-password')
     await service.signOut()

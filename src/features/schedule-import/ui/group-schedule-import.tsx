@@ -94,11 +94,13 @@ export function GroupScheduleImport({
   groupId,
   token,
   visible,
+  showSourceLinks = true,
 }: {
   viewer?: string
   groupId?: string | null
   token?: string
   visible: boolean
+  showSourceLinks?: boolean
 }) {
   const scope = viewer + ':' + groupId
   const manual = useRef<string | null>(null)
@@ -177,10 +179,15 @@ export function GroupScheduleImport({
         {!query.data && query.isFetching && <p>Загружаем расписание группы…</p>}
         {query.isError && (
           <p>
-            Не удалось проверить обновления.{' '}
-            <a className="underline" href={universityLinks.schedule}>
-              Официальное расписание
-            </a>
+            Не удалось проверить обновления.
+            {showSourceLinks && (
+              <>
+                {' '}
+                <a className="underline" href={universityLinks.schedule}>
+                  Официальное расписание
+                </a>
+              </>
+            )}
           </p>
         )}
         {data &&
@@ -198,20 +205,22 @@ export function GroupScheduleImport({
                     · обновлено {syncDate.format(new Date(syncedAt))} МСК
                   </span>
                 )}
-                {status !== 'available' && status !== 'loading' && (
-                  <>
-                    {' · '}
-                    <a
-                      className="underline"
-                      href={
-                        universityLinks.schedule +
-                        (mode === 'session' ? 'session' : '')
-                      }
-                    >
-                      На сайте университета
-                    </a>
-                  </>
-                )}
+                {showSourceLinks &&
+                  status !== 'available' &&
+                  status !== 'loading' && (
+                    <>
+                      {' · '}
+                      <a
+                        className="underline"
+                        href={
+                          universityLinks.schedule +
+                          (mode === 'session' ? 'session' : '')
+                        }
+                      >
+                        На сайте университета
+                      </a>
+                    </>
+                  )}
               </p>
             )
           })}

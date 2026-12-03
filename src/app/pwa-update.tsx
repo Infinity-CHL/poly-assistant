@@ -141,6 +141,11 @@ export function PwaUpdate() {
 
   return (
     <>
+      <p aria-live="polite" aria-atomic="true" className="sr-only">
+        {available
+          ? 'Доступно обновление приложения ' + latest.version + '.'
+          : ''}
+      </p>
       {available && (
         <aside
           className="pwa-update rounded-lg border border-border bg-surface p-3 shadow-sm"

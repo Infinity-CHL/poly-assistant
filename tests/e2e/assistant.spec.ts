@@ -1,0 +1,276 @@
+import type { Page } from '@playwright/test'
+import { test, expect } from './fixtures'
+import { scanAccessibility } from './axe'
+import { existingChat, firstId, friendChat, sessionFor } from './data'
+import type {
+  TaskAction,
+  TaskActionKind,
+  TaskActionValues,
+} from '../../src/shared/lib/task-action'
+
+const chatInput = (page: Page) =>
+  page.getByRole('textbox', { name: 'Сообщение Поли' })
+const send = (page: Page) =>
+  page.getByRole('button', { name: 'Отправить сообщение' })
+async function say(page: Page, text: string) {
+  await chatInput(page).fill(text)
+  await send(page).click()
+}
+
+test('invalid chat is local and a valid foreign chat is unavailable', async ({
+  page,
+  qa,
+}) => {
+  await qa.useSession()
+  await page.goto('/assistant/invalid-id')
+  await expect(page.getByText('Некорректная ссылка на диалог')).toBeVisible()
+  expect((await qa.state()).historyReads).toBe(0)
+  await page.goto('/assistant/' + friendChat)
+  await expect(page.getByText('Диалог не найден.')).toBeVisible()
+  await expect(page.getByText('История второго аккаунта')).toHaveCount(0)
+  await expect(chatInput(page)).toBeDisabled()
+})
+
+test('starts a dialog, streams an observable partial answer, persists history and switches dialogs', async ({
+  page,
+  qa,
+}) => {
+  await qa.useSession()
+  await qa.state({ ai: 'hold' })
+  await page.goto('/assistant')
+  await expect(page.getByText('Запросов на сегодня: 7')).toBeVisible()
+  await say(page, 'QA новый диалог')
+  await expect(page).toHaveURL(/\/assistant\/[a-f0-9-]{36}$/)
+  const created = new URL(page.url()).pathname
+  await expect(page.getByText('Первая часть.', { exact: false })).toBeVisible()
+  await expect(
+    page.getByRole('status').filter({ hasText: 'Поли формирует ответ.' }),
+  ).toHaveCount(1)
+  await expect(
+    page.getByRole('status').filter({ hasText: 'Первая часть.' }),
+  ).toHaveCount(0)
+  await expect(
+    page.getByText('Учебный mock-ответ.', { exact: false }),
+  ).toHaveCount(0)
+  await page.getByRole('button', { name: 'Остановить генерацию' }).click()
+  await expect(send(page)).toBeVisible()
+  await page.reload()
+  await expect(page.getByText('Первая часть.', { exact: false })).toBeVisible()
+  await page.getByRole('button', { name: 'Диалог Альфы', exact: true }).click()
+  await expect(page).toHaveURL(new RegExp(existingChat + '$'))
+  await expect(page.getByText('История первого аккаунта')).toBeVisible()
+  await page.goto(created)
+  await expect(page.getByText('Первая часть.', { exact: false })).toBeVisible()
+})
+
+test('long draft has a bound and network retry does not regenerate automatically', async ({
+  page,
+  qa,
+}) => {
+  await qa.useSession()
+  await qa.state({ ai: 'network' })
+  await page.goto('/assistant')
+  await chatInput(page).fill('Я'.repeat(4100))
+  expect((await chatInput(page).inputValue()).length).toBeLessThanOrEqual(4000)
+  await say(page, 'Проверка сетевой ошибки')
+  const retry = page.getByRole('button', {
+    name: 'Повторить запрос',
+    exact: true,
+  })
+  await expect(retry).toBeVisible()
+  expect((await qa.state()).assistantCalls).toBe(1)
+  await retry.click()
+  await expect(
+    page.getByText('Учебный mock-ответ.', { exact: false }),
+  ).toBeVisible()
+  await expect(
+    page.getByRole('status').filter({ hasText: 'Ответ Поли готов.' }),
+  ).toHaveCount(1)
+  expect((await qa.state()).assistantCalls).toBe(2)
+})
+
+test('server and generation errors remain understandable', async ({
+  page,
+  qa,
+}) => {
+  await qa.useSession()
+  await qa.state({ ai: 'down' })
+  await page.goto('/assistant')
+  await say(page, 'Первый сбой QA')
+  await expect(
+    page.getByText(/Поли временно не может ответить/).first(),
+  ).toBeVisible()
+  await qa.state({ ai: 'generation-error' })
+  await say(page, 'Второй сбой QA')
+  await expect.poll(async () => (await qa.state()).assistantCalls).toBe(2)
+  await expect(
+    page.getByText(/Поли временно не может ответить/).first(),
+  ).toBeVisible()
+  await expect(send(page)).toBeVisible()
+})
+
+test('voice mock inserts recognized text without sending a chat request', async ({
+  page,
+  context,
+  qa,
+}) => {
+  await qa.useSession()
+  await context.addInitScript(() => {
+    class MockRecognition {
+      onstart: (() => void) | null = null
+      onend: (() => void) | null = null
+      onresult: ((event: object) => void) | null = null
+      start() {
+        this.onstart?.()
+        setTimeout(() => {
+          this.onresult?.({
+            resultIndex: 0,
+            results: [
+              { isFinal: true, 0: { transcript: 'QA диктовка' }, length: 1 },
+            ],
+          })
+          this.onend?.()
+        }, 20)
+      }
+      stop() {
+        this.onend?.()
+      }
+      abort() {
+        this.onend?.()
+      }
+    }
+    Object.defineProperty(globalThis, 'SpeechRecognition', {
+      value: MockRecognition,
+      configurable: true,
+    })
+  })
+  await page.goto('/assistant')
+  await page.getByRole('button', { name: 'Голосовой ввод' }).click()
+  await page.getByRole('button', { name: 'Начать диктовку' }).click()
+  await expect(chatInput(page)).toHaveValue('QA диктовка')
+  expect((await qa.state()).assistantCalls).toBe(0)
+})
+
+const taskValue: TaskActionValues = {
+  title: 'Личная задача Альфы',
+  dueAt: null,
+  priority: 'normal',
+  status: 'pending',
+}
+for (const [kind, label] of [
+  ['create_task', 'Создать задачу'],
+  ['update_task', 'Изменить задачу'],
+  ['complete_task', 'Завершить задачу'],
+  ['delete_task', 'Удалить задачу'],
+] as const satisfies readonly [TaskActionKind, string][]) {
+  test(
+    'Action Calling validates owner and confirms ' + kind + ' once',
+    async ({ page, qa, context }) => {
+      await qa.useSession()
+      const phase: TaskAction = {
+        id: 'a1111111-1111-4111-8111-111111111111',
+        kind,
+        state: 'awaiting_confirmation',
+        expiresAt: new Date(Date.now() + 3600_000).toISOString(),
+        before: kind === 'create_task' ? null : taskValue,
+        after:
+          kind === 'delete_task'
+            ? null
+            : {
+                ...taskValue,
+                title:
+                  kind === 'create_task' || kind === 'update_task'
+                    ? 'QA новая задача'
+                    : taskValue.title,
+                status: kind === 'complete_task' ? 'completed' : 'pending',
+              },
+      }
+      await qa.state({ action: phase })
+      await page.goto('/assistant')
+      await say(page, 'Синтетическое предложение ' + kind)
+      const card = page.getByRole('region', { name: label })
+      const confirm = card.getByRole('button', {
+        name: kind === 'delete_task' ? 'Подтвердить удаление' : 'Подтвердить',
+        exact: true,
+      })
+      await expect(confirm).toBeVisible()
+      const { tables } = await qa.state()
+      const chatId = new URL(page.url()).pathname.split('/').at(-1)
+      const answerId = tables.chat_messages?.find(
+        (row) => row.chat_id === chatId && row.role === 'assistant',
+      )?.id
+      const body = {
+        chatId,
+        answerId,
+        actionId: phase.id,
+        decision: kind === 'delete_task' ? 'confirm_delete' : 'confirm',
+      }
+      const denied = await context.request.post(
+        '/api/assistant/actions/decide',
+        {
+          data: body,
+          headers: {
+            Authorization: 'Bearer ' + sessionFor('second').access_token,
+          },
+        },
+      )
+      expect(denied.status()).toBe(404)
+      const invalid = await context.request.post(
+        '/api/assistant/actions/decide',
+        {
+          data: { ...body, actionId: 'invalid' },
+          headers: {
+            Authorization: 'Bearer ' + sessionFor('first').access_token,
+          },
+        },
+      )
+      expect(invalid.status()).toBe(404)
+      if (kind === 'create_task' || kind === 'delete_task')
+        await scanAccessibility(page)
+      await confirm.press('Enter')
+      await expect(card.getByRole('status')).toContainText('Действие выполнено')
+      await expect(card.getByRole('heading', { name: label })).toBeFocused()
+      await context.request.post('/api/assistant/actions/decide', {
+        data: body,
+        headers: {
+          Authorization: 'Bearer ' + sessionFor('first').access_token,
+        },
+      })
+      const result = await qa.state()
+      expect(result.decisions).toBe(1)
+      const rows = result.tables.tasks?.filter(
+        (row) => row.owner_id === firstId,
+      )
+      if (kind === 'delete_task') expect(rows).toEqual([])
+      else
+        expect(rows).toContainEqual(
+          expect.objectContaining({
+            title: phase.after?.title,
+            status: phase.after?.status,
+          }),
+        )
+    },
+  )
+}
+
+test('cancelling Action Calling leaves the task list unchanged', async ({
+  page,
+  qa,
+}) => {
+  await qa.useSession()
+  const phase: TaskAction = {
+    id: 'a1111111-1111-4111-8111-111111111112',
+    kind: 'create_task',
+    state: 'awaiting_confirmation',
+    expiresAt: new Date(Date.now() + 3600_000).toISOString(),
+    before: null,
+    after: { ...taskValue, title: 'QA отмена' },
+  }
+  await qa.state({ action: phase })
+  await page.goto('/assistant')
+  await say(page, 'Синтетическое предложение для отмены')
+  const card = page.getByRole('region', { name: 'Создать задачу' })
+  await card.getByRole('button', { name: 'Отменить' }).click()
+  await expect(card).toContainText('Действие отменено')
+  expect((await qa.state()).decisions).toBe(0)
+})

@@ -64,6 +64,34 @@ function connectionError(stage: Stage, error: unknown) {
   return new GigaChatError(stage, 'сбой соединения при обращении к GigaChat.')
 }
 
+export function readProviderFunction(
+  response: unknown,
+  definitions: readonly { name: string }[],
+  forced?: string,
+) {
+  const { choices } = record(response)
+  const choice = Array.isArray(choices) ? record(choices[0]) : {}
+  if (choice.finish_reason !== 'function_call') return undefined
+  const { name, arguments: raw } = record(record(choice.message).function_call)
+  if (
+    typeof name !== 'string' ||
+    (forced && name !== forced) ||
+    !definitions.some((item) => item.name === name)
+  )
+    return undefined
+  let args: unknown = raw
+  if (typeof raw === 'string') {
+    if (raw.length > 16_384) return undefined
+    try {
+      args = JSON.parse(raw)
+    } catch {
+      return undefined
+    }
+  }
+  if (!args || typeof args !== 'object' || Array.isArray(args)) return undefined
+  return { name, args }
+}
+
 export function createGigaChatClient(config: GigaChatConfig) {
   let token: { value: string; expiresAt: number } | undefined
   let pendingToken: Promise<string> | undefined
@@ -197,18 +225,7 @@ export function createGigaChatClient(config: GigaChatConfig) {
       ),
     )
     reportProviderUsage(response.usage)
-    const choice = Array.isArray(response.choices)
-      ? record(response.choices[0])
-      : {}
-    if (choice.finish_reason !== 'function_call') return undefined
-    const call = record(record(choice.message).function_call)
-    return {
-      name: call.name,
-      args:
-        typeof call.arguments === 'string'
-          ? (JSON.parse(call.arguments) as unknown)
-          : call.arguments,
-    }
+    return readProviderFunction(response, definitions, forced)
   }
 
   return {

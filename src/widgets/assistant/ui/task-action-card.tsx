@@ -67,6 +67,7 @@ export function TaskActionCard({
 }) {
   const now = useMinuteClock()
   const busy = useRef(false)
+  const heading = useRef<HTMLHeadingElement>(null)
   const [processing, setProcessing] = useState(false)
   const [result, setResult] = useState<TaskAction>()
   const [error, setError] = useState(false)
@@ -81,13 +82,19 @@ export function TaskActionCard({
             : action.state))
   const deletion = action.kind === 'delete_task'
 
-  async function submit(decision: TaskActionDecision) {
+  async function submit(
+    decision: TaskActionDecision,
+    trigger: HTMLButtonElement,
+  ) {
     if (busy.current || status !== 'awaiting_confirmation' || !decide) return
     busy.current = true
     setProcessing(true)
     setError(false)
     try {
-      setResult(await decide(decision))
+      const outcome = await decide(decision)
+      if (document.activeElement === trigger)
+        heading.current?.focus({ preventScroll: true })
+      setResult(outcome)
     } catch {
       setError(true)
     } finally {
@@ -100,9 +107,10 @@ export function TaskActionCard({
     <section
       className="assistant-card mt-3 space-y-3"
       aria-label={names[action.kind]}
-      aria-busy={processing}
     >
-      <h3 className="assistant-card-heading">{names[action.kind]}</h3>
+      <h3 ref={heading} tabIndex={-1} className="assistant-card-heading">
+        {names[action.kind]}
+      </h3>
       <div className="grid gap-3 sm:grid-cols-2">
         {action.before && (
           <div>
@@ -131,20 +139,23 @@ export function TaskActionCard({
       )}
       {decide &&
         (status === 'awaiting_confirmation' || status === 'processing') && (
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-2" aria-busy={processing}>
             <Button
               variant={deletion ? 'destructive' : 'default'}
-              disabled={processing}
-              onClick={() =>
-                void submit(deletion ? 'confirm_delete' : 'confirm')
+              aria-disabled={processing || undefined}
+              onClick={(event) =>
+                void submit(
+                  deletion ? 'confirm_delete' : 'confirm',
+                  event.currentTarget,
+                )
               }
             >
               {deletion ? 'Подтвердить удаление' : 'Подтвердить'}
             </Button>
             <Button
               variant="outline"
-              disabled={processing}
-              onClick={() => void submit('cancel')}
+              aria-disabled={processing || undefined}
+              onClick={(event) => void submit('cancel', event.currentTarget)}
             >
               Отменить
             </Button>

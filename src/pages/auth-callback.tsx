@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, Navigate, useSearchParams } from 'react-router'
-import { useAuth } from '@/features/auth'
+import { useAuth, validAuthCode } from '@/features/auth'
 import { routes } from '@/shared/config/routes'
 import { ErrorState, LoadingState } from '@/shared/ui/states'
 
@@ -9,7 +9,8 @@ let pending: { code: string; work: Promise<void> } | undefined
 export default function AuthCallbackPage() {
   const [params] = useSearchParams()
   const { exchange, isLoading, configured } = useAuth()
-  const code = params.get('code')
+  const candidate = params.get('code')
+  const code = validAuthCode(candidate) ? candidate : null
   const [result, setResult] = useState<'ready' | 'error' | null>(null)
 
   useEffect(() => {

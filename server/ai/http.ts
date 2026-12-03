@@ -149,6 +149,17 @@ export function createAssistantServer(
 
   async function handle(request: IncomingMessage, response: ServerResponse) {
     response.setHeader('Cache-Control', 'no-store')
+    response.setHeader(
+      'Content-Security-Policy',
+      "default-src 'none'; frame-ancestors 'none'",
+    )
+    response.setHeader('X-Content-Type-Options', 'nosniff')
+    response.setHeader('X-Frame-Options', 'DENY')
+    response.setHeader('Referrer-Policy', 'no-referrer')
+    response.setHeader(
+      'Permissions-Policy',
+      'microphone=(), camera=(), geolocation=()',
+    )
     response.setHeader('Vary', 'Origin')
     const disconnect = new AbortController()
     response.once('close', () => {

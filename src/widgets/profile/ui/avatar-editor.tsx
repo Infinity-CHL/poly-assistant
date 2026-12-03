@@ -1,5 +1,5 @@
 import { useBlockAppUpdate } from '@/shared/lib/update-safety'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { avatarKey, ProfileAvatar, updateAvatar } from '@/entities/profile'
 import { useAuth } from '@/features/auth'
@@ -11,6 +11,7 @@ import {
   cropSquare,
   initialCrop,
   validateAvatar,
+  validAvatarDimensions,
 } from '../model/avatar-crop'
 
 export function AvatarEditor() {
@@ -24,6 +25,8 @@ export function AvatarEditor() {
   const [busy, setBusy] = useState(false)
   useBlockAppUpdate(open || busy)
   const [error, setError] = useState('')
+  const [invalidFile, setInvalidFile] = useState(false)
+  const errorId = useId()
   const [notice, setNotice] = useState('')
   const [confirmRemoval, setConfirmRemoval] = useState(false)
   const urls = useRef<string | undefined>(undefined)
@@ -57,6 +60,7 @@ export function AvatarEditor() {
     locked.current = true
     setBusy(true)
     setError('')
+    setInvalidFile(false)
     let url: string | undefined
     try {
       await validateAvatar(file)
@@ -67,18 +71,22 @@ export function AvatarEditor() {
         throw new Error('Не удалось открыть изображение.')
       })
       if (!alive.current) return
+      if (!validAvatarDimensions(photo.naturalWidth, photo.naturalHeight))
+        throw new Error('Слишком большое или повреждённое изображение.')
       clearImage()
       urls.current = url
       setImage(photo)
       setCrop(initialCrop)
       setConfirmRemoval(false)
     } catch (problem) {
-      if (alive.current)
+      if (alive.current) {
+        setInvalidFile(true)
         setError(
           problem instanceof Error
             ? problem.message
             : 'Не удалось открыть изображение.',
         )
+      }
     } finally {
       if (url && urls.current !== url) URL.revokeObjectURL(url)
       locked.current = false
@@ -91,6 +99,7 @@ export function AvatarEditor() {
     locked.current = true
     setBusy(true)
     setError('')
+    setInvalidFile(false)
     const key = ['profile', owner]
     try {
       const photo = remove ? null : await compressAvatar(image!, crop)
@@ -201,6 +210,8 @@ export function AvatarEditor() {
           Фото с устройства
           <input
             type="file"
+            aria-invalid={(invalidFile && Boolean(error)) || undefined}
+            aria-describedby={invalidFile && error ? errorId : undefined}
             accept="image/jpeg,image/png,image/webp"
             disabled={busy}
             className="block min-h-11 w-full min-w-0 rounded-md border border-control-border p-2 text-sm"
@@ -283,7 +294,11 @@ export function AvatarEditor() {
           </>
         )}
         {error && (
-          <p role="alert" className="mt-3 text-sm text-destructive">
+          <p
+            id={errorId}
+            role="alert"
+            className="mt-3 text-sm text-destructive"
+          >
             {error}
           </p>
         )}

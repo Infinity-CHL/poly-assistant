@@ -10,11 +10,14 @@ import {
 import { Button } from '@/shared/ui/button'
 import { cn } from '@/shared/lib/utils'
 import type { OtpPurpose } from '../api/service'
-import { authMessage } from '../model/auth-rules'
+import {
+  authMessage,
+  otpLength as codeLength,
+  validOtp,
+} from '../model/auth-rules'
 import { useAuth } from '../model/auth-context'
 import { useAuthPersona } from '../model/use-auth-persona'
 
-const codeLength = 6
 export const otpResendDelay = 60_000
 
 export function OtpForm({
@@ -70,7 +73,7 @@ export function OtpForm({
 
   async function verify(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (operation.current || digits.length !== codeLength) return
+    if (operation.current || !validOtp(digits)) return
     operation.current = true
     setPending('verify')
     setError('')
@@ -136,7 +139,7 @@ export function OtpForm({
         <label className="sr-only" htmlFor={id}>
           Код из письма
         </label>
-        <div className="relative grid grid-cols-6 gap-1 rounded-lg focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-focus sm:gap-2">
+        <div className="relative grid grid-cols-6 gap-1 rounded-lg sm:gap-2">
           {Array.from({ length: codeLength }, (_, index) => (
             <span
               key={index}
@@ -164,6 +167,7 @@ export function OtpForm({
             value={digits}
             aria-invalid={Boolean(error) || undefined}
             aria-describedby={id + '-help' + (error ? ' ' + id + '-error' : '')}
+            required
             readOnly={Boolean(pending)}
             className="absolute inset-0 h-full w-full rounded-lg border-0 bg-transparent text-base text-transparent caret-transparent selection:bg-transparent selection:text-transparent"
             onFocus={(event) => {

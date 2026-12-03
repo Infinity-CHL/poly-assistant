@@ -164,7 +164,7 @@ export default function HomePage() {
               void navigate(routes.assistant)
             }}
           >
-            <div className="flex min-w-0 items-center rounded-full border border-control-border bg-surface p-1 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-focus">
+            <div className="flex min-w-0 items-center rounded-full border border-control-border bg-surface p-1 has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-focus">
               <label htmlFor="home-assistant-draft" className="sr-only">
                 Вопрос Поли
               </label>
@@ -219,7 +219,12 @@ export default function HomePage() {
               </SkeletonStatus>
             ) : next.isError && !lesson ? (
               <div className="text-destructive">
-                <p role="alert">{queryErrorMessage(next.error, 'Не удалось загрузить расписание.')}</p>
+                <p role="alert">
+                  {queryErrorMessage(
+                    next.error,
+                    'Не удалось загрузить расписание.',
+                  )}
+                </p>
                 <Button
                   variant="outline"
                   className="mt-2"
@@ -243,8 +248,16 @@ export default function HomePage() {
                 </Link>
                 {next.isError && (
                   <div>
-                    <p role="status" className="text-sm text-muted-foreground">{queryErrorMessage(next.error, 'Не удалось обновить расписание.', true)}</p>
-                    <Button variant="ghost" onClick={() => void next.refetch()}>Повторить</Button>
+                    <p role="status" className="text-sm text-muted-foreground">
+                      {queryErrorMessage(
+                        next.error,
+                        'Не удалось обновить расписание.',
+                        true,
+                      )}
+                    </p>
+                    <Button variant="ghost" onClick={() => void next.refetch()}>
+                      Повторить
+                    </Button>
                   </div>
                 )}
                 {lesson.starts_at && (
@@ -285,9 +298,8 @@ export default function HomePage() {
                 <StatusSkeleton />
               ) : coverageData?.length || lessonData?.length ? (
                 String(
-                  lessonData?.filter(
-                    (item) => item.status === 'scheduled',
-                  ).length ?? 0,
+                  lessonData?.filter((item) => item.status === 'scheduled')
+                    .length ?? 0,
                 )
               ) : (
                 'Данных пока нет'

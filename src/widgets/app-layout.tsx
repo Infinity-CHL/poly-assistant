@@ -4,6 +4,7 @@ import { inboxQuery } from '@/entities/notification'
 import {
   Suspense,
   useCallback,
+  useEffect,
   useLayoutEffect,
   useRef,
   useSyncExternalStore,
@@ -118,8 +119,14 @@ function MenuLinks({
   )
 }
 
-function RouteMotion({ path, onRoute }: { path: string; onRoute: () => void }) {
-  useLayoutEffect(onRoute, [onRoute, path])
+function RouteMotion({
+  path,
+  onRoute,
+}: {
+  path: string
+  onRoute: (path: string) => void
+}) {
+  useLayoutEffect(() => onRoute(path), [onRoute, path])
   return null
 }
 
@@ -143,8 +150,15 @@ export function AppLayout() {
   const layout = useRef<HTMLDivElement>(null)
   const main = useRef<HTMLElement>(null)
   const routeContent = useRef<HTMLDivElement>(null)
-  const revealRoute = useCallback(() => {
-    if (main.current) main.current.scrollTop = 0
+  const lastSection = useRef<string>(null)
+  const revealRoute = useCallback((section: string) => {
+    if (lastSection.current === section) return
+    if (main.current) {
+      main.current.scrollTop = 0
+      if (lastSection.current !== null)
+        main.current.focus({ preventScroll: true })
+    }
+    lastSection.current = section
     const element = routeContent.current
     if (element)
       element.dataset.routeMotion =
@@ -163,8 +177,7 @@ export function AppLayout() {
 
     function update() {
       frame = 0
-      if (!viewport || !element || Math.abs(viewport.scale - 1) > 0.01)
-        return
+      if (!viewport || !element || Math.abs(viewport.scale - 1) > 0.01) return
 
       const active = document.activeElement
       const editing =
@@ -220,6 +233,9 @@ export function AppLayout() {
   const title = isAssistant
     ? 'Ассистент'
     : (pageTitles[path] ?? brand.displayName)
+  useEffect(() => {
+    document.title = title + ' · ' + brand.displayName
+  }, [title])
   const hasContentHeading =
     path === routes.home ||
     path === routes.tasks ||
@@ -258,7 +274,9 @@ export function AppLayout() {
       <header className="app-header border-b border-border bg-surface">
         <div className="mx-auto flex min-h-16 max-w-[69rem] items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-1 sm:gap-2">
-            <BackButton fallback={backFrom.has(path) ? routes.more : undefined} />
+            <BackButton
+              fallback={backFrom.has(path) ? routes.more : undefined}
+            />
             <HeaderTitle className="min-w-0 text-sm font-semibold wrap-anywhere">
               {title}
             </HeaderTitle>
@@ -282,18 +300,16 @@ export function AppLayout() {
               to={routes.profile}
               className="grid size-11 place-items-center rounded-full hover:bg-muted"
             >
-              <ProfileAvatar owner={user?.id} path={profile?.avatar_path} name={profile?.display_name} />
+              <ProfileAvatar
+                owner={user?.id}
+                path={profile?.avatar_path}
+                name={profile?.display_name}
+              />
               <span className="sr-only">Профиль</span>
             </Link>
           </div>
         </div>
       </header>
-      <nav
-        className="app-mobile-nav border-t border-border bg-surface"
-        aria-label="Основная навигация"
-      >
-        <MenuLinks links={mobile} mobile />
-      </nav>
       <main
         ref={main}
         id="main-content"
@@ -305,6 +321,7 @@ export function AppLayout() {
             viewer={user?.id}
             groupId={profile?.group_id}
             token={session?.access_token}
+            showSourceLinks={path !== routes.schedule}
             visible={
               path === routes.home ||
               path === routes.schedule ||
@@ -328,6 +345,12 @@ export function AppLayout() {
           </AssistantChatProvider>
         </div>
       </main>
+      <nav
+        className="app-mobile-nav border-t border-border bg-surface"
+        aria-label="Основная навигация"
+      >
+        <MenuLinks links={mobile} mobile />
+      </nav>
     </div>
   )
 }

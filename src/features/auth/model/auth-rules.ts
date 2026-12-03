@@ -1,4 +1,14 @@
 import type { AuthChangeEvent, Session } from '@supabase/supabase-js'
+import { readText, readUuid } from '../../../shared/lib/data-validation.ts'
+
+export const profileNameLimit = 120
+export const otpLength = 6
+export function validOtp(value: string) {
+  return /^[0-9]+$/.test(value) && value.length === otpLength
+}
+export function validAuthCode(value: string | null): value is string {
+  return value !== null && /^[A-Za-z0-9_-]{1,256}$/.test(value)
+}
 
 export type StudentRole = 'student' | 'curator' | 'admin'
 export type ProfileSelection = {
@@ -7,7 +17,11 @@ export type ProfileSelection = {
 }
 
 export function isComplete(profile: ProfileSelection | null | undefined) {
-  return Boolean(profile?.display_name?.trim() && profile.group_id)
+  return Boolean(
+    profile &&
+    validName(profile.display_name ?? '') &&
+    readUuid(profile.group_id),
+  )
 }
 
 export function safeDestination(value: unknown) {
@@ -26,25 +40,34 @@ export function safeDestination(value: unknown) {
     '/settings',
   ]
   return path &&
-    (valid.includes(path) || /^\/assistant\/[a-z0-9_-]+$/i.test(path))
+    (valid.includes(path) ||
+      (path.startsWith('/assistant/') &&
+        readUuid(path.slice('/assistant/'.length))))
     ? path
     : '/'
 }
 
 export function validEmail(value: string) {
-  return value.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim())
+  const email = readText(value, 254)
+  return (
+    email !== null &&
+    new TextEncoder().encode(email).length <= 254 &&
+    /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
+  )
 }
 
 export function validName(value: string) {
-  return Boolean(value.trim()) && [...value.trim()].length <= 120
+  return readText(value, profileNameLimit) !== null
 }
 
 export function validPassword(value: string) {
-  return value.length >= 8 && new TextEncoder().encode(value).length <= 72
+  return [...value].length >= 8 && new TextEncoder().encode(value).length <= 72
 }
 
 export function authErrorCode(error: unknown) {
-  return error && typeof error === 'object' && 'code' in error ? error.code : null
+  return error && typeof error === 'object' && 'code' in error
+    ? error.code
+    : null
 }
 
 export function authMessage(error: unknown) {

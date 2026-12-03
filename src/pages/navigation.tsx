@@ -8,6 +8,7 @@ import {
   verifiedCampuses,
 } from '@/entities/campus'
 import { queryErrorMessage, readableQueryData } from '@/shared/api/query-errors'
+import { readText } from '@/shared/lib/data-validation'
 import { universityLinks } from '@/shared/lib/university-links'
 import { SearchInput } from '@/shared/ui/fields'
 import { Icon } from '@/shared/ui/icon'
@@ -21,8 +22,10 @@ const mapLink =
 
 export default function NavigationPage() {
   const [params] = useSearchParams()
-  const campusCode = params.get('campus')
-  const [search, setSearch] = useState(() => params.get('q') ?? '')
+  const campusCode = readText(params.get('campus'), 32)
+  const [search, setSearch] = useState(
+    () => readText(params.get('q'), 200) ?? '',
+  )
   const directory = useQuery(campusQuery)
   const catalog = readableQueryData(directory)
   const known = catalog?.buildings.length ? catalog.buildings : verifiedCampuses
@@ -46,6 +49,7 @@ export default function NavigationPage() {
         Корпус, адрес или аудитория
         <SearchInput
           value={search}
+          maxLength={200}
           onChange={(e) => setSearch(e.target.value)}
           placeholder="Например, Павла Корчагина"
         />
@@ -85,7 +89,11 @@ export default function NavigationPage() {
       )}
       {directory.isError && (
         <ErrorState
-          message={queryErrorMessage(directory.error, 'Не удалось обновить справочник. Доступны подтверждённые адреса.', Boolean(catalog))}
+          message={queryErrorMessage(
+            directory.error,
+            'Не удалось обновить справочник. Доступны подтверждённые адреса.',
+            Boolean(catalog),
+          )}
           retry={() => void directory.refetch()}
         />
       )}

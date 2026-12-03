@@ -332,7 +332,7 @@ export function ScheduleView({
                 <Button
                   key={weekday}
                   variant={day === date ? 'secondary' : 'ghost'}
-                  aria-label={moscowDateLabel(display(day))}
+                  aria-label={weekday + ' ' + shortDate.format(display(day))}
                   className="min-w-0 flex-col gap-0 px-0 py-1 text-xs"
                   aria-pressed={day === date}
                   aria-current={day === today ? 'date' : undefined}
@@ -341,8 +341,7 @@ export function ScheduleView({
                     setMode('day')
                   }}
                 >
-                  <span>{weekday}</span>
-                  <span>{Number(day.slice(-2))}</span>
+                  <span>{weekday}</span> <span>{Number(day.slice(-2))}</span>
                 </Button>
               )
             })}

@@ -14,6 +14,7 @@ export function GroupPicker({
   loading,
   failed,
   retry,
+  errorId,
 }: {
   groups?: { id: string; code: string }[]
   value: string
@@ -21,10 +22,12 @@ export function GroupPicker({
   loading: boolean
   failed: boolean
   retry: () => void
+  errorId?: string
 }) {
   const id = useId()
   const trigger = useRef<HTMLButtonElement>(null)
   const searchInput = useRef<HTMLInputElement>(null)
+  const focusSearch = useRef(false)
   const drag = useRef<{ id: number; x: number; y: number }>(null)
   const [open, setOpen] = useState(false)
   const [search, setSearch] = useState('')
@@ -53,7 +56,7 @@ export function GroupPicker({
       } as CSSProperties)
     }
     fit()
-    if (matchMedia('(min-width: 40rem)').matches)
+    if (focusSearch.current || matchMedia('(min-width: 40rem)').matches)
       searchInput.current?.focus({ preventScroll: true })
     visual?.addEventListener('resize', fit)
     visual?.addEventListener('scroll', fit)
@@ -78,12 +81,15 @@ export function GroupPicker({
       <button
         ref={trigger}
         type="button"
+        aria-invalid={Boolean(errorId) || undefined}
+        aria-describedby={errorId}
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-controls={id}
         aria-labelledby={id + '-label ' + id + '-value'}
         className="flex min-h-11 w-full items-center justify-between gap-2 rounded-md border border-control-border bg-surface px-3 text-left hover:bg-muted"
-        onClick={() => {
+        onClick={(event) => {
+          focusSearch.current = event.detail === 0
           setSearch('')
           setActive(value)
           setOpen(true)

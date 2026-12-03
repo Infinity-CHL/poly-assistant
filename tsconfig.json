@@ -28,6 +28,8 @@
     "tests/design",
     "tests/student",
     "tests/ai",
+    "tests/e2e",
+    "playwright.config.ts",
     "vite.config.ts"
   ]
 }
