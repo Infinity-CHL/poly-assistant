@@ -26,4 +26,3 @@ Fixture `qa` создаёт независимый набор записей, AP
 - В CI повторы отключены, браузерный шаг ограничен восемью минутами. При сбое GitHub Actions сохраняет диагностику на семь дней. Каталоги артефактов исключены из Git.
 
 [Playwright в CI](https://playwright.dev/docs/ci) · [Управление локальным сервером](https://playwright.dev/docs/test-webserver)
-
