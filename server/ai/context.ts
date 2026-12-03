@@ -1,7 +1,5 @@
-import {
-  uuidPattern as uuid,
-  type TaskActionRequest,
-} from '../../src/shared/lib/task-action.ts'
+import type { TaskActionRequest } from '../../src/shared/lib/task-action.ts'
+import { readText, readUuid } from '../../src/shared/lib/data-validation.ts'
 import { object } from '../../src/shared/lib/assistant-response.ts'
 import {
   ChatError,
@@ -34,15 +32,23 @@ export function unsupportedAction(query: string) {
 }
 
 export function readTaskActionRequest(input: unknown): TaskActionRequest {
-  const { chatId, answerId, actionId, decision, ...extra } = object(input)
+  const {
+    chatId: rawChat,
+    answerId: rawAnswer,
+    actionId: rawAction,
+    decision,
+    ...extra
+  } = object(input)
+  const [chatId, answerId, actionId] = [rawChat, rawAnswer, rawAction].map(
+    readUuid,
+  )
+  if (!input || typeof input !== 'object' || Array.isArray(input))
+    throw new ChatError('invalid_request')
   if (
     Object.keys(extra).length ||
-    typeof chatId !== 'string' ||
-    typeof answerId !== 'string' ||
-    typeof actionId !== 'string' ||
-    !uuid.test(chatId) ||
-    !uuid.test(answerId) ||
-    !uuid.test(actionId) ||
+    !chatId ||
+    !answerId ||
+    !actionId ||
     (decision !== 'confirm' &&
       decision !== 'confirm_delete' &&
       decision !== 'cancel')
@@ -54,10 +60,19 @@ export function readTaskActionRequest(input: unknown): TaskActionRequest {
 export function readTurn(input: unknown, maxChars: number): TurnRequest {
   if (!input || typeof input !== 'object' || Array.isArray(input))
     throw new ChatError('invalid_request')
-  const { chatId, newChat, userMessageId, attemptId, text } = input as Record<
-    string,
-    unknown
-  >
+  const {
+    chatId: rawChat,
+    newChat,
+    userMessageId: rawMessage,
+    attemptId: rawAttempt,
+    text: rawText,
+  } = object(input)
+  const [chatId, userMessageId, attemptId] = [
+    rawChat,
+    rawMessage,
+    rawAttempt,
+  ].map(readUuid)
+  const text = rawText === undefined ? undefined : readText(rawText, maxChars)
   if (
     Object.keys(input).some(
       (key) =>
@@ -65,19 +80,12 @@ export function readTurn(input: unknown, maxChars: number): TurnRequest {
           key,
         ),
     ) ||
-    typeof chatId !== 'string' ||
-    !uuid.test(chatId) ||
-    typeof userMessageId !== 'string' ||
-    !uuid.test(userMessageId) ||
-    typeof attemptId !== 'string' ||
-    !uuid.test(attemptId) ||
+    !chatId ||
+    !userMessageId ||
+    !attemptId ||
     typeof newChat !== 'boolean' ||
-    (newChat && text === undefined) ||
-    (text !== undefined &&
-      (typeof text !== 'string' ||
-        !text.trim() ||
-        Array.from(text).length > maxChars ||
-        text.includes('\0')))
+    (newChat && !text) ||
+    text === null
   )
     throw new ChatError('invalid_request')
   return {
@@ -85,7 +93,7 @@ export function readTurn(input: unknown, maxChars: number): TurnRequest {
     newChat,
     userMessageId,
     attemptId,
-    text: typeof text === 'string' ? text.trim() : undefined,
+    text,
   }
 }
 

@@ -331,6 +331,9 @@
   overscroll-behavior-y: contain;
   padding-inline: max(1rem, var(--left-inset)) max(1rem, var(--right-inset));
 }
+.app-main:focus-visible {
+  outline-offset: -3px;
+}
 .app-mobile-nav {
   grid-area: nav;
   position: relative;

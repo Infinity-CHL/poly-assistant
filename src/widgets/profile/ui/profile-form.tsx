@@ -1,7 +1,8 @@
 import { useBlockAppUpdate } from '@/shared/lib/update-safety'
-import { useState, useRef, type FormEvent } from 'react'
+import { useId, useState, useRef, type FormEvent } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useAuth, validName } from '@/features/auth'
+import { profileNameLimit, useAuth, validName } from '@/features/auth'
+import { readUuid } from '@/shared/lib/data-validation'
 import { scheduleQueries } from '@/entities/schedule'
 import { getSupabaseClient } from '@/shared/api/supabase'
 import { Button } from '@/shared/ui/button'
@@ -17,16 +18,22 @@ export function ProfileForm() {
   const [name, setName] = useState(
     auth.profile?.display_name ??
       (typeof auth.user?.user_metadata.display_name === 'string'
-        ? auth.user.user_metadata.display_name.slice(0, 120)
+        ? auth.user.user_metadata.display_name.slice(0, profileNameLimit * 2)
         : ''),
   )
   const [group, setGroup] = useState(auth.profile?.group_id ?? '')
   const [subgroup, setSubgroup] = useState(auth.profile?.subgroup_id ?? '')
   const [saving, setSaving] = useState(false)
-  useBlockAppUpdate(saving || (auth.profile !== null && (
-    name !== (auth.profile.display_name ?? '') || group !== (auth.profile.group_id ?? '') || subgroup !== (auth.profile.subgroup_id ?? '')
-  )))
+  useBlockAppUpdate(
+    saving ||
+      (auth.profile !== null &&
+        (name !== (auth.profile.display_name ?? '') ||
+          group !== (auth.profile.group_id ?? '') ||
+          subgroup !== (auth.profile.subgroup_id ?? ''))),
+  )
   const [error, setError] = useState('')
+  const [errorField, setErrorField] = useState<'name' | 'group' | 'subgroup'>()
+  const errorId = useId()
   const [saved, setSaved] = useState(false)
   const inFlight = useRef(false)
   const userId = auth.user?.id
@@ -36,18 +43,42 @@ export function ProfileForm() {
     staleTime: 60_000,
   })
   const subgroups = useProfileSubgroups(group)
-  const groupValid = groups.data?.some((item) => item.id === group)
+  const groupValid = Boolean(
+    readUuid(group) && groups.data?.some((item) => item.id === group),
+  )
   const subGroupValid =
-    !subgroup || subgroups.data?.some((item) => item.id === subgroup)
+    !subgroup ||
+    Boolean(
+      readUuid(subgroup) &&
+      subgroups.data?.some((item) => item.id === subgroup),
+    )
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (inFlight.current || !client || !userId) return
     setSaved(false)
     setError('')
-    if (!validName(name)) return setError('Введите имя длиной до 120 символов.')
-    if (!groupValid || !subGroupValid)
-      return setError('Выберите группу и допустимую подгруппу.')
+    setErrorField(undefined)
+    if (!validName(name)) {
+      setErrorField('name')
+      return setError('Введите имя длиной до 120 символов.')
+    }
+    if (!groupValid) {
+      setErrorField('group')
+      return setError(
+        groups.isError
+          ? 'Справочник групп недоступен. Повторите загрузку.'
+          : 'Выберите группу из списка.',
+      )
+    }
+    if (!subGroupValid) {
+      setErrorField('subgroup')
+      return setError(
+        subgroups.isError
+          ? 'Подгруппы недоступны. Повторите загрузку.'
+          : 'Выберите подгруппу выбранной группы или оставьте поле пустым.',
+      )
+    }
     inFlight.current = true
     setSaving(true)
     try {
@@ -94,6 +125,7 @@ export function ProfileForm() {
     >
       {error && (
         <p
+          id={errorId}
           role="alert"
           className="rounded-md bg-destructive-surface p-3 text-destructive"
         >
@@ -112,12 +144,17 @@ export function ProfileForm() {
         <label className="grid gap-1">
           Отображаемое имя
           <Input
-            aria-invalid={Boolean(error && !validName(name))}
+            aria-invalid={errorField === 'name' || undefined}
+            aria-describedby={errorField === 'name' ? errorId : undefined}
             required
-            maxLength={120}
+            maxLength={profileNameLimit * 2}
             autoComplete="name"
             value={name}
             onChange={(e) => {
+              if (errorField === 'name') {
+                setErrorField(undefined)
+                setError('')
+              }
               setName(e.target.value)
               setSaved(false)
             }}
@@ -128,8 +165,13 @@ export function ProfileForm() {
           value={group}
           loading={groups.isPending}
           failed={groups.isError}
+          errorId={errorField === 'group' ? errorId : undefined}
           retry={() => void groups.refetch()}
           onChange={(value) => {
+            if (errorField === 'group' || errorField === 'subgroup') {
+              setErrorField(undefined)
+              setError('')
+            }
             setGroup(value)
             setSubgroup('')
             setSaved(false)
@@ -155,8 +197,16 @@ export function ProfileForm() {
             <label className="motion-reveal grid gap-1">
               Подгруппа
               <Select
+                aria-invalid={errorField === 'subgroup' || undefined}
+                aria-describedby={
+                  errorField === 'subgroup' ? errorId : undefined
+                }
                 value={subgroup}
                 onChange={(e) => {
+                  if (errorField === 'subgroup') {
+                    setErrorField(undefined)
+                    setError('')
+                  }
                   setSubgroup(e.target.value)
                   setSaved(false)
                 }}
@@ -177,7 +227,12 @@ export function ProfileForm() {
         {group && subgroups.data?.length === 0 && !subgroup && (
           <p className="text-sm text-muted-foreground">Подгруппа не указана.</p>
         )}
-        <Button type="submit" disabled={!groupValid || !subGroupValid}>
+        <Button
+          type="submit"
+          disabled={
+            groups.isPending || (Boolean(subgroup) && subgroups.isPending)
+          }
+        >
           {saving ? 'Сохраняем…' : 'Сохранить профиль'}
         </Button>
       </fieldset>

@@ -258,7 +258,7 @@ export function Calendar({
                               : '')
                           }
                           className={cn(
-                            'inline-grid min-h-10 w-full place-content-center rounded-md leading-none hover:bg-muted',
+                            'inline-grid min-h-11 w-full place-content-center rounded-md leading-none hover:bg-muted',
                             calendarMonth(day) !== month &&
                               'text-muted-foreground',
                             day === value &&

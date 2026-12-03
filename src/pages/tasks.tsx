@@ -1,5 +1,5 @@
 import { useBlockAppUpdate } from '@/shared/lib/update-safety'
-import { useLayoutEffect, useRef, useState, type FormEvent } from 'react'
+import { useId, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useAuth } from '@/features/auth'
 import { inboxKey } from '@/entities/notification'
@@ -18,7 +18,12 @@ import { StudyCalendar } from '@/features/study-calendar'
 import { TaskFilters } from '@/widgets/study-plan/ui/task-filters'
 import type { ScheduleSelection } from '@/entities/schedule'
 import { moscowDay } from '@/shared/lib/student-date'
-import { moscowInstant } from '@/shared/lib/moscow-date'
+import { validTimestamp } from '@/shared/lib/data-validation'
+import {
+  parseTaskEditor,
+  taskTitleLimit,
+  taskDescriptionLimit,
+} from '@/shared/lib/task-values'
 import { useMinuteClock } from '@/shared/lib/use-minute-clock'
 import { MotionDialog } from '@/shared/ui/motion-dialog'
 import {
@@ -59,6 +64,7 @@ function TaskEditor({
   selection,
   today,
   busy,
+  submitBlocked,
   cancel,
   save,
 }: {
@@ -67,11 +73,20 @@ function TaskEditor({
   selection?: ScheduleSelection
   today: string
   busy: boolean
+  submitBlocked: boolean
   cancel: () => void
   save: (draft: TaskDraft) => void
 }) {
-  const [error, setError] = useState('')
-  const initialDue = task?.due_at
+  const [error, setError] =
+    useState<Extract<ReturnType<typeof parseTaskEditor>, { error: string }>>()
+  const errorId = useId()
+  const fieldState = (
+    field: 'title' | 'description' | 'priority' | 'due-time',
+  ) => ({
+    'aria-invalid': error?.field === field || undefined,
+    'aria-describedby': error?.field === field ? errorId : undefined,
+  })
+  const initialDue = validTimestamp(task?.due_at)
     ? editDisplay.format(new Date(task.due_at))
     : ''
   const [dueDate, setDueDate] = useState(initialDue.slice(0, 10))
@@ -82,24 +97,24 @@ function TaskEditor({
   }, [])
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    setError('')
+    if (busy || submitBlocked) return
+    setError(undefined)
     const values = new FormData(event.currentTarget)
-    const title = String(values.get('title') ?? '').trim()
-    if (!title) return setError('Введи название задачи.')
-    const clock = String(values.get('due-time') ?? '')
-    let due_at: string | null = null
-    try {
-      if (dueDate) due_at = moscowInstant(dueDate, clock)
-    } catch {
-      setError('Проверь дату и время дедлайна.')
+    const parsed = parseTaskEditor({
+      title: values.get('title'),
+      description: values.get('description'),
+      date: dueDate,
+      clock: values.get('due-time'),
+      priority: values.get('priority'),
+    })
+    if (!parsed.draft) {
+      setError(parsed)
+      event.currentTarget
+        .querySelector<HTMLElement>('[name="' + parsed.field + '"]')
+        ?.focus()
       return
     }
-    save({
-      title,
-      description: String(values.get('description') ?? '').trim() || null,
-      due_at,
-      priority: String(values.get('priority') ?? 'normal'),
-    })
+    save(parsed.draft)
   }
   return (
     <Card className="motion-reveal mb-5 max-w-2xl">
@@ -107,11 +122,11 @@ function TaskEditor({
         {task ? 'Редактировать задачу' : 'Новая задача'}
       </h2>
       {error && (
-        <p role="alert" className="mb-3 text-destructive">
-          {error}
+        <p id={errorId} role="alert" className="mb-3 text-destructive">
+          {error.error}
         </p>
       )}
-      <form onSubmit={submit}>
+      <form noValidate onChange={() => setError(undefined)} onSubmit={submit}>
         <fieldset disabled={busy} className="grid min-w-0 gap-3">
           <label className="grid gap-1">
             Название
@@ -119,7 +134,8 @@ function TaskEditor({
               ref={name}
               name="title"
               required
-              maxLength={240}
+              {...fieldState('title')}
+              maxLength={taskTitleLimit * 2}
               defaultValue={task?.title}
             />
           </label>
@@ -127,7 +143,8 @@ function TaskEditor({
             Описание
             <Textarea
               name="description"
-              maxLength={4000}
+              {...fieldState('description')}
+              maxLength={taskDescriptionLimit * 2}
               rows={3}
               defaultValue={task?.description ?? ''}
             />
@@ -141,7 +158,10 @@ function TaskEditor({
                   selection={selection}
                   today={today}
                   value={dueDate || undefined}
-                  onChange={setDueDate}
+                  onChange={(date) => {
+                    setDueDate(date)
+                    setError(undefined)
+                  }}
                   label="Выбрать дедлайн"
                 />
                 {dueDate && (
@@ -158,6 +178,7 @@ function TaskEditor({
                   aria-label="Время дедлайна (МСК)"
                   name="due-time"
                   type="time"
+                  {...fieldState('due-time')}
                   required
                   defaultValue={initialDue.slice(11, 16)}
                 />
@@ -165,7 +186,11 @@ function TaskEditor({
             </div>
             <label className="grid gap-1">
               Приоритет
-              <Select name="priority" defaultValue={task?.priority ?? 'normal'}>
+              <Select
+                {...fieldState('priority')}
+                name="priority"
+                defaultValue={task?.priority ?? 'normal'}
+              >
                 {Object.entries(taskPriorities).map(([value, text]) => (
                   <option key={value} value={value}>
                     {text}
@@ -175,7 +200,7 @@ function TaskEditor({
             </label>
           </div>
           <div className="flex flex-wrap gap-2">
-            <Button type="submit" loading={busy}>
+            <Button type="submit" loading={busy} disabled={submitBlocked}>
               {busy ? 'Сохраняем…' : 'Сохранить задачу'}
             </Button>
             <Button variant="ghost" onClick={cancel}>
@@ -246,6 +271,8 @@ export default function TasksPage() {
   const [edit, setEdit] = useState<StudentTask | 'new' | null>(null)
   const [remove, setRemove] = useState<StudentTask | null>(null)
   const now = useMinuteClock()
+  const mutationLock = useRef(false)
+  const [checkingCreate, setCheckingCreate] = useState(false)
   const action = useMutation({
     mutationFn: (cmd: Action) => {
       if (cmd.type === 'remove') return taskApi.remove(owner, cmd.id)
@@ -259,9 +286,11 @@ export default function TasksPage() {
     },
     onError(error, cmd) {
       if (cmd.type === 'save' && !cmd.id && isTemporaryQueryError(error)) {
-        setEdit(null)
         void refreshTasks(cache, owner)
       }
+    },
+    onSettled() {
+      mutationLock.current = false
     },
     async onSuccess(_data, cmd) {
       if (cmd.type === 'save') setEdit(null)
@@ -278,6 +307,21 @@ export default function TasksPage() {
     action.variables?.type === 'save' &&
     !action.variables.id &&
     isTemporaryQueryError(action.error)
+  function runAction(cmd: Action) {
+    if (mutationLock.current || uncertainCreate) return
+    mutationLock.current = true
+    action.mutate(cmd)
+  }
+  async function checkCreate() {
+    if (checkingCreate) return
+    setCheckingCreate(true)
+    try {
+      const refreshed = await query.refetch()
+      if (refreshed.isSuccess) action.reset()
+    } finally {
+      setCheckingCreate(false)
+    }
+  }
   const { counts, groups } = makeStudyPlan(tasks ?? [], filters, now)
   const filtered =
     filters.status !== 'all' ||
@@ -290,7 +334,7 @@ export default function TasksPage() {
         title="Мои задачи"
         action={
           <Button
-            disabled={action.isPending}
+            disabled={action.isPending || uncertainCreate}
             onClick={() => {
               action.reset()
               setEdit('new')
@@ -308,11 +352,24 @@ export default function TasksPage() {
                 ? 'Связь прервалась при создании. Проверь список задач перед повторным сохранением.'
                 : 'Не удалось изменить задачу.'
             }
-            retry={() => {
-              if (uncertainCreate) void query.refetch()
-              else if (action.variables) action.mutate(action.variables)
-            }}
+            retry={
+              uncertainCreate
+                ? undefined
+                : () => {
+                    if (action.variables) runAction(action.variables)
+                  }
+            }
           />
+          {uncertainCreate && (
+            <Button
+              className="mt-2"
+              variant="outline"
+              loading={checkingCreate}
+              onClick={() => void checkCreate()}
+            >
+              Проверить список задач
+            </Button>
+          )}
         </div>
       )}
       {edit && (
@@ -323,9 +380,10 @@ export default function TasksPage() {
           selection={selection}
           today={moscowDay(new Date(now))}
           busy={action.isPending}
+          submitBlocked={uncertainCreate || checkingCreate}
           cancel={() => setEdit(null)}
           save={(draft) =>
-            action.mutate({
+            runAction({
               type: 'save',
               draft,
               id: edit === 'new' ? undefined : edit.id,
@@ -438,8 +496,8 @@ export default function TasksPage() {
                     <TaskCard
                       task={task}
                       overdue={group.id === 'overdue'}
-                      busy={action.isPending}
-                      onStatus={() => action.mutate({ type: 'status', task })}
+                      busy={action.isPending || uncertainCreate}
+                      onStatus={() => runAction({ type: 'status', task })}
                       onEdit={() => {
                         action.reset()
                         setEdit(task)
@@ -462,7 +520,7 @@ export default function TasksPage() {
         failed={action.isError}
         onClose={() => setRemove(null)}
         onConfirm={() => {
-          if (remove) action.mutate({ type: 'remove', id: remove.id })
+          if (remove) runAction({ type: 'remove', id: remove.id })
         }}
       />
     </>

@@ -9,8 +9,9 @@ import {
   type TurnRequest,
 } from '../../src/features/assistant-chat/api/client.ts'
 
+const answerId = '44444444-4444-4444-8444-444444444444'
 const turn: TurnRequest = {
-  chatId: 'chat',
+  chatId: '11111111-1111-4111-8111-111111111111',
   newChat: true,
   userMessageId: 'message',
   attemptId: 'attempt',
@@ -47,13 +48,11 @@ test('чат отправляет только текст и идентифик�
     encoder.encode('data: ' + JSON.stringify(value) + '\r\n\r\n')
   const first = stream.next()
   assert(controller)
-  controller.enqueue(
-    frame({ type: 'start', chatId: 'chat', answerId: 'answer' }),
-  )
+  controller.enqueue(frame({ type: 'start', chatId: turn.chatId, answerId }))
   assert.deepEqual((await first).value, {
     type: 'start',
-    chatId: 'chat',
-    answerId: 'answer',
+    chatId: turn.chatId,
+    answerId,
   })
   const delta = frame({ type: 'delta', text: 'Поток' })
   const split = delta.findIndex((byte) => byte > 127) + 1
@@ -125,7 +124,7 @@ test('mock SSE сохраняет полученный текст при ост�
           start(controller) {
             streamController = controller
             controller.enqueue(
-              frame({ type: 'start', chatId: turn.chatId, answerId: 'answer' }),
+              frame({ type: 'start', chatId: turn.chatId, answerId }),
             )
             controller.enqueue(
               frame({ type: 'delta', text: 'Полученный фрагмент' }),

@@ -1,5 +1,7 @@
 # CI/CD Poly Assistant
 
+На 3 декабря 2026 года последний завершённый выпуск — v0.1.2 Beta. Тег и публичный маркер совпали с SHA успешного запуска. Инструкция ниже сохраняет порядок первого выпуска и повторного запуска. [Аудит выпуска](project-audit.md#последний-выпуск) · [Успешный запуск](https://github.com/Infinity-CHL/poly-assistant/actions/runs/46544760710)
+
 `develop` используется для работы и preview, `main` — для production. Git-тег `vX.Y.Z` идентифицирует опубликованный SHA. CI проверяет push и PR и отменяет устаревшие проверки. PR не получает production credentials. Защитите `main` правилом: изменения только через PR, обязательный успешный `CI / checks`, запрет force push и удаления, актуальная ветка перед merge. Включите merge commits или squash merge. Release дополнительно проверяет, что точный SHA относится к объединённому PR в `main`. Автоматическое объединение не настраивается. [Защита веток GitHub](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches)
 
 ## Версия и заметки

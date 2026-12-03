@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Navigate, Outlet, useLocation } from 'react-router'
 import { Button } from '@/shared/ui/button'
 import { PolyPersona } from '@/shared/ui/poly-persona'
@@ -62,8 +62,23 @@ function AuthCard({
   )
 }
 
+const authTitles: Record<string, string> = {
+  [routes.login]: 'Вход',
+  [routes.register]: 'Регистрация',
+  [routes.forgotPassword]: 'Восстановление пароля',
+  [routes.resetPassword]: 'Новый пароль',
+  [routes.authCallback]: 'Подтверждение аккаунта',
+  [routes.onboarding]: 'Настройка профиля',
+}
+
 export function AuthLayout({ beforeEntry }: { beforeEntry?: ReactNode }) {
   const { pathname } = useLocation()
+  useEffect(() => {
+    document.title =
+      (authTitles[pathname] ?? 'Страница не найдена') +
+      ' · ' +
+      brand.displayName
+  }, [pathname])
   return (
     <main className="auth-layout grid place-items-center">
       <AuthCard key={pathname} pathname={pathname} beforeEntry={beforeEntry} />

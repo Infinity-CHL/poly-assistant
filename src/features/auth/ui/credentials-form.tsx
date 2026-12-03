@@ -1,5 +1,5 @@
 import { useBlockAppUpdate } from '@/shared/lib/update-safety'
-import { useLayoutEffect, useRef, useState, type FormEvent } from 'react'
+import { useId, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useLocation } from 'react-router'
 import { routes } from '@/shared/config/routes'
 import { Button } from '@/shared/ui/button'
@@ -12,6 +12,7 @@ import {
   authErrorCode,
   authMessage,
   safeDestination,
+  profileNameLimit,
   validEmail,
   validName,
   validPassword,
@@ -42,6 +43,14 @@ export function CredentialsForm({ mode }: { mode: Mode }) {
   const [reaction, setReaction] = useState<'success' | 'error' | null>(null)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
+  const [errorField, setErrorField] = useState<
+    'name' | 'email' | 'password' | 'confirm'
+  >()
+  const errorId = useId()
+  const fieldState = (field: typeof errorField) => ({
+    'aria-invalid': Boolean(error && errorField === field) || undefined,
+    'aria-describedby': error && errorField === field ? errorId : undefined,
+  })
   const [message, setMessage] = useState('')
   const [challenge, setChallenge] = useState<Challenge>()
   const [emailDraft, setEmailDraft] = useState('')
@@ -54,7 +63,7 @@ export function CredentialsForm({ mode }: { mode: Mode }) {
   const reset = mode === 'reset'
   const passwordField = mode !== 'forgot'
 
-  useBlockAppUpdate(pending || reset && auth.recovery)
+  useBlockAppUpdate(pending || (reset && auth.recovery))
   useAuthPersona({
     enabled: !challenge,
     field: activeField,
@@ -75,8 +84,9 @@ export function CredentialsForm({ mode }: { mode: Mode }) {
     setEmailPosition(end / Math.max(input.value.length, 24))
   }
 
-  function reportError(text: string) {
+  function reportError(text: string, field?: typeof errorField) {
     setError(text)
+    setErrorField(field)
     setReaction('error')
   }
 
@@ -110,21 +120,28 @@ export function CredentialsForm({ mode }: { mode: Mode }) {
     setError('')
     setReaction(null)
     setUnconfirmedEmail('')
-    const fields = new FormData(event.currentTarget)
+    const form = event.currentTarget
+    function invalid(field: NonNullable<typeof errorField>, text: string) {
+      reportError(text, field)
+      form.querySelector<HTMLElement>('[name="' + field + '"]')?.focus()
+    }
+    const fields = new FormData(form)
     const get = (name: string) => String(fields.get(name) ?? '')
     const email = get('email').trim()
     const password = get('password')
     if (!reset && !validEmail(email))
-      return reportError('Введите корректный email.')
+      return invalid('email', 'Введите корректный email.')
     if (registration && !validName(get('name')))
-      return reportError('Введите имя длиной до 120 символов.')
+      return invalid('name', 'Введите имя длиной до 120 символов.')
     if ((registration || reset) && !validPassword(password))
-      return reportError(
+      return invalid(
+        'password',
         'Пароль должен содержать от 8 символов и занимать не более 72 байт.',
       )
     if ((registration || reset) && password !== get('confirm'))
-      return reportError('Пароли не совпадают.')
-    if (mode === 'login' && !password) return reportError('Введите пароль.')
+      return invalid('confirm', 'Пароли не совпадают.')
+    if (mode === 'login' && !password)
+      return invalid('password', 'Введите пароль.')
 
     if (!reset) setEmailDraft(email)
     if (registration) setNameDraft(get('name'))
@@ -190,6 +207,7 @@ export function CredentialsForm({ mode }: { mode: Mode }) {
       )}
       {error && (
         <p
+          id={errorId}
           role="alert"
           className="rounded-md bg-destructive-surface p-3 text-sm text-destructive wrap-anywhere"
         >
@@ -206,7 +224,17 @@ export function CredentialsForm({ mode }: { mode: Mode }) {
         </Button>
       )}
       {!message && (!reset || auth.recovery) && (
-        <form noValidate onSubmit={(event) => void submit(event)}>
+        <form
+          noValidate
+          onChange={(event) => {
+            if (
+              event.target instanceof HTMLInputElement &&
+              event.target.name === errorField
+            )
+              setError('')
+          }}
+          onSubmit={(event) => void submit(event)}
+        >
           <fieldset
             disabled={pending || !auth.configured}
             className="grid min-w-0 gap-3"
@@ -217,7 +245,8 @@ export function CredentialsForm({ mode }: { mode: Mode }) {
                 <Input
                   name="name"
                   autoComplete="name"
-                  maxLength={120}
+                  maxLength={profileNameLimit * 2}
+                  {...fieldState('name')}
                   defaultValue={nameDraft}
                   required
                 />
@@ -247,6 +276,7 @@ export function CredentialsForm({ mode }: { mode: Mode }) {
                   onSelect={(event) => trackEmail(event.currentTarget)}
                   onBlur={() => setActiveField(null)}
                   maxLength={254}
+                  {...fieldState('email')}
                   required
                 />
               </label>
@@ -266,6 +296,7 @@ export function CredentialsForm({ mode }: { mode: Mode }) {
                 <PasswordInput
                   label="Пароль"
                   name="password"
+                  {...fieldState('password')}
                   onVisibilityChange={setPasswordVisible}
                   autoComplete={
                     mode === 'login' ? 'current-password' : 'new-password'
@@ -276,6 +307,7 @@ export function CredentialsForm({ mode }: { mode: Mode }) {
                   <PasswordInput
                     label="Подтверди пароль"
                     name="confirm"
+                    {...fieldState('confirm')}
                     confirmation
                     onVisibilityChange={setConfirmationVisible}
                     autoComplete="new-password"

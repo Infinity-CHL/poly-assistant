@@ -1,6 +1,6 @@
 import { useSearchParams } from 'react-router'
 import { useAuth } from '@/features/auth'
-import { parseCalendarDate } from '@/shared/lib/moscow-date'
+import { validCalendarDate } from '@/shared/lib/data-validation'
 import { EmptyState } from '@/shared/ui/states'
 import { ScheduleView } from '@/widgets/schedule'
 
@@ -8,14 +8,7 @@ export default function SchedulePage() {
   const { user, profile } = useAuth()
   const [params] = useSearchParams()
   const date = params.get('date')
-  let initialDate: string | undefined
-  if (date)
-    try {
-      parseCalendarDate(date)
-      initialDate = date
-    } catch {
-      /* Invalid links fall back to today. */
-    }
+  const initialDate = validCalendarDate(date) ? date : undefined
   return (
     <>
       {user && profile?.group_id ? (

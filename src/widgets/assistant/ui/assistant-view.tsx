@@ -106,14 +106,7 @@ function Answer({
           )}
         </>
       )}
-      {message && (
-        <p
-          className="text-sm text-muted-foreground"
-          role={streaming ? 'status' : undefined}
-        >
-          {message}
-        </p>
-      )}
+      {message && <p className="text-sm text-muted-foreground">{message}</p>}
       {!streaming && (
         <div className="mt-1 flex flex-wrap items-center gap-1">
           {content && (
@@ -162,6 +155,7 @@ export function AssistantView() {
     setDraft,
     waiting,
     responsePhase,
+    responseStatus,
     queued,
     remaining,
     stopping,
@@ -201,6 +195,18 @@ export function AssistantView() {
   const finalMessage = messages.at(-1)
   const pendingWithoutMessage =
     responsePhase === 'thinking' && finalMessage?.status !== 'pending'
+  const announcement =
+    responseStatus === 'pending'
+      ? queued
+        ? 'Запрос ожидает в очереди.'
+        : 'Поли формирует ответ.'
+      : responseStatus === 'completed'
+        ? 'Ответ Поли готов.'
+        : responseStatus === 'interrupted' && !notice
+          ? 'Генерация остановлена.'
+          : responseStatus === 'error' && !notice
+            ? 'Ответ не завершён.'
+            : ''
   const errorWithoutMessage =
     responsePhase === 'error' && finalMessage?.role !== 'assistant'
   const persona =
@@ -220,7 +226,9 @@ export function AssistantView() {
             variant="ghost"
             aria-expanded={mobileHistory?.open ?? false}
             aria-haspopup="dialog"
-            aria-controls={mobileHistory ? 'assistant-history-panel' : undefined}
+            aria-controls={
+              mobileHistory ? 'assistant-history-panel' : undefined
+            }
             className="lg:hidden"
             onClick={() =>
               setMobileHistory((current) => ({
@@ -244,6 +252,9 @@ export function AssistantView() {
             <Icon name="newChat" /> Новый чат
           </Button>
         </header>
+        <p role="status" className="sr-only">
+          {announcement}
+        </p>
         <div className="relative flex min-h-0 flex-1 flex-col">
           <div
             ref={viewport}
@@ -352,7 +363,7 @@ export function AssistantView() {
               </ol>
               {pendingWithoutMessage && (
                 <PolyMessage persona="thinking">
-                  <span role="status">
+                  <span>
                     {queued
                       ? 'Запрос ожидает в очереди…'
                       : 'Поли формирует ответ…'}

@@ -1,3 +1,4 @@
+import { readText, readUuid } from '@/shared/lib/data-validation'
 import { useBlockAppUpdate } from '@/shared/lib/update-safety'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { isAccessError, readableQueryData } from '@/shared/api/query-errors'
@@ -35,7 +36,9 @@ interface LiveTurn {
 export function useChat(ownerId: string, accessToken: string | undefined) {
   const navigate = useNavigate()
   const { pathname } = useLocation()
-  const chatId = matchPath(routes.chat, pathname)?.params.chatId ?? null
+  const rawChatId = matchPath(routes.chat, pathname)?.params.chatId
+  const chatId = readUuid(rawChatId)
+  const invalidChatRoute = rawChatId !== undefined && chatId === null
   const chatPath = pathname === routes.assistant || Boolean(chatId)
   const pathRef = useRef(pathname)
   const [draft, setDraft] = useState('')
@@ -175,9 +178,8 @@ export function useChat(ownerId: string, accessToken: string | undefined) {
   }
 
   function send(input: string) {
-    const text = input.trim()
-    if (!text || Array.from(text).length > maxMessageLength || active.current)
-      return
+    const text = readText(input, maxMessageLength)
+    if (!text || invalidChatRoute || active.current) return
     setDraft('')
     void submit({
       chatId: chatId ?? crypto.randomUUID(),
@@ -189,7 +191,7 @@ export function useChat(ownerId: string, accessToken: string | undefined) {
   }
 
   function regenerate(userMessageId: string) {
-    if (!chatId) return
+    if (!chatId || !readUuid(userMessageId)) return
     void submit({
       chatId,
       newChat: false,
@@ -292,6 +294,7 @@ export function useChat(ownerId: string, accessToken: string | undefined) {
     messages,
     waiting,
     responsePhase,
+    responseStatus: overlay?.status,
     queued: Boolean(overlay?.queued),
     remaining: readableQueryData(quota),
     stopping,

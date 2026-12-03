@@ -1,3 +1,5 @@
+import { readUuid } from '@/shared/lib/data-validation'
+import { readTaskTitle, validTaskChanges } from '@/shared/lib/task-values'
 import { queryOptions } from '@tanstack/react-query'
 import type { TablesInsert } from '@/shared/api/database.types'
 import { dataApiError } from '@/shared/api/query-errors'
@@ -36,7 +38,11 @@ export function tasksQuery(owner: string) {
 
 export const taskApi = {
   async create(draft: TaskDraft) {
-    const { error, status } = await requireSupabaseClient().from('tasks').insert(draft)
+    if (!readTaskTitle(draft.title) || !validTaskChanges(draft))
+      throw new Error('Проверьте поля задачи.')
+    const { error, status } = await requireSupabaseClient()
+      .from('tasks')
+      .insert(draft)
     if (error) throw dataApiError(error, status)
   },
   async update(
@@ -44,6 +50,8 @@ export const taskApi = {
     id: string,
     changes: Partial<TaskDraft> & { status?: StudentTask['status'] },
   ) {
+    if (!readUuid(owner) || !readUuid(id) || !validTaskChanges(changes))
+      throw new Error('Проверьте поля задачи.')
     const { error } = await requireSupabaseClient()
       .from('tasks')
       .update(changes)
@@ -54,6 +62,7 @@ export const taskApi = {
     if (error) throw error
   },
   async remove(owner: string, id: string) {
+    if (!readUuid(owner) || !readUuid(id)) throw new Error('Задача недоступна.')
     const { error } = await requireSupabaseClient()
       .from('tasks')
       .delete()

@@ -25,6 +25,7 @@ export function MotionDialog({
       inert={!open}
       className={cn('motion-dialog', className)}
       onCancel={(event) => {
+        event.stopPropagation()
         event.preventDefault()
         onDismiss()
       }}

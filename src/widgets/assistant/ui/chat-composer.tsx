@@ -78,30 +78,34 @@ export function ChatComposer({
         }
       }}
     >
-      {(notice || canRetry) && (
-        <div className="flex flex-wrap items-center justify-between gap-x-2 text-sm">
-          {notice && (
-            <p role="status" className="motion-notice">
-              {notice}
-            </p>
-          )}
-          {canRetry && (
-            <Button
-              variant="ghost"
-              disabled={waiting}
-              onClick={() => {
-                voice.cancel()
-                retry()
-              }}
-            >
-              Повторить запрос
-            </Button>
-          )}
-        </div>
-      )}
+      <div
+        className={
+          notice || canRetry
+            ? 'flex flex-wrap items-center justify-between gap-x-2 text-sm'
+            : 'contents'
+        }
+      >
+        <p role="status" className={notice ? 'motion-notice' : 'sr-only'}>
+          {notice}
+        </p>
+        {canRetry && (
+          <Button
+            variant="ghost"
+            disabled={waiting}
+            onClick={(event) => {
+              if (event.detail === 0)
+                textarea.current?.focus({ preventScroll: true })
+              voice.cancel()
+              retry()
+            }}
+          >
+            Повторить запрос
+          </Button>
+        )}
+      </div>
       <div
         ref={inputRow}
-        className="flex min-w-0 items-end gap-1 rounded-xl border border-control-border bg-surface p-1.5 focus-within:outline-2 focus-within:outline-focus sm:p-2"
+        className="flex min-w-0 items-end gap-1 rounded-xl border border-control-border bg-surface p-1.5 has-[textarea:focus-visible]:outline-2 has-[textarea:focus-visible]:outline-focus sm:p-2"
       >
         <label htmlFor="assistant-message" className="sr-only">
           Сообщение Поли
@@ -132,7 +136,9 @@ export function ChatComposer({
             }
           }}
         />
-        {voiceEnabled && <VoiceInputButton voice={voice} disabled={disabled || waiting} />}
+        {voiceEnabled && (
+          <VoiceInputButton voice={voice} disabled={disabled || waiting} />
+        )}
         {waiting ? (
           <IconButton
             type="button"
@@ -140,7 +146,11 @@ export function ChatComposer({
             title="Остановить генерацию"
             variant="outline"
             disabled={stopping}
-            onClick={() => void cancel()}
+            onClick={(event) => {
+              if (event.detail === 0)
+                textarea.current?.focus({ preventScroll: true })
+              void cancel()
+            }}
           >
             <Icon name="close" />
           </IconButton>
@@ -152,12 +162,18 @@ export function ChatComposer({
             variant="default"
             className="bg-primary text-white"
             disabled={disabled || !draft.trim()}
+            onClick={(event) => {
+              if (event.detail === 0)
+                textarea.current?.focus({ preventScroll: true })
+            }}
           >
             <Icon name="send" className="text-white" />
           </IconButton>
         )}
       </div>
-      {voiceEnabled && !waiting && !disabled && <VoiceInputFeedback voice={voice} />}
+      {voiceEnabled && !waiting && !disabled && (
+        <VoiceInputFeedback voice={voice} />
+      )}
     </form>
   )
 }

@@ -1,3 +1,5 @@
+import { maxAnswerLength } from '../../../shared/lib/chat-data.ts'
+import { readUuid } from '../../../shared/lib/data-validation.ts'
 import { assistantApiOrigin } from '../../../shared/config/assistant-api.ts'
 import { waitForAssistantHost } from './host-readiness.ts'
 import { readAssistantMetadata } from '../../../shared/lib/assistant-response.ts'
@@ -62,7 +64,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 const hostedOrigin = assistantApiOrigin(import.meta.env?.VITE_ASSISTANT_API_URL)
 let readyUntil = 0
 
-export const maxMessageLength = 4_000
+export { maxMessageLength } from '../../../shared/lib/chat-data.ts'
 
 async function request(
   path: string,
@@ -100,7 +102,7 @@ async function request(
   const value: unknown = response.headers
     .get('content-type')
     ?.includes('application/json')
-    ? await response.json()
+    ? await response.json().catch(() => null)
     : null
   if (isRecord(value) && safeCode(value.code))
     throw new AssistantRequestError(value.code)
@@ -123,9 +125,11 @@ export async function* streamAnswer(
       throw new AssistantRequestError('backend_unavailable')
     }
     let started = false
+    let answerLength = 0
     for await (const data of readEventData(response.body)) {
       const value: unknown = JSON.parse(data)
       if (!isRecord(value)) break
+      const answerId = readUuid(value.answerId)
 
       if (!started && value.type === 'queued') {
         yield { type: 'queued' }
@@ -133,15 +137,17 @@ export async function* streamAnswer(
         !started &&
         value.type === 'start' &&
         value.chatId === turn.chatId &&
-        typeof value.answerId === 'string'
+        answerId !== null
       ) {
         started = true
-        yield { type: 'start', chatId: turn.chatId, answerId: value.answerId }
+        yield { type: 'start', chatId: turn.chatId, answerId }
       } else if (
         started &&
         value.type === 'delta' &&
         typeof value.text === 'string'
       ) {
+        answerLength += [...value.text].length
+        if (value.text.includes('\0') || answerLength > maxAnswerLength) break
         yield { type: 'delta', text: value.text }
       } else if (
         value.type === 'end' &&
@@ -180,7 +186,10 @@ export async function loadAssistantQuota(
   signal: AbortSignal,
 ) {
   const response = await request('/api/assistant/quota', {}, token, signal)
-  const value: unknown = await response.json()
+  const value: unknown = await response
+    .json()
+    .catch(() => null)
+    .catch(() => null)
   if (
     !isRecord(value) ||
     typeof value.remaining !== 'number' ||

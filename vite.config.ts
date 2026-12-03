@@ -11,7 +11,7 @@ import { themeBootstrap, themeColors } from './src/shared/theme/preferences'
 
 export default defineConfig(({ command, mode }) => {
   const apiOrigin = assistantApiOrigin(
-    loadEnv(mode, process.cwd(), 'VITE_ASSISTANT_API_URL')
+    process.env.VITE_ASSISTANT_API_URL ?? loadEnv(mode, process.cwd(), 'VITE_ASSISTANT_API_URL')
       .VITE_ASSISTANT_API_URL,
   )
   if (
@@ -23,7 +23,7 @@ export default defineConfig(({ command, mode }) => {
       'Укажи VITE_ASSISTANT_API_URL в production-окружении Vercel.',
     )
   const backendEnv = new URL('./.env.server.local', import.meta.url)
-  const localBackendPort = existsSync(backendEnv)
+  const localBackendPort = command === 'serve' && existsSync(backendEnv)
     ? parseEnv(readFileSync(backendEnv, 'utf8')).ASSISTANT_PORT
     : undefined
   const rawPort =

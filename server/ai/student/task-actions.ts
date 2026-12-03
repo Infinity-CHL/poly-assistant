@@ -1,3 +1,4 @@
+import { readTaskTitle } from '../../../src/shared/lib/task-values.ts'
 import { randomUUID } from 'node:crypto'
 import { createClient } from '@supabase/supabase-js'
 import type { Database } from '../../../src/shared/api/database.types.ts'
@@ -368,7 +369,7 @@ export function createTaskActionProposer(
         'Уточни дату дедлайна, например «30 ноября» или «в пятницу в 18:00».',
         'date',
       )
-    if (title !== undefined && (!title || Array.from(title).length > 240))
+    if (title !== undefined && !readTaskTitle(title))
       return clarify(
         'Введи название задачи в кавычках. Оно должно содержать от 1 до 240 символов.',
         'title',

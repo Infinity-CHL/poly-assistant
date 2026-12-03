@@ -9,6 +9,8 @@ export {
 } from './ui/guards'
 export {
   authMessage,
+  profileNameLimit,
+  validAuthCode,
   validEmail,
   validName,
   validPassword,
