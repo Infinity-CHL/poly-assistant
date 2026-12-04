@@ -20,6 +20,7 @@ export const routes = {
 
 export const settingsSections = {
   install: 'installation',
+  accessibility: 'accessibility',
   privacy: 'privacy',
   feedback: 'feedback',
   about: 'about',

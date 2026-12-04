@@ -20,8 +20,19 @@ export function resolveTheme(
   return mode === 'system' ? (prefersDark ? 'dark' : 'light') : mode
 }
 
-const defaultPreferences = {
+export const textScales = [100, 125, 150, 200] as const
+export const speechRates = [0.75, 1, 1.25, 1.5] as const
+export const accessibilityDefaults = {
   motion: true,
+  textScale: 100 as (typeof textScales)[number],
+  highContrast: false,
+  strongFocus: false,
+  autoSpeak: false,
+  speechRate: 1 as (typeof speechRates)[number],
+}
+
+const defaultPreferences = {
+  ...accessibilityDefaults,
   voice: true,
   notificationBadge: true,
 }
@@ -33,7 +44,19 @@ export function parsePreferences(value: string | null): BrowserPreferences {
       value ?? 'null',
     )
     return {
+      ...accessibilityDefaults,
       motion: saved?.motion !== false,
+      textScale:
+        saved?.textScale && textScales.includes(saved.textScale)
+          ? saved.textScale
+          : accessibilityDefaults.textScale,
+      highContrast: saved?.highContrast === true,
+      strongFocus: saved?.strongFocus === true,
+      autoSpeak: saved?.autoSpeak === true,
+      speechRate:
+        saved?.speechRate && speechRates.includes(saved.speechRate)
+          ? saved.speechRate
+          : accessibilityDefaults.speechRate,
       voice: saved?.voice !== false,
       notificationBadge: saved?.notificationBadge !== false,
     }
@@ -52,5 +75,5 @@ export function readPreferences(): BrowserPreferences {
 
 // Vite injects this before stylesheets and the application module.
 export function themeBootstrap() {
-  return `(()=>{let saved;try{saved=localStorage.getItem(${JSON.stringify(themeStorageKey)})}catch{}const mode=${JSON.stringify(themeModes)}.includes(saved)?saved:'system';const theme=mode==='system'?(matchMedia(${JSON.stringify(darkMedia)}).matches?'dark':'light'):mode;let motion=true;try{motion=JSON.parse(localStorage.getItem(${JSON.stringify(preferencesKey)})||'null')?.motion!==false}catch{}document.documentElement.dataset.motion=motion&&!matchMedia(${JSON.stringify(reducedMotionMedia)}).matches?'on':'off';document.documentElement.dataset.theme=theme;document.querySelector('meta[name="theme-color"]').content=${JSON.stringify(themeColors)}[theme];})()`
+  return `(()=>{let saved;try{saved=localStorage.getItem(${JSON.stringify(themeStorageKey)})}catch{}const mode=${JSON.stringify(themeModes)}.includes(saved)?saved:'system';const theme=mode==='system'?(matchMedia(${JSON.stringify(darkMedia)}).matches?'dark':'light'):mode;let prefs;try{prefs=JSON.parse(localStorage.getItem(${JSON.stringify(preferencesKey)})||'null')}catch{}const data=document.documentElement.dataset;data.motion=prefs?.motion!==false&&!matchMedia(${JSON.stringify(reducedMotionMedia)}).matches?'on':'off';data.textScale=${JSON.stringify(textScales)}.includes(prefs?.textScale)?String(prefs.textScale):'100';data.contrast=prefs?.highContrast===true?'high':'standard';data.strongFocus=String(prefs?.strongFocus===true);data.theme=theme;document.querySelector('meta[name="theme-color"]').content=${JSON.stringify(themeColors)}[theme];})()`
 }

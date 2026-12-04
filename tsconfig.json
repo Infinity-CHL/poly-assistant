@@ -29,6 +29,9 @@
     "tests/student",
     "tests/ai",
     "tests/e2e",
+    "tests/ui-kit",
+    "tools/ui-kit",
+    "playwright.ui-kit.config.ts",
     "playwright.config.ts",
     "vite.config.ts"
   ]

@@ -1,9 +1,6 @@
 import {
-  useEffect,
   useId,
   useRef,
-  useState,
-  type CSSProperties,
   type PointerEvent,
   type ReactNode,
   type RefObject,
@@ -12,6 +9,7 @@ import { IconButton } from './button'
 import { Icon } from './icon'
 import { MotionDialog } from './motion-dialog'
 import { cn } from '@/shared/lib/utils'
+import { usePanelPosition } from './use-panel-position'
 
 function onBackdrop(event: PointerEvent<HTMLDialogElement>) {
   if (event.target !== event.currentTarget) return false
@@ -43,36 +41,7 @@ export function AdaptivePanel({
   const titleId = useId()
   const touch = useRef<{ id: number; x: number; y: number }>(null)
   const backdrop = useRef<number | null>(null)
-  const [position, setPosition] = useState<CSSProperties>()
-
-  useEffect(() => {
-    if (!open) return
-    const visual = window.visualViewport
-    function fit() {
-      const field = anchor?.current?.getBoundingClientRect()
-      const height = visual?.height ?? innerHeight
-      setPosition({
-        '--panel-height': height + 'px',
-        '--panel-bottom':
-          Math.max(0, innerHeight - height - (visual?.offsetTop ?? 0)) + 'px',
-        '--panel-left': field
-          ? Math.max(8, Math.min(field.left, innerWidth - 360)) + 'px'
-          : undefined,
-        '--panel-top': field
-          ? Math.max(8, Math.min(field.bottom + 8, height - 460)) + 'px'
-          : undefined,
-      } as CSSProperties)
-    }
-    fit()
-    visual?.addEventListener('resize', fit)
-    visual?.addEventListener('scroll', fit)
-    window.addEventListener('resize', fit)
-    return () => {
-      visual?.removeEventListener('resize', fit)
-      visual?.removeEventListener('scroll', fit)
-      window.removeEventListener('resize', fit)
-    }
-  }, [open, anchor])
+  const position = usePanelPosition(open, anchor, 460)
 
   return (
     <MotionDialog

@@ -11,7 +11,7 @@ export const themeContext = createContext<{
   preferences: BrowserPreferences
   motionEnabled: boolean
   prefersReduced: boolean
-  setPreference: (key: keyof BrowserPreferences, value: boolean) => void
+  setPreferences: (values: Partial<BrowserPreferences>) => void
   setMode: (mode: ThemeMode) => void
 } | null>(null)
 

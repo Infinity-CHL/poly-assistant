@@ -49,6 +49,12 @@ test('manifest, security headers, real Service Worker, offline shell and private
     scope: '/',
     start_url: '/',
   })
+  await expect(
+    page.locator('meta[name=mobile-web-app-capable]'),
+  ).toHaveAttribute('content', 'yes')
+  await expect(
+    page.locator('meta[name=apple-mobile-web-app-capable]'),
+  ).toHaveAttribute('content', 'yes')
   expect(manifest.icons.map((icon: { sizes: string }) => icon.sizes)).toEqual(
     expect.arrayContaining(['192x192', '512x512']),
   )
@@ -70,9 +76,17 @@ test('manifest, security headers, real Service Worker, offline shell and private
       /^\/(?:index\.html$|manifest\.webmanifest$|assets\/|icons\/)/.test(path),
     ),
   ).toBe(true)
+  await page.evaluate(() =>
+    localStorage.setItem(
+      'poly-assistant:preferences',
+      JSON.stringify({ textScale: 125, highContrast: true }),
+    ),
+  )
   await context.setOffline(true)
   const offline = await page.goto('/schedule')
   expect(offline?.status()).toBe(200)
+  await expect(page.locator('html')).toHaveCSS('font-size', '20px')
+  await expect(page.locator('html')).toHaveAttribute('data-contrast', 'high')
   await expect(page.locator('#root')).not.toBeEmpty()
   expect(
     await page.evaluate(() =>

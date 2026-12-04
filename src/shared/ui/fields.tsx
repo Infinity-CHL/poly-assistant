@@ -3,7 +3,7 @@ import { cn } from '@/shared/lib/utils'
 import { Icon } from './icon'
 
 const field =
-  'min-h-11 w-full min-w-0 rounded-md border border-control-border bg-surface px-3 py-2 text-base text-foreground placeholder:text-muted-foreground disabled:bg-muted disabled:text-muted-foreground'
+  'min-h-11 w-full min-w-0 rounded-md border border-control-border bg-surface px-3 py-2 text-base text-foreground placeholder:text-muted-foreground aria-invalid:border-destructive disabled:cursor-not-allowed disabled:bg-muted disabled:text-muted-foreground'
 
 export function Input({ className, ...props }: ComponentProps<'input'>) {
   return <input className={cn(field, className)} {...props} />
@@ -52,7 +52,7 @@ export function PasswordInput({
         />
         <button
           type="button"
-          className="absolute inset-y-0 right-0 grid min-h-11 w-11 place-items-center rounded-md text-muted-foreground hover:text-foreground"
+          className="motion-item absolute inset-y-0 right-0 grid min-h-11 w-11 place-items-center rounded-md text-muted-foreground hover:text-foreground"
           aria-label={(visible ? 'Скрыть ' : 'Показать ') + password}
           onClick={() => {
             setVisible(!visible)
