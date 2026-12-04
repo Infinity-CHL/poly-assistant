@@ -21,9 +21,12 @@ export interface ScheduleSource {
 export class ScheduleError extends Error {
   readonly code: string
 
-  constructor(code: string) {
+  readonly retryAt?: number
+
+  constructor(code: string, retryAt?: number) {
     super(code)
     this.code = code
+    this.retryAt = retryAt
   }
 }
 

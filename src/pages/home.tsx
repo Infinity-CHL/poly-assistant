@@ -10,6 +10,7 @@ import { Input } from '@/shared/ui/fields'
 import { useMinuteClock } from '@/shared/lib/use-minute-clock'
 import { useQuery } from '@tanstack/react-query'
 import { useAuth } from '@/features/auth'
+import { normalizeProfileName } from '@/shared/lib/profile-name'
 import { inboxQuery } from '@/entities/notification'
 import { nearestDeadlines, tasksQuery } from '@/entities/task'
 import { scheduleQueries } from '@/entities/schedule'
@@ -65,6 +66,7 @@ const shortcuts: {
 
 export default function HomePage() {
   const { user, profile } = useAuth()
+  const name = normalizeProfileName(profile?.display_name ?? '')
   const navigate = useNavigate()
   const { draft, setDraft } = useAssistantChat()
   const voiceEnabled = useTheme().preferences.voice
@@ -123,7 +125,7 @@ export default function HomePage() {
           </time>
           <h1 className="text-display font-semibold tracking-tight wrap-anywhere">
             {greetStudent(now)}
-            {profile?.display_name ? ', ' + profile.display_name : ''}
+            {name ? ', ' + name : ''}
           </h1>
           <div className="mt-3">
             <Badge tone="brand" className="max-w-full wrap-anywhere">
@@ -164,14 +166,14 @@ export default function HomePage() {
               void navigate(routes.assistant)
             }}
           >
-            <div className="a11y-field flex min-w-0 items-center rounded-full border border-control-border bg-surface p-1 has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-focus">
+            <div className="a11y-field flex min-w-0 items-center rounded-full border border-control-border bg-surface p-1">
               <label htmlFor="home-assistant-draft" className="sr-only">
                 Вопрос Поли
               </label>
               <Input
                 id="home-assistant-draft"
                 placeholder="Напиши вопрос…"
-                className="flex-1 rounded-full border-0 bg-transparent focus-visible:outline-none"
+                className="flex-1 rounded-full border-0 bg-transparent"
                 value={draft}
                 maxLength={maxMessageLength}
                 onChange={(event) => voice.edit(event.target.value)}

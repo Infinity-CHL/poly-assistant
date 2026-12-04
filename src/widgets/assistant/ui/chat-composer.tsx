@@ -105,7 +105,7 @@ export function ChatComposer({
       </div>
       <div
         ref={inputRow}
-        className="a11y-field flex min-w-0 items-end gap-1 rounded-xl border border-control-border bg-surface p-1.5 has-[textarea:focus-visible]:outline-2 has-[textarea:focus-visible]:outline-focus sm:p-2"
+        className="a11y-field flex min-w-0 items-end gap-1 rounded-xl border border-control-border bg-surface p-1.5 sm:p-2"
       >
         <label htmlFor="assistant-message" className="sr-only">
           Сообщение Поли
@@ -119,7 +119,7 @@ export function ChatComposer({
           maxLength={maxMessageLength}
           disabled={disabled}
           placeholder="Напиши Поли…"
-          className="chat-composer-field flex-1 resize-none border-0 bg-transparent py-2.5 focus-visible:outline-none [field-sizing:content]"
+          className="chat-composer-field flex-1 resize-none border-0 bg-transparent py-2.5 [field-sizing:content]"
           onKeyDown={(event) => {
             if (
               shouldSubmitChatMessage(

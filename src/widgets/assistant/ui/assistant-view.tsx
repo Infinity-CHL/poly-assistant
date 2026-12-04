@@ -181,7 +181,7 @@ export function AssistantView() {
     decideAction,
   } = useAssistantChat()
   const { preferences } = useTheme()
-  const speech = useAnswerSpeech(preferences.speechRate, chatId ?? '')
+  const speech = useAnswerSpeech(preferences.speechRate, chatId ?? '', preferences.speechVoice)
   const { speak } = speech
   const observedGeneration = useRef(false)
   const [desktopHistory, setDesktopHistory] = useState(true)

@@ -9,6 +9,7 @@ import {
 } from '../../server/schedule/contract.ts'
 import { officialArchiveSource } from '../../server/schedule/official-archive.ts'
 import { createOnDemandSchedule } from '../../server/schedule/on-demand.ts'
+import { dailyScheduleCutoff } from '../../server/schedule/daily-sync.ts'
 import {
   scheduleSyncInterval,
   startScheduleAutoSync,
@@ -113,6 +114,49 @@ test('old archives and upstream throttling fail closed', async () => {
     code: 'http_429',
   })
   assert.equal(calls, 1)
+})
+
+test('HTTP 503 retries once without Retry-After and 429 honours source cooldown', async () => {
+  let attempts = 0
+  const unavailable = officialArchiveSource(
+    async () => {
+      attempts++
+      return new Response(null, { status: 503 })
+    },
+    () => baseTime,
+  )
+  await assert.rejects(
+    unavailable.read({ group: '261-322', mode: 'regular' }),
+    { code: 'http_503' },
+  )
+  assert.equal(attempts, 2)
+
+  let now = baseTime
+  attempts = 0
+  const throttled = officialArchiveSource(
+    async () => {
+      attempts++
+      return new Response(null, {
+        status: 429,
+        headers: { 'Retry-After': '1800' },
+      })
+    },
+    () => now,
+  )
+  await assert.rejects(throttled.read({ group: '261-322', mode: 'regular' }), {
+    code: 'http_429',
+    retryAt: baseTime + 1_800_000,
+  })
+  now += 1_200_000
+  await assert.rejects(throttled.read({ group: '243-322', mode: 'regular' }), {
+    code: 'http_429',
+  })
+  assert.equal(attempts, 1)
+  now += 600_000
+  await assert.rejects(throttled.read({ group: '243-322', mode: 'regular' }), {
+    code: 'http_429',
+  })
+  assert.equal(attempts, 2)
 })
 
 test('group authorization, durable lease, last successful snapshot and changed profiles', async () => {
@@ -300,6 +344,48 @@ test('group authorization, durable lease, last successful snapshot and changed p
       '261-322:regular',
       '261-322:session',
     ])
+
+    const cutoff = dailyScheduleCutoff(Date.now())
+    await db.query(
+      `update app_private.schedule_import_jobs
+         set next_attempt_at = clock_timestamp(), regular_attempt_at = $1::timestamptz,
+             session_attempt_at = $1::timestamptz`,
+      [cutoff],
+    )
+    await db.query(
+      `update app_private.schedule_import_jobs
+         set regular_attempt_at = $2::timestamptz - interval '1 minute'
+         where group_id = $1`,
+      [groupA, cutoff],
+    )
+    calls.length = 0
+    barrier = Promise.withResolvers<void>()
+    entered = Promise.withResolvers<void>()
+    const scheduled = restarted.syncDueBefore(cutoff, signal, fail)
+    await entered.promise
+    assert.equal(await separateWorker.syncDueBefore(cutoff, signal, fail), 0)
+    barrier.resolve()
+    assert.equal(await scheduled, 1)
+    assert.equal(
+      await createOnDemandSchedule(pool, source).syncDueBefore(
+        cutoff,
+        signal,
+        fail,
+      ),
+      0,
+    )
+    assert.deepEqual(calls, ['261-322:regular'])
+    const log = await db.query(
+      `select outcome, scope_key, error_code from public.sync_logs
+         where group_id = $1 order by finished_at desc limit 1`,
+      [groupA],
+    )
+    assert.deepEqual(log.rows, [
+      { outcome: 'failed', scope_key: 'regular', error_code: 'network_error' },
+    ])
+    const afterFailure = await restarted.ensure(owner, groupA, false)
+    assert.equal(afterFailure.regular.syncedAt, before.regular.syncedAt)
+    assert.equal(await calendar(), 4)
 
     await db.exec('set role authenticated')
     await assert.rejects(

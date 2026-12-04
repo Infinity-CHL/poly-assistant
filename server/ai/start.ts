@@ -1,4 +1,4 @@
-import { Pool } from 'pg'
+import { createSchedulePool } from '../schedule/connection.ts'
 import {
   scheduleSyncInterval,
   startScheduleAutoSync,
@@ -144,30 +144,15 @@ function loadScheduleImport() {
   if (process.env.SCHEDULE_DYNAMIC_IMPORT_ENABLED !== 'true') return undefined
   try {
     const config = loadAssistantConfig()
-    const connectionString = process.env.SCHEDULE_DATABASE_URL
-    const url = URL.parse(connectionString ?? '')
-    if (
-      !url ||
-      !['postgres:', 'postgresql:'].includes(url.protocol) ||
-      (!['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) &&
-        (url.searchParams.get('sslmode') !== 'verify-full' ||
-          process.env.NODE_TLS_REJECT_UNAUTHORIZED === '0'))
-    )
-      throw new Error('Некорректная строка подключения.')
     const intervalMs =
       process.env.SCHEDULE_AUTO_SYNC_ENABLED === 'true'
         ? scheduleSyncInterval(process.env.SCHEDULE_AUTO_SYNC_INTERVAL_HOURS)
         : null
-    const pool = new Pool({
-      connectionString,
-      max: 4,
-      connectionTimeoutMillis: 5_000,
-      statement_timeout: 20_000,
-    })
-    pool.on('error', () =>
-      console.error('Потеряно соединение импорта расписания.'),
+    const pool = createSchedulePool(process.env.SCHEDULE_DATABASE_URL)
+    const { ensure, syncDue } = createOnDemandSchedule(
+      pool,
+      officialArchiveSource(),
     )
-    const { ensure, syncDue } = createOnDemandSchedule(pool, officialArchiveSource())
     let stopSync: (() => Promise<void>) | undefined
     return {
       allowedOrigins: config.allowedOrigins,

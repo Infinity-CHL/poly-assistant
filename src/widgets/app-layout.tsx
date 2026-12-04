@@ -16,36 +16,34 @@ import { AssistantChatProvider } from '@/features/assistant-chat'
 import { brand } from '@/shared/config/brand'
 import { routes } from '@/shared/config/routes'
 import { cn } from '@/shared/lib/utils'
+import { normalizeProfileName } from '@/shared/lib/profile-name'
 import { BrandLogo } from '@/shared/ui/brand-logo'
 import { BackButton } from '@/shared/ui/back-button'
 import { useTheme } from '@/shared/theme/theme-context'
-import { Icon, type IconName } from '@/shared/ui/icon'
+import { Icon } from '@/shared/ui/icon'
+import { BottomNavigation } from '@/shared/ui/bottom-navigation'
+import {
+  moreDestination,
+  primaryDestinations,
+  type NavigationDestination,
+} from '@/shared/ui/navigation-destinations'
 import { PolyPersona } from '@/shared/ui/poly-persona'
 import { ProfileAvatar } from '@/entities/profile'
 import { LoadingState, OfflineState } from '@/shared/ui/states'
 
-type Destination = { to: string; label: string; icon: IconName | 'persona' }
-const primary: Destination[] = [
-  { to: routes.home, label: 'Главная', icon: 'home' },
-  { to: routes.schedule, label: 'Пары', icon: 'schedule' },
-  { to: routes.assistant, label: brand.assistantName, icon: 'persona' },
-  { to: routes.tasks, label: 'Задачи', icon: 'tasks' },
-]
-const secondary: Destination[] = [
+const secondary: NavigationDestination[] = [
   { to: routes.documents, label: 'Документы', icon: 'documents' },
   { to: routes.navigation, label: 'Навигация', icon: 'navigation' },
   { to: routes.notifications, label: 'Уведомления', icon: 'notifications' },
   { to: routes.profile, label: 'Профиль', icon: 'profile' },
   { to: routes.settings, label: 'Настройки', icon: 'settings' },
 ]
-const more: Destination = { to: routes.more, label: 'Ещё', icon: 'more' }
-const mobile = [...primary, more]
 const dynamicSchedule =
   import.meta.env.VITE_SCHEDULE_DYNAMIC_IMPORT_ENABLED === 'true'
 const backFrom = new Set<string>(secondary.map(({ to }) => to))
 const pageTitles: Record<string, string> = {
   ...Object.fromEntries(
-    [...primary, ...secondary].map(({ to, label }) => [to, label]),
+    [...primaryDestinations, ...secondary].map(({ to, label }) => [to, label]),
   ),
   [routes.schedule]: 'Расписание',
   [routes.tasks]: 'Учебный план',
@@ -63,47 +61,27 @@ function subscribeConnection(listener: () => void) {
   }
 }
 
-function MenuLinks({
-  links,
-  mobile = false,
-}: {
-  links: Destination[]
-  mobile?: boolean
-}) {
+function MenuLinks({ links }: { links: readonly NavigationDestination[] }) {
   return (
-    <ul className={cn(mobile ? 'grid grid-cols-5 gap-0.5' : 'grid gap-1')}>
+    <ul className="grid gap-1">
       {links.map(({ to, label, icon }) => (
         <li key={to} className="min-w-0">
           <NavLink
             to={to}
             end={to === routes.home}
-            aria-label={mobile && icon === 'persona' ? label : undefined}
             className={({ isActive }) =>
               cn(
-                'flex min-w-0 items-center rounded-lg',
-                mobile
-                  ? 'motion-nav-link min-h-14 flex-col justify-center gap-0.5 px-0.5 py-1 text-center text-xs leading-tight'
-                  : 'min-h-11 gap-3 px-3 text-sm',
-                mobile && icon === 'persona'
-                  ? 'app-persona-link relative'
-                  : isActive
-                    ? 'bg-accent font-semibold text-accent-foreground'
-                    : cn(
-                        'font-medium hover:bg-muted hover:text-foreground',
-                        mobile ? 'text-foreground' : 'text-muted-foreground',
-                      ),
+                'flex min-h-11 min-w-0 items-center gap-3 rounded-lg px-3 text-sm',
+                isActive
+                  ? 'bg-accent font-semibold text-accent-foreground'
+                  : 'font-medium text-muted-foreground hover:bg-muted hover:text-foreground',
               )
             }
           >
             {({ isActive }) => (
               <>
                 {icon === 'persona' ? (
-                  <PolyPersona
-                    star
-                    motion={mobile ? 'playful' : 'none'}
-                    size={mobile ? 64 : 27}
-                    className={mobile ? 'app-nav-persona' : '-my-0.5'}
-                  />
+                  <PolyPersona star size={27} className="-my-0.5" />
                 ) : (
                   <Icon
                     name={icon}
@@ -111,7 +89,7 @@ function MenuLinks({
                     className="size-[22px]"
                   />
                 )}
-                {(!mobile || icon !== 'persona') && <span>{label}</span>}
+                <span>{label}</span>
               </>
             )}
           </NavLink>
@@ -266,8 +244,8 @@ export function AppLayout() {
           <BrandLogo />
         </Link>
         <nav aria-label="Основная навигация" className="grid gap-6">
-          <MenuLinks links={primary} />
-          <MenuLinks links={[...secondary, more]} />
+          <MenuLinks links={primaryDestinations} />
+          <MenuLinks links={[...secondary, moreDestination]} />
         </nav>
         <p className="mt-auto px-3 pt-8 text-xs text-muted-foreground">
           {brand.tagline}
@@ -277,7 +255,13 @@ export function AppLayout() {
         <div className="mx-auto flex min-h-16 max-w-[69rem] items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-1 sm:gap-2">
             <BackButton
-              fallback={backFrom.has(path) ? routes.more : undefined}
+              fallback={
+                path === routes.settings && location.hash
+                  ? routes.settings
+                  : backFrom.has(path)
+                    ? routes.more
+                    : undefined
+              }
             />
             <HeaderTitle className="min-w-0 text-sm font-semibold wrap-anywhere">
               {title}
@@ -305,7 +289,7 @@ export function AppLayout() {
               <ProfileAvatar
                 owner={user?.id}
                 path={profile?.avatar_path}
-                name={profile?.display_name}
+                name={normalizeProfileName(profile?.display_name ?? '')}
               />
               <span className="sr-only">Профиль</span>
             </Link>
@@ -349,12 +333,7 @@ export function AppLayout() {
           </AssistantChatProvider>
         </div>
       </main>
-      <nav
-        className="app-mobile-nav border-t border-border bg-surface"
-        aria-label="Основная навигация"
-      >
-        <MenuLinks links={mobile} mobile />
-      </nav>
+      <BottomNavigation className="app-mobile-nav" />
     </div>
   )
 }

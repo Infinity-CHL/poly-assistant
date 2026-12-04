@@ -1,0 +1,28 @@
+import { defineConfig, devices } from '@playwright/test'
+import base from './playwright.config'
+
+export default defineConfig({
+  ...base,
+  testMatch: [
+    '**/mobile-focus.spec.ts',
+    '**/accessibility-settings.spec.ts',
+    '**/settings-navigation.spec.ts',
+    '**/bottom-navigation.spec.ts',
+    '**/account-integrity.spec.ts',
+    '**/schedule-2.0.spec.ts',
+  ],
+  outputDir: 'test-results/mobile-focus',
+  reporter: 'list',
+  projects: [
+    { name: 'chromium', use: { browserName: 'chromium' } },
+    {
+      name: 'ios-webkit',
+      use: {
+        ...devices['iPhone 13'],
+        browserName: 'webkit',
+        // Keep Chromium-only command line arguments out of WebKit.
+        launchOptions: {},
+      },
+    },
+  ],
+})

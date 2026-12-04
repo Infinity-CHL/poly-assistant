@@ -1,7 +1,12 @@
 import { useBlockAppUpdate } from '@/shared/lib/update-safety'
 import { useId, useState, useRef, type FormEvent } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { profileNameLimit, useAuth, validName } from '@/features/auth'
+import { useAuth } from '@/features/auth'
+import {
+  normalizeProfileName,
+  profileNameLimit,
+  profileNameMessage,
+} from '@/shared/lib/profile-name'
 import { readUuid } from '@/shared/lib/data-validation'
 import { scheduleQueries } from '@/entities/schedule'
 import { getSupabaseClient } from '@/shared/api/supabase'
@@ -15,12 +20,16 @@ export function ProfileForm() {
   const auth = useAuth()
   const cache = useQueryClient()
   const client = getSupabaseClient()
+  const storedName = auth.profile?.display_name ?? null
+  const proposedName = auth.user?.user_metadata.display_name
   const [name, setName] = useState(
-    auth.profile?.display_name ??
-      (typeof auth.user?.user_metadata.display_name === 'string'
-        ? auth.user.user_metadata.display_name.slice(0, profileNameLimit * 2)
+    storedName ??
+      (typeof proposedName === 'string'
+        ? (normalizeProfileName(proposedName) ?? '')
         : ''),
   )
+  const legacyName =
+    storedName !== null && normalizeProfileName(storedName) === null
   const [group, setGroup] = useState(auth.profile?.group_id ?? '')
   const [subgroup, setSubgroup] = useState(auth.profile?.subgroup_id ?? '')
   const [saving, setSaving] = useState(false)
@@ -34,6 +43,7 @@ export function ProfileForm() {
   const [error, setError] = useState('')
   const [errorField, setErrorField] = useState<'name' | 'group' | 'subgroup'>()
   const errorId = useId()
+  const nameHintId = useId()
   const [saved, setSaved] = useState(false)
   const inFlight = useRef(false)
   const userId = auth.user?.id
@@ -59,9 +69,19 @@ export function ProfileForm() {
     setSaved(false)
     setError('')
     setErrorField(undefined)
-    if (!validName(name)) {
+    const normalizedName = normalizeProfileName(name)
+    // Keep an unchanged legacy name when the student only edits their group.
+    const groupChanged =
+      group !== auth.profile?.group_id ||
+      (subgroup || null) !== auth.profile?.subgroup_id
+    const keepLegacyName =
+      legacyName &&
+      name === storedName &&
+      groupChanged &&
+      Boolean(auth.profile?.group_id)
+    if (!normalizedName && !keepLegacyName) {
       setErrorField('name')
-      return setError('Введите имя длиной до 120 символов.')
+      return setError(profileNameMessage)
     }
     if (!groupValid) {
       setErrorField('group')
@@ -85,7 +105,7 @@ export function ProfileForm() {
       const { data, error } = await client
         .from('profiles')
         .update({
-          display_name: name.trim(),
+          ...(normalizedName !== null ? { display_name: normalizedName } : {}),
           group_id: group,
           subgroup_id: subgroup || null,
         })
@@ -96,19 +116,27 @@ export function ProfileForm() {
       const key = ['profile', userId]
       if (!cache.getQueryData(key)) return
       await cache.cancelQueries({ queryKey: key, exact: true })
-      const changedGroup =
-        group !== auth.profile?.group_id ||
-        (subgroup || null) !== auth.profile?.subgroup_id
       cache.setQueryData<typeof auth.profile>(key, (previous) =>
         previous ? { ...previous, ...data } : undefined,
       )
-      if (changedGroup)
+      if (groupChanged)
         void cache.invalidateQueries({
           queryKey: ['schedule', userId],
           predicate: ({ queryKey }) => queryKey[2] !== 'groups',
         })
+      if (data.display_name) setName(data.display_name)
       setSaved(true)
-    } catch {
+    } catch (problem) {
+      if (
+        problem &&
+        typeof problem === 'object' &&
+        'message' in problem &&
+        problem.message === 'poly_invalid_profile_name'
+      ) {
+        setErrorField('name')
+        setError(profileNameMessage)
+        return
+      }
       setError('Не удалось сохранить профиль. Повторите попытку.')
     } finally {
       inFlight.current = false
@@ -145,7 +173,13 @@ export function ProfileForm() {
           Отображаемое имя
           <Input
             aria-invalid={errorField === 'name' || undefined}
-            aria-describedby={errorField === 'name' ? errorId : undefined}
+            aria-describedby={
+              errorField === 'name'
+                ? errorId
+                : legacyName
+                  ? nameHintId
+                  : undefined
+            }
             required
             maxLength={profileNameLimit * 2}
             autoComplete="name"
@@ -159,6 +193,12 @@ export function ProfileForm() {
               setSaved(false)
             }}
           />
+          {legacyName && (
+            <span id={nameHintId} className="text-sm text-muted-foreground">
+              Обновите отображаемое имя. Доступ к аккаунту и учебным данным
+              сохранён.
+            </span>
+          )}
         </label>
         <GroupPicker
           groups={groups.data}

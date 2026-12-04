@@ -129,7 +129,8 @@ export function OtpForm({
         id={id + '-help'}
         className="text-sm text-muted-foreground wrap-anywhere"
       >
-        Введите шестизначный код из письма на <strong>{email}</strong>.
+        Если код можно отправить, он придёт на <strong>{email}</strong>. Введите
+        шестизначный код из письма.
       </p>
       <form
         noValidate

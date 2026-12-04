@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { speechChunks } from './speech-text'
+import { localRussianVoices, selectRussianVoice } from './russian-voices'
 
 type State = {
   id: string
@@ -8,7 +9,11 @@ type State = {
   error?: string
 }
 
-export function useAnswerSpeech(rate: number, scope: string) {
+export function useAnswerSpeech(
+  rate: number,
+  scope: string,
+  preferredVoice: string | null,
+) {
   const supported =
     typeof window !== 'undefined' &&
     Boolean(window.speechSynthesis && window.SpeechSynthesisUtterance)
@@ -50,9 +55,10 @@ export function useAnswerSpeech(rate: number, scope: string) {
       const chunks = speechChunks(text)
       if (!chunks.length) return
       const engine = window.speechSynthesis
-      const voice = engine
-        .getVoices()
-        .find((item) => item.localService && /^ru(?:[-_]|$)/i.test(item.lang))
+      const voice = selectRussianVoice(
+        localRussianVoices(engine.getVoices()),
+        preferredVoice,
+      )
       if (!voice) {
         setState({
           ...base,
@@ -114,7 +120,7 @@ export function useAnswerSpeech(rate: number, scope: string) {
 
       playNext()
     },
-    [cancel, rate, scope, supported],
+    [cancel, rate, scope, supported, preferredVoice],
   )
 
   function toggle(id: string, text: string) {

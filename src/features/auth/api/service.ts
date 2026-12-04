@@ -1,14 +1,24 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '@/shared/api/database.types'
+import { normalizeProfileName } from '../../../shared/lib/profile-name.ts'
 import {
+  authErrorCode,
   validAuthCode,
   validEmail,
-  validName,
   validOtp,
   validPassword,
 } from '../model/auth-rules.ts'
 
 export type OtpPurpose = 'signup' | 'recovery'
+
+function isAccountExistenceError(error: unknown) {
+  const code = authErrorCode(error)
+  return (
+    code === 'user_already_exists' ||
+    code === 'email_exists' ||
+    code === 'user_not_found'
+  )
+}
 
 export function createAuthService(client: SupabaseClient<Database>) {
   const { auth } = client
@@ -27,16 +37,18 @@ export function createAuthService(client: SupabaseClient<Database>) {
       if (error) throw error
     },
     async signUp(name: string, email: string, password: string) {
-      if (!validName(name) || !validPassword(password))
+      const normalizedName = normalizeProfileName(name)
+      if (!normalizedName || !validPassword(password))
         throw new Error('Проверьте поля регистрации.')
       const { data, error } = await auth.signUp({
         email: emailInput(email),
         password,
         options: {
           emailRedirectTo: callback(),
-          data: { display_name: name.trim() },
+          data: { display_name: normalizedName },
         },
       })
+      if (isAccountExistenceError(error)) return false
       if (error) throw error
       return data.session !== null
     },
@@ -64,7 +76,7 @@ export function createAuthService(client: SupabaseClient<Database>) {
         email: emailInput(email),
         options: { emailRedirectTo: callback() },
       })
-      if (error) throw error
+      if (error && !isAccountExistenceError(error)) throw error
     },
     async verifyEmailOtp(purpose: OtpPurpose, email: string, token: string) {
       if (!validOtp(token)) throw new Error('Введите шестизначный код.')

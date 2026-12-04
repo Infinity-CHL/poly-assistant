@@ -2,6 +2,7 @@ import { useBlockAppUpdate } from '@/shared/lib/update-safety'
 import { useId, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useLocation } from 'react-router'
 import { routes } from '@/shared/config/routes'
+import { profileNameMessage } from '@/shared/lib/profile-name'
 import { Button } from '@/shared/ui/button'
 import { Input, PasswordInput } from '@/shared/ui/fields'
 import { Icon } from '@/shared/ui/icon'
@@ -132,7 +133,7 @@ export function CredentialsForm({ mode }: { mode: Mode }) {
     if (!reset && !validEmail(email))
       return invalid('email', 'Введите корректный email.')
     if (registration && !validName(get('name')))
-      return invalid('name', 'Введите имя длиной до 120 символов.')
+      return invalid('name', profileNameMessage)
     if ((registration || reset) && !validPassword(password))
       return invalid(
         'password',
@@ -165,11 +166,7 @@ export function CredentialsForm({ mode }: { mode: Mode }) {
     } catch (problem) {
       if (mode === 'login' && authErrorCode(problem) === 'email_not_confirmed')
         setUnconfirmedEmail(email)
-      reportError(
-        mode === 'forgot'
-          ? 'Запрос не удалось отправить. Повторите позже.'
-          : authMessage(problem),
-      )
+      reportError(authMessage(problem))
     } finally {
       inFlight.current = false
       setPending(false)

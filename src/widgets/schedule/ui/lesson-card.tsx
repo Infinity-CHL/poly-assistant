@@ -69,7 +69,7 @@ function details({ lesson, campuses, rooms, subgroupNames }: LessonProps) {
 
 function LessonTime({ lesson }: { lesson: ScheduleEntry }) {
   return (
-    <span className="shrink-0 text-sm font-semibold text-schedule-foreground tabular-nums">
+    <span className="min-w-0 text-sm font-semibold text-schedule-foreground tabular-nums">
       {lesson.starts_at ? (
         <time dateTime={lesson.starts_at}>{moscowClock(lesson.starts_at)}</time>
       ) : (
@@ -152,7 +152,7 @@ export function LessonCard({
         </span>
       )}
       {subgroups.length > 0 && (
-        <span className="text-xs text-muted-foreground">
+        <span className="text-xs font-medium text-muted-foreground wrap-anywhere">
           Подгруппы {subgroups.join(', ')}
         </span>
       )}

@@ -5,6 +5,7 @@ import {
   accountForEmail,
   accountForToken,
   initialTables,
+  lesson,
   mockRelease,
   otp,
   sessionFor,
@@ -569,6 +570,12 @@ export async function handleMock(
   if (path === '/__qa/state') {
     if (request.method === 'POST') {
       const patch = await payload(request)
+      if (typeof patch.legacyName === 'string') {
+        const profile = mock.tables.profiles?.find(
+          ({ id }) => id === sessionFor('first').user.id,
+        )
+        if (profile) profile.display_name = patch.legacyName
+      }
       if (patch.release === true) {
         mock.release = true
         mock.tables.app_releases?.push(mockRelease)
@@ -580,6 +587,28 @@ export async function handleMock(
         mock.failedPhoto = patch.failedPhoto
       if (typeof patch.failedSchedule === 'boolean')
         mock.failedSchedule = patch.failedSchedule
+      if (
+        patch.sundaySchedule === true &&
+        !mock.tables.schedule_calendar?.some(
+          ({ subject_name }) => subject_name === 'Воскресный экзамен',
+        )
+      ) {
+        mock.tables.schedule_calendar?.push(
+          lesson(
+            'Воскресная консультация',
+            '2026-12-06T06:00:00Z',
+            '2026-12-06T07:30:00Z',
+            4,
+          ),
+          lesson(
+            'Воскресный экзамен',
+            '2026-12-06T08:00:00Z',
+            '2026-12-06T09:30:00Z',
+            5,
+            true,
+          ),
+        )
+      }
       if (typeof patch.ai === 'string') mock.ai = patch.ai
       if (patch.action !== undefined)
         mock.action = patch.action as TaskAction | null
