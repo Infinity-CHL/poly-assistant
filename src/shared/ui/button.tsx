@@ -2,9 +2,10 @@ import type { ComponentProps } from 'react'
 import { Link } from 'react-router'
 import { cva, type VariantProps } from 'class-variance-authority'
 import { cn } from '@/shared/lib/utils'
+import { Spinner } from './spinner'
 
 const buttonVariants = cva(
-  'motion-control inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-full px-4 py-2 text-sm leading-snug font-semibold disabled:cursor-not-allowed disabled:bg-muted disabled:text-muted-foreground',
+  'motion-control inline-flex min-h-11 max-w-full shrink-0 items-center wrap-anywhere justify-center gap-2 rounded-full px-4 py-2 text-sm leading-snug font-semibold disabled:cursor-not-allowed disabled:bg-muted disabled:bg-none disabled:text-muted-foreground',
   {
     variants: {
       variant: {
@@ -26,27 +27,31 @@ const buttonVariants = cva(
 export function Button({
   className,
   variant,
+  appearance = 'button',
   type = 'button',
   disabled,
   loading = false,
   children,
   ...props
 }: ComponentProps<'button'> &
-  VariantProps<typeof buttonVariants> & { loading?: boolean }) {
+  VariantProps<typeof buttonVariants> & {
+    loading?: boolean
+    appearance?: 'button' | 'content'
+  }) {
   return (
     <button
       type={type}
-      className={cn(buttonVariants({ variant }), className)}
+      className={cn(
+        appearance === 'content'
+          ? 'motion-item max-w-full'
+          : buttonVariants({ variant }),
+        className,
+      )}
       {...props}
-      aria-busy={loading || undefined}
+      aria-busy={loading || props['aria-busy']}
       disabled={disabled || loading}
     >
-      {loading && (
-        <span
-          aria-hidden="true"
-          className="size-4 shrink-0 rounded-full border-2 border-current border-r-transparent motion-safe:animate-spin"
-        />
-      )}
+      {loading && <Spinner className="size-4" />}
       {children}
     </button>
   )

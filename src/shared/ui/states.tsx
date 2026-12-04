@@ -1,20 +1,8 @@
 import type { ReactNode } from 'react'
-import { cn } from '@/shared/lib/utils'
+import { Spinner } from './spinner'
 import { Button } from './button'
 import { Icon, type IconName } from './icon'
 import { PolyPersona } from './poly-persona'
-
-export function Spinner({ className }: { className?: string }) {
-  return (
-    <span
-      aria-hidden="true"
-      className={cn(
-        'inline-block size-5 shrink-0 rounded-full border-2 border-control-border border-t-primary motion-safe:animate-spin',
-        className,
-      )}
-    />
-  )
-}
 
 export function LoadingState({ label = 'Загрузка…' }: { label?: string }) {
   return (

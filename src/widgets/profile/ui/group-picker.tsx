@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { matchesGroup } from '@/entities/schedule'
 import { Button, IconButton } from '@/shared/ui/button'
 import { SearchInput } from '@/shared/ui/fields'
@@ -6,6 +6,7 @@ import { Icon } from '@/shared/ui/icon'
 import { MotionDialog } from '@/shared/ui/motion-dialog'
 import { Skeleton, SkeletonStatus } from '@/shared/ui/skeleton'
 import { cn } from '@/shared/lib/utils'
+import { usePanelPosition } from '@/shared/ui/use-panel-position'
 
 export function GroupPicker({
   groups,
@@ -32,40 +33,18 @@ export function GroupPicker({
   const [open, setOpen] = useState(false)
   const [search, setSearch] = useState('')
   const [active, setActive] = useState<string>()
-  const [position, setPosition] = useState<CSSProperties>()
+  const position = usePanelPosition(open, trigger, 335)
   const selected = groups?.find((group) => group.id === value)
   const matches =
     groups?.filter((group) => matchesGroup(group.code, search)) ?? []
   const activeIndex = matches.findIndex((group) => group.id === active)
 
   useEffect(() => {
-    if (!open) return
-    const visual = window.visualViewport
-    function fit() {
-      const field = trigger.current?.getBoundingClientRect()
-      if (!field) return
-      const height = visual?.height ?? innerHeight
-      setPosition({
-        '--picker-height': height + 'px',
-        '--picker-bottom':
-          Math.max(0, innerHeight - height - (visual?.offsetTop ?? 0)) + 'px',
-        '--picker-left':
-          Math.max(8, Math.min(field.left, innerWidth - 360)) + 'px',
-        '--picker-top':
-          Math.max(8, Math.min(field.bottom + 8, height - 335)) + 'px',
-      } as CSSProperties)
-    }
-    fit()
-    if (focusSearch.current || matchMedia('(min-width: 40rem)').matches)
+    if (
+      open &&
+      (focusSearch.current || matchMedia('(min-width: 40rem)').matches)
+    )
       searchInput.current?.focus({ preventScroll: true })
-    visual?.addEventListener('resize', fit)
-    visual?.addEventListener('scroll', fit)
-    window.addEventListener('resize', fit)
-    return () => {
-      visual?.removeEventListener('resize', fit)
-      visual?.removeEventListener('scroll', fit)
-      window.removeEventListener('resize', fit)
-    }
   }, [open])
 
   function choose(group: string) {
@@ -78,9 +57,9 @@ export function GroupPicker({
       <span id={id + '-label'} className="text-sm font-medium">
         Учебная группа
       </span>
-      <button
+      <Button
         ref={trigger}
-        type="button"
+        appearance="content"
         aria-invalid={Boolean(errorId) || undefined}
         aria-describedby={errorId}
         aria-haspopup="dialog"
@@ -99,7 +78,7 @@ export function GroupPicker({
           {selected?.code ?? (loading ? 'Загружаем группы…' : 'Выбрать группу')}
         </span>
         <Icon name="down" className="text-muted-foreground" />
-      </button>
+      </Button>
       <MotionDialog
         id={id}
         open={open}
