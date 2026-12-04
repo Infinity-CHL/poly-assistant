@@ -112,7 +112,7 @@ export default function HomePage() {
   const deadlines = nearestDeadlines(taskData ?? [])
 
   return (
-    <div className="grid gap-6 lg:gap-8">
+    <div className="grid min-w-0 grid-cols-1 gap-6 wrap-anywhere lg:gap-8">
       <header className="flex items-center gap-3 sm:gap-6">
         <div className="min-w-0 flex-1">
           <time
@@ -126,7 +126,7 @@ export default function HomePage() {
             {profile?.display_name ? ', ' + profile.display_name : ''}
           </h1>
           <div className="mt-3">
-            <Badge tone="brand">
+            <Badge tone="brand" className="max-w-full wrap-anywhere">
               {group.isPending && groupId ? (
                 <span role="status">
                   <span className="sr-only">Загружаем группу…</span>
@@ -145,7 +145,7 @@ export default function HomePage() {
           greet
           motion="calm"
           size={112}
-          className="w-20 shrink-0 sm:w-28"
+          className="w-[min(5rem,26vw)] shrink-0 sm:w-28"
         />
       </header>
       <section className="rounded-xl bg-assistant-surface px-4 py-6 sm:px-8 lg:px-10">
@@ -164,7 +164,7 @@ export default function HomePage() {
               void navigate(routes.assistant)
             }}
           >
-            <div className="flex min-w-0 items-center rounded-full border border-control-border bg-surface p-1 has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-focus">
+            <div className="a11y-field flex min-w-0 items-center rounded-full border border-control-border bg-surface p-1 has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-focus">
               <label htmlFor="home-assistant-draft" className="sr-only">
                 Вопрос Поли
               </label>

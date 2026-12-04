@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="154" height="126" viewBox="0 0 154 126">
+<defs><radialGradient id="coat" cx=".29" cy=".15" r=".92">
+<stop stop-color="#bdaaff"/><stop offset=".47" stop-color="#8666ed"/><stop offset=".80" stop-color="#6143c9"/><stop offset="1" stop-color="#8269e1"/>
+</radialGradient></defs>
+<path id="body" d="M24 82C24 69 31 58 39 49C47 40 53 31 63 26C73 21 79 22 89 26C99 30 106 39 113 48C120 57 126 67 127 80C128 93 121 101 111 106C101 111 92 108 83 106C74 104 62 110 52 111C42 112 38 108 31 102C24 96 24 95 24 82Z" fill="url(#coat)"/>
+<path id="left-eye" d="M-4.65 0C-4.65 -8.1 4.65 -8.1 4.65 0C4.65 8.1 -4.65 8.1 -4.65 0Z" transform="translate(56 69) rotate(-12)" fill="#fffcff"/>
+<path id="right-eye" d="M-4.65 0C-4.65 -8.1 4.65 -8.1 4.65 0C4.65 8.1 -4.65 8.1 -4.65 0Z" transform="translate(88 65) rotate(-12)" fill="#fffcff"/>
+<path id="mouth" d="M67.2 80.5C71.16 83.6 80.84 84.6 84.8 81.5C80.31 88.5 71.69 87.5 67.2 80.5Z" fill="#fffcff"/>
+<path id="star" d="M0 -10Q2 -2 10 0Q2 2 0 10Q-2 2 -10 0Q-2 -2 0 -10Z" transform="translate(133 22) scale(.66)" fill="#6143c9"/>
+</svg>

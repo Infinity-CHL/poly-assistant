@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { runInNewContext } from 'node:vm'
 import { test } from 'node:test'
 import {
+  accessibilityDefaults,
   parsePreferences,
   preferencesKey,
   reducedMotionMedia,
@@ -45,11 +46,13 @@ test('browser preferences survive reload and reduced motion takes priority from 
     ignored: 'value',
   })
   assert.deepEqual(parsePreferences(saved), {
+    ...accessibilityDefaults,
     motion: false,
     voice: false,
     notificationBadge: false,
   })
   assert.deepEqual(parsePreferences('broken'), {
+    ...accessibilityDefaults,
     motion: true,
     voice: true,
     notificationBadge: true,

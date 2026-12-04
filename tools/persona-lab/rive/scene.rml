@@ -1,0 +1,134 @@
+<Rive version="1" kind="fragment">
+    <Artboard width="154" height="126" name="Poly" id="0:1" defaultStateMachineId="0:2">
+        <Node x="133" y="22" scaleX="0.66" scaleY="0.66" name="Star float" id="0:9">
+            <Shape x="0" y="0" name="star">
+                <PointsPath isClosed="true" name="Path">
+                    <CubicDetachedVertex x="0" y="-10" inRotation="1.81578" inDistance="5.49747" outRotation="1.32582" outDistance="5.49747"/>
+                    <CubicDetachedVertex x="10" y="0" inRotation="-2.89661" inDistance="5.49747" outRotation="2.89661" outDistance="5.49747"/>
+                    <CubicDetachedVertex x="0" y="10" inRotation="-1.32582" inDistance="5.49747" outRotation="-1.81578" outDistance="5.49747"/>
+                    <CubicDetachedVertex x="-10" y="0" inRotation="0.244979" inDistance="5.49747" outRotation="-0.244979" outDistance="5.49747"/>
+                </PointsPath>
+                <Fill name="Fill">
+                    <SolidColor colorValue="FF6143C9" name="Color"/>
+                </Fill>
+            </Shape>
+        </Node>
+        <Shape x="76" y="83.3884" name="mouth">
+            <PointsPath isClosed="true" name="Path">
+                <CubicDetachedVertex x="-8.8" y="-2.88835" inRotation="1.00047" inDistance="8.31626" outRotation="0.664181" outDistance="5.02908"/>
+                <CubicDetachedVertex x="8.8" y="-1.88835" inRotation="2.47741" inDistance="5.02908" outRotation="2.14112" outDistance="8.31626"/>
+            </PointsPath>
+            <Fill name="Fill">
+                <SolidColor colorValue="FFFFFCFF" name="Color"/>
+            </Fill>
+        </Shape>
+        <Node x="88" y="65" rotation="-0.20944" name="Right lid" id="0:10">
+            <Shape x="0" y="0" name="right-eye">
+                <PointsPath isClosed="true" name="Path">
+                    <CubicMirroredVertex x="-4.65" y="0" rotation="-1.5708" distance="8.1"/>
+                    <CubicMirroredVertex x="4.65" y="0" rotation="1.5708" distance="8.1"/>
+                </PointsPath>
+                <Fill name="Fill">
+                    <SolidColor colorValue="FFFFFCFF" name="Color"/>
+                </Fill>
+            </Shape>
+        </Node>
+        <Node x="56" y="69" rotation="-0.20944" name="Left lid" id="0:11">
+            <Shape x="0" y="0" name="left-eye">
+                <PointsPath isClosed="true" name="Path">
+                    <CubicMirroredVertex x="-4.65" y="0" rotation="-1.5708" distance="8.1"/>
+                    <CubicMirroredVertex x="4.65" y="0" rotation="1.5708" distance="8.1"/>
+                </PointsPath>
+                <Fill name="Fill">
+                    <SolidColor colorValue="FFFFFCFF" name="Color"/>
+                </Fill>
+            </Shape>
+        </Node>
+        <Shape x="75.5475" y="66.8839" name="body">
+            <PointsPath isClosed="true" name="Path">
+                <CubicMirroredVertex x="-51.5475" y="15.1161" rotation="-1.5708" distance="13"/>
+                <CubicMirroredVertex x="-36.5475" y="-17.8839" rotation="-0.844154" distance="12.0416"/>
+                <CubicMirroredVertex x="-12.5475" y="-40.8839" rotation="-0.463648" distance="11.1803" id="0:12"/>
+                <CubicMirroredVertex x="13.4525" y="-40.8839" rotation="0.380506" distance="10.7703" id="0:13"/>
+                <CubicMirroredVertex x="37.4525" y="-18.8839" rotation="0.909753" distance="11.4018"/>
+                <CubicMirroredVertex x="51.4525" y="13.1161" rotation="1.49402" distance="13.0384"/>
+                <CubicMirroredVertex x="35.4525" y="39.1161" rotation="2.67795" distance="11.1803"/>
+                <CubicMirroredVertex x="7.4525" y="39.1161" rotation="-2.92292" distance="9.21954"/>
+                <CubicMirroredVertex x="-23.5475" y="44.1161" rotation="3.04192" distance="10.0499"/>
+                <CubicMirroredVertex x="-44.5475" y="35.1161" rotation="-2.43297" distance="9.21954"/>
+            </PointsPath>
+            <Fill name="Fill">
+                <RadialGradient startX="-21.6499" startY="-30.9885" endX="73.1975" endY="-30.9885" name="Gradient">
+                    <GradientStop colorValue="FFBDAAFF" position="0"/>
+                    <GradientStop colorValue="FF8666ED" position="0.47"/>
+                    <GradientStop colorValue="FF6143C9" position="0.8"/>
+                    <GradientStop colorValue="FF8269E1" position="1"/>
+                </RadialGradient>
+            </Fill>
+        </Shape>
+        <StateMachine name="Motion comparison" id="0:2">
+            <StateMachineLayer name="Body and expression">
+                <EntryState><StateTransition stateToId="0:3"/></EntryState>
+                <AnimationState animationId="0:4" id="0:3"/>
+            </StateMachineLayer>
+        </StateMachine>
+        <LinearAnimation name="Idle" duration="240" loopValue="loop" id="0:4">
+            <KeyedObject objectId="0:9">
+                <KeyedProperty property="y">
+                    <KeyFrameDouble frame="0" value="22" interpolationType="linear"/>
+                    <KeyFrameDouble frame="55" value="20.8" interpolationType="linear"/>
+                    <KeyFrameDouble frame="110" value="22" interpolationType="linear"/>
+                    <KeyFrameDouble frame="170" value="23.1" interpolationType="linear"/>
+                    <KeyFrameDouble frame="240" value="22" interpolationType="linear"/>
+                </KeyedProperty>
+            </KeyedObject>
+            <KeyedObject objectId="0:9">
+                <KeyedProperty property="rotation">
+                    <KeyFrameDouble frame="0" value="0" interpolationType="linear"/>
+                    <KeyFrameDouble frame="60" value="-0.08" interpolationType="linear"/>
+                    <KeyFrameDouble frame="120" value="0" interpolationType="linear"/>
+                    <KeyFrameDouble frame="180" value="0.07" interpolationType="linear"/>
+                    <KeyFrameDouble frame="240" value="0" interpolationType="linear"/>
+                </KeyedProperty>
+            </KeyedObject>
+            <KeyedObject objectId="0:10">
+                <KeyedProperty property="scaleY">
+                    <KeyFrameDouble frame="0" value="1" interpolationType="linear"/>
+                    <KeyFrameDouble frame="126" value="1" interpolationType="linear"/>
+                    <KeyFrameDouble frame="130" value="0.14" interpolationType="linear"/>
+                    <KeyFrameDouble frame="133" value="0.12" interpolationType="linear"/>
+                    <KeyFrameDouble frame="139" value="1" interpolationType="linear"/>
+                    <KeyFrameDouble frame="240" value="1" interpolationType="linear"/>
+                </KeyedProperty>
+            </KeyedObject>
+            <KeyedObject objectId="0:11">
+                <KeyedProperty property="scaleY">
+                    <KeyFrameDouble frame="0" value="1" interpolationType="linear"/>
+                    <KeyFrameDouble frame="126" value="1" interpolationType="linear"/>
+                    <KeyFrameDouble frame="130" value="0.14" interpolationType="linear"/>
+                    <KeyFrameDouble frame="133" value="0.12" interpolationType="linear"/>
+                    <KeyFrameDouble frame="139" value="1" interpolationType="linear"/>
+                    <KeyFrameDouble frame="240" value="1" interpolationType="linear"/>
+                </KeyedProperty>
+            </KeyedObject>
+            <KeyedObject objectId="0:12">
+                <KeyedProperty property="y">
+                    <KeyFrameDouble frame="0" value="-40.8839" interpolationType="linear"/>
+                    <KeyFrameDouble frame="55" value="-42.1" interpolationType="linear"/>
+                    <KeyFrameDouble frame="110" value="-40.8839" interpolationType="linear"/>
+                    <KeyFrameDouble frame="170" value="-39.9" interpolationType="linear"/>
+                    <KeyFrameDouble frame="240" value="-40.8839" interpolationType="linear"/>
+                </KeyedProperty>
+            </KeyedObject>
+            <KeyedObject objectId="0:13">
+                <KeyedProperty property="y">
+                    <KeyFrameDouble frame="0" value="-40.8839" interpolationType="linear"/>
+                    <KeyFrameDouble frame="55" value="-42.1" interpolationType="linear"/>
+                    <KeyFrameDouble frame="110" value="-40.8839" interpolationType="linear"/>
+                    <KeyFrameDouble frame="170" value="-39.9" interpolationType="linear"/>
+                    <KeyFrameDouble frame="240" value="-40.8839" interpolationType="linear"/>
+                </KeyedProperty>
+            </KeyedObject>
+        </LinearAnimation>
+    </Artboard>
+</Rive>

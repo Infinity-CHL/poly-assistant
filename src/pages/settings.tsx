@@ -1,5 +1,7 @@
-import { useId, useLayoutEffect, useState } from 'react'
+import { useLayoutEffect, useState } from 'react'
 import { useLocation } from 'react-router'
+import { AccessibilitySettings } from '@/widgets/accessibility-settings'
+import { PreferenceToggle } from '@/shared/ui/preference-toggle'
 import { ReleaseHistory } from '@/widgets/release-updates'
 import { version } from '../../package.json'
 import { InstallEntry } from '@/features/pwa-install'
@@ -31,41 +33,6 @@ const team = [
   ['Романосов Александр', 'База знаний'],
   ['Мирный Андрей', 'Supabase'],
 ]
-
-function Preference({
-  title,
-  description,
-  checked,
-  onChange,
-}: {
-  title: string
-  description: string
-  checked: boolean
-  onChange: (checked: boolean) => void
-}) {
-  const descriptionId = useId()
-  return (
-    <label className="flex min-h-11 cursor-pointer items-center justify-between gap-3 py-2">
-      <span className="min-w-0">
-        <span className="block text-sm font-semibold">{title}</span>
-        <span
-          id={descriptionId}
-          className="block text-sm text-muted-foreground"
-        >
-          {description}
-        </span>
-      </span>
-      <input
-        type="checkbox"
-        aria-label={title}
-        aria-describedby={descriptionId}
-        checked={checked}
-        onChange={(event) => onChange(event.target.checked)}
-        className="size-5 shrink-0 accent-primary focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-focus"
-      />
-    </label>
-  )
-}
 
 function FeedbackSection() {
   const [copyStatus, setCopyStatus] = useState('')
@@ -125,7 +92,7 @@ function FeedbackSection() {
 }
 
 export default function SettingsPage() {
-  const { preferences, prefersReduced, setPreference } = useTheme()
+  const { preferences, setPreferences } = useTheme()
   const { hash, key } = useLocation()
   useLayoutEffect(() => {
     const section = Object.values(settingsSections).find(
@@ -142,37 +109,30 @@ export default function SettingsPage() {
   }, [hash, key])
 
   return (
-    <div className="grid items-start gap-4 lg:grid-cols-2">
+    <div className="grid items-start gap-4 wrap-anywhere lg:grid-cols-2">
       <div className="grid gap-4">
         <Card>
           <h2 className="mb-3 text-h3 font-semibold">Персонализация</h2>
           <ThemeSwitcher />
           <div className="mt-3 divide-y divide-border">
-            <Preference
-              title="Декоративные анимации"
-              description={
-                prefersReduced
-                  ? 'Сейчас система ограничивает движение.'
-                  : 'Переходы интерфейса и анимация Поли.'
-              }
-              checked={preferences.motion}
-              onChange={(value) => setPreference('motion', value)}
-            />
-            <Preference
+            <PreferenceToggle
               title="Голосовой ввод"
               description="Кнопки микрофона в чате и на главной, если браузер поддерживает распознавание речи."
               checked={preferences.voice}
-              onChange={(value) => setPreference('voice', value)}
+              onChange={(voice) => setPreferences({ voice })}
             />
           </div>
         </Card>
+        <AccessibilitySettings />
         <Card>
           <h2 className="text-h3 font-semibold">Уведомления</h2>
-          <Preference
+          <PreferenceToggle
             title="Счётчик в шапке"
             description="Число непрочитанных рядом с колокольчиком. Уведомления по-прежнему доступны в приложении."
             checked={preferences.notificationBadge}
-            onChange={(value) => setPreference('notificationBadge', value)}
+            onChange={(notificationBadge) =>
+              setPreferences({ notificationBadge })
+            }
           />
         </Card>
       </div>
@@ -207,14 +167,17 @@ export default function SettingsPage() {
                 Supabase.
               </p>
               <p>
-                Параметры оформления и кнопок хранятся в этом браузере. Это
-                справка о работе приложения.
+                Озвучивание использует локальный русский голос устройства.
+                Параметры оформления, воспроизведения и кнопок хранятся в этом
+                браузере. Это справка о работе приложения.
               </p>
             </div>
           </details>
           <FeedbackSection />
           <details className="motion-disclosure">
-            <summary className="cursor-pointer py-3 font-semibold">История обновлений</summary>
+            <summary className="cursor-pointer py-3 font-semibold">
+              История обновлений
+            </summary>
             <ReleaseHistory />
           </details>
           <details

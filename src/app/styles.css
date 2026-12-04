@@ -111,6 +111,82 @@
   --navigation-foreground: #f6d39f;
 }
 
+:root[data-text-scale='125'] { font-size: 125%; }
+:root[data-text-scale='150'] { font-size: 150%; }
+:root[data-text-scale='200'] { font-size: 200%; }
+
+:root[data-contrast='high']:not([data-theme='dark']) {
+  --foreground: #181225;
+  --muted-foreground: #51485e;
+  --assistant-muted: #51485e;
+  --accent-foreground: #362381;
+  --border: #736984;
+  --control-border: #665c78;
+  --focus: #42269d;
+  --tasks-foreground: #6f2f82;
+}
+
+:root[data-contrast='high'][data-theme='dark'] {
+  --foreground: #ffffff;
+  --muted-foreground: #e5dfed;
+  --assistant-muted: #e5dfed;
+  --accent-foreground: #dfd4ff;
+  --border: #b6adc7;
+  --control-border: #c2b5dc;
+  --focus: #e2d5ff;
+}
+
+:root[data-strong-focus='true'] :is(
+  :focus-visible,
+  .peer:focus-visible + span,
+  .a11y-field:has(:is(input, textarea):focus-visible)
+) {
+  outline: 4px solid var(--focus);
+  outline-offset: 3px;
+}
+
+:root[data-strong-focus='true'] .app-main:focus-visible {
+  outline-offset: -4px;
+}
+
+:root:not([data-text-scale='100']) .a11y-field button {
+  width: 44px;
+  height: 44px;
+  min-height: 44px;
+}
+:root:not([data-text-scale='100']) .a11y-field button svg {
+  width: 20px;
+  height: 20px;
+}
+
+@media (min-width: 64rem) {
+  :root:not([data-text-scale='100']) .app-layout {
+    grid-template-columns: clamp(240px, 27vw, 350px) minmax(0, 1fr);
+  }
+  :root:not([data-text-scale='100']) .app-desktop-nav a {
+    overflow-wrap: anywhere;
+  }
+  :root:not([data-text-scale='100']) .chat-history-sidebar {
+    --history-sidebar-width: min(16rem, 29vw);
+  }
+}
+
+@media (max-width: 63.99rem) {
+  :root:not([data-text-scale='100']) .app-header :is(a, button) {
+    width: 44px;
+    height: 44px;
+    min-height: 44px;
+  }
+  :root:not([data-text-scale='100']) .app-header a > span[aria-hidden='true'] {
+    width: 36px;
+    height: 36px;
+  }
+  :root:not([data-text-scale='100']) .app-mobile-nav a {
+    min-height: 56px;
+    overflow-wrap: anywhere;
+  }
+}
+
 @theme inline {
   --font-sans: 'Onest Variable', system-ui, sans-serif;
   --color-background: var(--background);
@@ -150,6 +226,7 @@
   --radius-md: 0.75rem;
   --radius-lg: 1rem;
   --radius-xl: 1.5rem;
+  --shadow-panel: 0 8px 24px rgb(18 17 25 / 15%);
   --text-display: 2rem;
   --text-display--line-height: 1.15;
   --text-h1: 1.75rem;
@@ -199,6 +276,7 @@
       border-color var(--motion-normal) var(--motion-interactive),
       color var(--motion-normal) var(--motion-interactive);
   }
+  .motion-item,
   .motion-control,
   .motion-nav-link {
     transition:
@@ -715,6 +793,7 @@
   border: 1px solid var(--border);
   border-radius: 1rem;
   background: var(--surface);
+  box-shadow: var(--shadow-panel);
   color: var(--foreground);
   padding: 1rem;
 }
@@ -724,18 +803,19 @@
 }
 .group-picker-dialog {
   position: fixed;
-  inset: auto 0 var(--picker-bottom, 0px);
+  inset: auto 0 var(--overlay-bottom, 0px);
   margin: 0;
   width: 100%;
   max-width: none;
-  max-height: calc(var(--picker-height, 100dvh) - 0.75rem);
+  max-height: calc(var(--overlay-height, 100dvh) - 0.75rem);
   overflow: auto;
   border: 1px solid var(--border);
-  border-radius: 1rem 1rem 0 0;
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
   background: var(--surface);
+  box-shadow: var(--shadow-panel);
   color: var(--foreground);
   padding: 0.75rem max(0.75rem, var(--right-inset))
-    max(0.75rem, calc(var(--bottom-inset) - var(--picker-bottom, 0px)))
+    max(0.75rem, calc(var(--bottom-inset) - var(--overlay-bottom, 0px)))
     max(0.75rem, var(--left-inset));
 }
 .group-picker-heading {
@@ -743,9 +823,9 @@
 }
 @media (min-width: 40rem) {
   .group-picker-dialog {
-    inset: var(--picker-top, 1rem) auto auto var(--picker-left, 1rem);
+    inset: var(--overlay-top, 1rem) auto auto var(--overlay-left, 1rem);
     width: min(22rem, calc(100% - 1rem));
-    max-height: min(25rem, calc(var(--picker-height, 100dvh) - var(--picker-top, 1rem) - 0.5rem));
+    max-height: min(25rem, calc(var(--overlay-height, 100dvh) - var(--overlay-top, 1rem) - 0.5rem));
     border-radius: 1rem;
     padding: 0.75rem;
   }
@@ -753,19 +833,20 @@
 
 .adaptive-panel {
   position: fixed;
-  inset: auto 0 var(--panel-bottom, 0px);
+  inset: auto 0 var(--overlay-bottom, 0px);
   margin: 0;
   width: 100%;
   max-width: none;
-  max-height: calc(var(--panel-height, 100dvh) - 0.75rem);
+  max-height: calc(var(--overlay-height, 100dvh) - 0.75rem);
   overflow: auto;
   overscroll-behavior: contain;
   border: 1px solid var(--border);
-  border-radius: 1rem 1rem 0 0;
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
   background: var(--surface);
+  box-shadow: var(--shadow-panel);
   color: var(--foreground);
   padding: 0.75rem max(0.75rem, var(--right-inset))
-    max(0.75rem, calc(var(--bottom-inset) - var(--panel-bottom, 0px)))
+    max(0.75rem, calc(var(--bottom-inset) - var(--overlay-bottom, 0px)))
     max(0.75rem, var(--left-inset));
 }
 .adaptive-panel::backdrop {
@@ -781,15 +862,15 @@
     inset: 0;
     margin: auto;
     width: min(28rem, calc(100% - 1rem));
-    max-height: calc(var(--panel-height, 100dvh) - 1rem);
+    max-height: calc(var(--overlay-height, 100dvh) - 1rem);
     border-radius: 1rem;
     padding: 1rem;
   }
   .adaptive-panel-anchored {
-    inset: var(--panel-top, 1rem) auto auto var(--panel-left, 1rem);
+    inset: var(--overlay-top, 1rem) auto auto var(--overlay-left, 1rem);
     margin: 0;
     width: min(22rem, calc(100% - 1rem));
-    max-height: calc(var(--panel-height, 100dvh) - var(--panel-top, 1rem) - 0.5rem);
+    max-height: calc(var(--overlay-height, 100dvh) - var(--overlay-top, 1rem) - 0.5rem);
   }
   .adaptive-panel-anchored::backdrop {
     background: transparent;

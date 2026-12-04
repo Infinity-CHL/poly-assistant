@@ -1,5 +1,11 @@
 import { queryErrorMessage } from '@/shared/api/query-errors'
-import { useCallback, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import {
+  SpeechControls,
+  useAnswerSpeech,
+  type AnswerSpeech,
+} from '@/features/answer-speech'
+import { useTheme } from '@/shared/theme/theme-context'
 import { useAssistantChat } from '@/features/assistant-chat'
 import { Button, IconButton } from '@/shared/ui/button'
 import { Icon } from '@/shared/ui/icon'
@@ -52,6 +58,8 @@ function PolyMessage({
 }
 
 function Answer({
+  id,
+  speech,
   content,
   metadata,
   status,
@@ -60,6 +68,8 @@ function Answer({
   regenerate,
   decideAction,
 }: {
+  id: string
+  speech: AnswerSpeech
   content: string
   metadata?: AssistantMetadata
   status: string
@@ -128,6 +138,7 @@ function Answer({
               <Icon name={copied === 'Скопировано' ? 'check' : 'copy'} />
             </IconButton>
           )}
+          {content && <SpeechControls speech={speech} id={id} text={content} />}
           {regenerate && (
             <Button variant="ghost" onClick={regenerate}>
               <Icon name="history" />
@@ -169,6 +180,10 @@ export function AssistantView() {
     regenerateId,
     decideAction,
   } = useAssistantChat()
+  const { preferences } = useTheme()
+  const speech = useAnswerSpeech(preferences.speechRate, chatId ?? '')
+  const { speak } = speech
+  const observedGeneration = useRef(false)
   const [desktopHistory, setDesktopHistory] = useState(true)
   const [mobileHistory, setMobileHistory] = useState<{
     open: boolean
@@ -193,6 +208,30 @@ export function AssistantView() {
       (!messages.length && selected.isSuccess && !selected.data)),
   )
   const finalMessage = messages.at(-1)
+  useEffect(() => {
+    if (responseStatus === 'pending') {
+      observedGeneration.current = true
+      return
+    }
+    const generatedHere = observedGeneration.current
+    observedGeneration.current = false
+    if (
+      generatedHere &&
+      preferences.autoSpeak &&
+      responseStatus === 'completed' &&
+      finalMessage?.role === 'assistant' &&
+      finalMessage.status === 'completed'
+    )
+      speak(finalMessage.id, finalMessage.content)
+  }, [
+    responseStatus,
+    preferences.autoSpeak,
+    finalMessage?.id,
+    finalMessage?.role,
+    finalMessage?.status,
+    finalMessage?.content,
+    speak,
+  ])
   const pendingWithoutMessage =
     responsePhase === 'thinking' && finalMessage?.status !== 'pending'
   const announcement =
@@ -221,7 +260,7 @@ export function AssistantView() {
         aria-label="Чат"
         className="mx-auto flex min-h-0 min-w-0 w-full max-w-[44rem] flex-1 flex-col gap-2"
       >
-        <header className="flex items-center justify-between gap-2">
+        <header className="flex flex-wrap items-center justify-between gap-2">
           <Button
             variant="ghost"
             aria-expanded={mobileHistory?.open ?? false}
@@ -323,6 +362,8 @@ export function AssistantView() {
                   <li key={message.id} className="min-w-0">
                     {message.role === 'assistant' ? (
                       <Answer
+                        id={message.id}
+                        speech={speech}
                         content={message.content}
                         decideAction={
                           chatId

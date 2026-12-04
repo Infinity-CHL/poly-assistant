@@ -59,8 +59,17 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   }, [resolved])
 
   useLayoutEffect(() => {
-    document.documentElement.dataset.motion = motionEnabled ? 'on' : 'off'
-  }, [motionEnabled])
+    const data = document.documentElement.dataset
+    data.motion = motionEnabled ? 'on' : 'off'
+    data.textScale = String(preferences.textScale)
+    data.contrast = preferences.highContrast ? 'high' : 'standard'
+    data.strongFocus = String(preferences.strongFocus)
+  }, [
+    motionEnabled,
+    preferences.textScale,
+    preferences.highContrast,
+    preferences.strongFocus,
+  ])
 
   function persist(key: string, value: string) {
     try {
@@ -75,8 +84,8 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     persist(themeStorageKey, value)
   }
 
-  function setPreference(key: keyof BrowserPreferences, value: boolean) {
-    const next = { ...preferences, [key]: value }
+  function setPreferences(values: Partial<BrowserPreferences>) {
+    const next = { ...preferences, ...values }
     updatePreferences(next)
     persist(preferencesKey, JSON.stringify(next))
   }
@@ -90,7 +99,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
         preferences,
         motionEnabled,
         prefersReduced,
-        setPreference,
+        setPreferences,
       }}
     >
       {children}

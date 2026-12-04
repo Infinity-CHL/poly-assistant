@@ -105,7 +105,7 @@ export function ChatComposer({
       </div>
       <div
         ref={inputRow}
-        className="flex min-w-0 items-end gap-1 rounded-xl border border-control-border bg-surface p-1.5 has-[textarea:focus-visible]:outline-2 has-[textarea:focus-visible]:outline-focus sm:p-2"
+        className="a11y-field flex min-w-0 items-end gap-1 rounded-xl border border-control-border bg-surface p-1.5 has-[textarea:focus-visible]:outline-2 has-[textarea:focus-visible]:outline-focus sm:p-2"
       >
         <label htmlFor="assistant-message" className="sr-only">
           Сообщение Поли

@@ -29,6 +29,12 @@
     "tests/student",
     "tests/ai",
     "tests/e2e",
+    "tests/ui-kit",
+    "tests/persona",
+    "tools/persona-lab",
+    "playwright.persona.config.ts",
+    "tools/ui-kit",
+    "playwright.ui-kit.config.ts",
     "playwright.config.ts",
     "vite.config.ts"
   ]
