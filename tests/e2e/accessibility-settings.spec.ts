@@ -149,9 +149,13 @@ test('applies settings, previews speech, persists and resets only accessibility 
   const contrast = page.getByRole('switch', {
     name: 'Повышенная контрастность',
   })
-  for (const name of ['Светлая', 'Тёмная']) {
+  for (const [name, theme] of [
+    ['Светлая', 'light'],
+    ['Тёмная', 'dark'],
+  ] as const) {
     await page.goto('/settings#appearance')
     await page.getByRole('radio', { name }).press('Space')
+    await expect(root).toHaveAttribute('data-theme', theme)
     await page.goto('/settings#accessibility')
     const original = await root.evaluate((node) =>
       getComputedStyle(node).getPropertyValue('--muted-foreground'),
@@ -163,6 +167,19 @@ test('applies settings, previews speech, persists and resets only accessibility 
         getComputedStyle(node).getPropertyValue('--muted-foreground'),
       ),
     ).not.toBe(original)
+    await page.evaluate(async () => {
+      // Axe reads rendered colors. Let the browser apply the palette and finish
+      // transitions before measuring it, without waiting for looping animations.
+      await new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+      )
+      await Promise.allSettled(
+        document
+          .getAnimations()
+          .filter((animation) => animation instanceof CSSTransition)
+          .map((animation) => animation.finished),
+      )
+    })
     await scanAccessibility(page)
     await contrast.click()
   }
