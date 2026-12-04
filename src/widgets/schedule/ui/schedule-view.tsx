@@ -27,6 +27,7 @@ import { Button, IconButton } from '@/shared/ui/button'
 import { StudyCalendar } from '@/features/study-calendar'
 import { Icon } from '@/shared/ui/icon'
 import { Card } from '@/shared/ui/surfaces'
+import { cn } from '@/shared/lib/utils'
 import { Skeleton, SkeletonStatus } from '@/shared/ui/skeleton'
 import { EmptyState, ErrorState } from '@/shared/ui/states'
 import { scheduleAvailability } from '../model/availability'
@@ -53,7 +54,7 @@ const modes: Record<Mode, string> = {
 }
 const weekdays = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс']
 const scheduleLink =
-  'inline-flex min-h-11 items-center gap-2 rounded-md text-sm font-semibold text-accent-foreground underline underline-offset-4'
+  'inline-flex min-h-11 min-w-0 items-center gap-1.5 rounded-md text-xs font-semibold text-accent-foreground underline underline-offset-4'
 
 function LessonGroups({
   lessons,
@@ -85,6 +86,7 @@ function LessonGroups({
   const subgroupNames = new Map(
     subgroups.data?.map((group) => [group.id, group.code]),
   )
+  const displayedGaps = new Set<number>()
   const byDay = new Map<string, ScheduleEntry[]>()
   for (const lesson of lessons) {
     const day = lesson.starts_at ? moscowDay(new Date(lesson.starts_at)) : ''
@@ -112,14 +114,27 @@ function LessonGroups({
           <ul className="grid gap-2">
             {entries.map((lesson, index) => {
               const start = Date.parse(lesson.starts_at ?? '')
-              const previous = Date.parse(entries[index - 1]?.starts_at ?? '')
-              const gap = start === previous ? undefined : gaps.get(start)
+              const gap =
+                lesson.status === 'scheduled' && !displayedGaps.has(start)
+                  ? gaps.get(start)
+                  : undefined
+              if (gap) displayedGaps.add(start)
               return (
                 <li key={lesson.id ?? index}>
                   {gap && (
-                    <p className="mb-2 rounded-md border border-dashed border-border px-3 py-1.5 text-xs text-muted-foreground">
-                      Свободное окно · {moscowClock(gap.start)}–
-                      {moscowClock(gap.end)}
+                    <p className="mb-2 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md bg-muted px-3 py-1.5 text-xs text-muted-foreground">
+                      <Icon name="history" className="size-4 shrink-0" />
+                      <span className="font-medium">Свободное окно</span>
+                      <span className="tabular-nums">
+                        {moscowClock(gap.start)}–{moscowClock(gap.end)}
+                      </span>
+                      <span>
+                        {Math.round(
+                          (Date.parse(gap.end) - Date.parse(gap.start)) /
+                            60_000,
+                        )}{' '}
+                        мин
+                      </span>
                     </p>
                   )}
                   <LessonCard
@@ -191,9 +206,7 @@ export function ScheduleView({
           examStart ?? start,
           examEnd ?? end,
         )
-      : mode === 'week'
-        ? scheduleQueries.week(viewerId, selection, date)
-        : scheduleQueries.day(viewerId, selection, date)
+      : scheduleQueries.week(viewerId, selection, date)
   const lessons = useQuery({
     ...range,
     enabled: mode !== 'exams' || Boolean(examStart && examEnd),
@@ -213,7 +226,25 @@ export function ScheduleView({
     start,
     end,
   )
-  const rows = denied ? [] : (lessons.data ?? [])
+  const cachedRows = denied ? [] : (lessons.data ?? [])
+  const rowDay = (lesson: ScheduleEntry) =>
+    lesson.starts_at ? moscowDay(new Date(lesson.starts_at)) : null
+  const rows =
+    mode === 'day'
+      ? cachedRows.filter((lesson) => rowDay(lesson) === date)
+      : cachedRows
+  const studyDays = new Map<string, 'lesson' | 'exam'>()
+  if (mode !== 'exams') {
+    for (const lesson of cachedRows) {
+      const day = rowDay(lesson)
+      if (!day || lesson.status !== 'scheduled') continue
+      if (lesson.in_session || !studyDays.has(day))
+        studyDays.set(day, lesson.in_session ? 'exam' : 'lesson')
+    }
+  }
+  const sunday = addCalendarDays(monday, 6)
+  const showSunday = studyDays.has(sunday)
+  const visibleWeekdays = showSunday ? weekdays : weekdays.slice(0, -1)
   const syncedAt = denied
     ? undefined
     : mode === 'exams'
@@ -221,14 +252,15 @@ export function ScheduleView({
       : summary.oldestSync
   const hasCoverage = mode === 'exams' ? Boolean(examData) : summary.complete
   const stale =
-    !!syncedAt &&
-    scheduleAvailability({
-      pending: false,
-      failed: false,
-      syncedAt,
-      entries: rows.length,
-      now,
-    }) === 'stale'
+    (mode === 'exams' && Boolean(examEnd && examEnd <= today)) ||
+    (!!syncedAt &&
+      scheduleAvailability({
+        pending: false,
+        failed: false,
+        syncedAt,
+        entries: rows.length,
+        now,
+      }) === 'stale')
   const loading =
     mode === 'exams'
       ? examScope.isPending || Boolean(examData && lessons.isPending)
@@ -249,7 +281,7 @@ export function ScheduleView({
       : mode === 'week'
         ? shortDate.formatRange(
             display(start),
-            display(addCalendarDays(end, -1)),
+            display(showSunday ? sunday : addCalendarDays(sunday, -1)),
           )
         : moscowDateLabel(display(date))
 
@@ -324,16 +356,34 @@ export function ScheduleView({
           <div
             role="group"
             aria-label="Дни недели"
-            className="grid grid-cols-7 gap-0.5"
+            className={cn(
+              'grid gap-0.5',
+              showSunday ? 'grid-cols-7' : 'grid-cols-6',
+            )}
           >
-            {weekdays.map((weekday, index) => {
+            {visibleWeekdays.map((weekday, index) => {
               const day = addCalendarDays(monday, index)
+              const marker = studyDays.get(day)
               return (
                 <Button
                   key={weekday}
                   variant={day === date ? 'secondary' : 'ghost'}
-                  aria-label={weekday + ' ' + shortDate.format(display(day))}
-                  className="min-w-0 flex-col gap-0 px-0 py-1 text-xs"
+                  aria-label={
+                    weekday +
+                    ' ' +
+                    shortDate.format(display(day)) +
+                    (marker === 'exam'
+                      ? ', экзамены'
+                      : marker
+                        ? ', занятия'
+                        : '')
+                  }
+                  className={cn(
+                    'min-w-0 flex-col gap-0 px-0 py-1 text-xs',
+                    day === today &&
+                      day !== date &&
+                      'border border-control-border text-schedule-foreground',
+                  )}
                   aria-pressed={day === date}
                   aria-current={day === today ? 'date' : undefined}
                   onClick={() => {
@@ -341,7 +391,19 @@ export function ScheduleView({
                     setMode('day')
                   }}
                 >
-                  <span>{weekday}</span> <span>{Number(day.slice(-2))}</span>
+                  <span>{weekday}</span>{' '}
+                  <span className="font-semibold tabular-nums">
+                    {Number(day.slice(-2))}
+                  </span>
+                  <span
+                    aria-hidden="true"
+                    className={cn(
+                      'mt-0.5 size-1.5 rounded-full',
+                      marker === 'exam'
+                        ? 'bg-warning'
+                        : marker && 'bg-schedule-foreground',
+                    )}
+                  />
                 </Button>
               )
             })}
@@ -363,24 +425,60 @@ export function ScheduleView({
           }}
         />
       )}
-      {syncedAt && (
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-lg bg-surface px-2.5 py-1.5">
         <p
           role="status"
-          className={
-            'motion-notice rounded-md px-2 py-1.5 text-xs ' +
-            (stale
-              ? 'bg-warning-surface text-warning'
-              : 'bg-info-surface text-info')
+          aria-label="Статус расписания"
+          className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs"
+        >
+          <span
+            className={cn(
+              'inline-flex items-center gap-1 font-semibold',
+              stale
+                ? 'text-warning'
+                : syncedAt && !failed && 'text-schedule-foreground',
+            )}
+          >
+            <Icon name="history" className="size-4 shrink-0" />
+            {stale
+              ? 'Данные устарели'
+              : failed
+                ? syncedAt || rows.length
+                  ? 'Сохранённые данные'
+                  : 'Статус недоступен'
+                : loading
+                  ? 'Загрузка расписания'
+                  : !hasCoverage
+                    ? syncedAt || rows.length
+                      ? 'Период покрыт частично'
+                      : 'Нет данных за период'
+                    : syncedAt
+                      ? 'Актуально'
+                      : 'Дата проверки неизвестна'}
+          </span>
+          {syncedAt && (
+            <span className="text-muted-foreground">
+              Проверено{' '}
+              <time dateTime={syncedAt}>
+                {syncDate.format(new Date(syncedAt))}
+              </time>
+            </span>
+          )}
+        </p>
+        <a
+          className={scheduleLink}
+          href={
+            mode === 'exams'
+              ? universityLinks.schedule + 'session'
+              : universityLinks.schedule
           }
         >
-          {stale ? 'Данные могли измениться. ' : ''}Обновлено{' '}
-          <time dateTime={syncedAt}>{syncDate.format(new Date(syncedAt))}</time>
-          {!hasCoverage && rows.length > 0 ? ' · Период покрыт частично' : ''}
-        </p>
-      )}
+          Официальное расписание{' '}
+          <Icon name="external" className="size-4 shrink-0" />
+        </a>
+      </div>
       {loading && !failed && lessons.data === undefined && (
         <SkeletonStatus label="Загружаем расписание…" className="grid gap-4">
-          {!syncedAt && <Skeleton className="h-9 rounded-md" />}
           {(mode === 'day' ? [0] : [0, 1]).map((day) => (
             <div key={day} className="grid gap-2">
               {mode !== 'day' && <Skeleton className="h-6 w-36" />}
@@ -424,16 +522,6 @@ export function ScheduleView({
           }
         />
       )}
-      <a
-        className={scheduleLink}
-        href={
-          mode === 'exams'
-            ? universityLinks.schedule + 'session'
-            : universityLinks.schedule
-        }
-      >
-        Официальное расписание <Icon name="external" className="size-4" />
-      </a>
     </div>
   )
 }

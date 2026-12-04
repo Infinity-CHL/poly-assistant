@@ -1,3 +1,6 @@
+import { MemoryRouter } from 'react-router'
+import { SettingsGroup, SettingsRow } from '@/shared/ui/settings-menu'
+import { BottomNavigation } from '@/shared/ui/bottom-navigation'
 import { useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { ThemeProvider } from '@/shared/theme/theme-provider'
@@ -7,15 +10,10 @@ import { Button, IconButton } from '@/shared/ui/button'
 import { Calendar } from '@/shared/ui/calendar'
 import { AdaptivePanel } from '@/shared/ui/adaptive-panel'
 import { MotionDialog } from '@/shared/ui/motion-dialog'
-import {
-  Input,
-  PasswordInput,
-  SearchInput,
-  Select,
-  Textarea,
-} from '@/shared/ui/fields'
+import { Input, PasswordInput, SearchInput, Textarea } from '@/shared/ui/fields'
 import { Icon } from '@/shared/ui/icon'
 import { PreferenceToggle } from '@/shared/ui/preference-toggle'
+import { SegmentedChoice } from '@/shared/ui/segmented-choice'
 import { ThemeSwitcher } from '@/shared/ui/theme-switcher'
 import { PolyPersona } from '@/shared/ui/poly-persona'
 import { Avatar, Badge, Card } from '@/shared/ui/surfaces'
@@ -50,25 +48,12 @@ function Showcase() {
       <Card className="grid grid-cols-1 gap-3 md:grid-cols-3">
         <ThemeSwitcher />
         <div className="grid min-w-0 content-start gap-1">
-          <label htmlFor="kit-scale" className="text-sm font-semibold">
-            Размер текста
-          </label>
-          <Select
-            id="kit-scale"
+          <SegmentedChoice
+            label="Размер текста"
             value={preferences.textScale}
-            onChange={(event) => {
-              const textScale = textScales.find(
-                (value) => String(value) === event.currentTarget.value,
-              )
-              if (textScale) setPreferences({ textScale })
-            }}
-          >
-            {textScales.map((value) => (
-              <option value={value} key={value}>
-                {value}%
-              </option>
-            ))}
-          </Select>
+            options={textScales.map((value) => ({ value, label: value + '%' }))}
+            onChange={(textScale) => setPreferences({ textScale })}
+          />
         </div>
         <div>
           <PreferenceToggle
@@ -85,6 +70,26 @@ function Showcase() {
           />
         </div>
       </Card>
+      <Card className="space-y-3">
+        <h2 className="text-h2 font-semibold">Нижняя навигация</h2>
+        <div className="mx-auto max-w-[430px]">
+          <BottomNavigation />
+        </div>
+      </Card>
+      <SettingsGroup title="Настройки">
+        <SettingsRow
+          title="Оформление"
+          value="Системная тема"
+          to="#appearance"
+          icon="sun"
+        />
+        <SettingsRow
+          title="Специальные возможности"
+          value="Текст 125%"
+          to="#accessibility"
+          icon="monitor"
+        />
+      </SettingsGroup>
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         <Card className="space-y-3">
           <h2 className="text-h2 font-semibold">Действия</h2>
@@ -200,6 +205,8 @@ function Showcase() {
 
 createRoot(document.getElementById('root')!).render(
   <ThemeProvider>
-    <Showcase />
+    <MemoryRouter initialEntries={['/assistant']}>
+      <Showcase />
+    </MemoryRouter>
   </ThemeProvider>,
 )

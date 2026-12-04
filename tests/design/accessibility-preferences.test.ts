@@ -6,11 +6,16 @@ import {
   parsePreferences,
   themeBootstrap,
 } from '../../src/shared/theme/preferences.ts'
+import {
+  localRussianVoices,
+  selectRussianVoice,
+} from '../../src/features/answer-speech/model/russian-voices.ts'
 import { speechChunks } from '../../src/features/answer-speech/model/speech-text.ts'
 
 test('accessibility settings retain allowed values and reject malformed stored options', () => {
   const valid = {
-    textScale: 200,
+    textScale: 175,
+    speechVoice: 'ru-local-voice',
     highContrast: true,
     strongFocus: true,
     motion: false,
@@ -31,6 +36,7 @@ test('accessibility settings retain allowed values and reject malformed stored o
         highContrast: 1,
         strongFocus: 'true',
         autoSpeak: 'true',
+        speechVoice: ' '.repeat(513),
       }),
     ),
     {
@@ -58,7 +64,7 @@ test('stored appearance is applied before the application starts and respects OS
         key.endsWith(':theme')
           ? 'dark'
           : JSON.stringify({
-              textScale: 150,
+              textScale: 175,
               highContrast: true,
               strongFocus: true,
             }),
@@ -68,12 +74,44 @@ test('stored appearance is applied before the application starts and respects OS
     }),
   })
   assert.deepEqual(root.dataset, {
-    textScale: '150',
+    textScale: '175',
     contrast: 'high',
     strongFocus: 'true',
     motion: 'off',
     theme: 'dark',
   })
+})
+
+test('ranks enhanced local Russian voices, honors a saved voice and falls back without sending text remotely', () => {
+  const ordinary = {
+    voiceURI: 'ru-1',
+    name: 'Ирина',
+    lang: 'ru-RU',
+    localService: true,
+    default: true,
+  }
+  const enhanced = {
+    ...ordinary,
+    voiceURI: 'ru-2',
+    name: 'Милена (Premium)',
+    default: false,
+  }
+  const remote = { ...enhanced, voiceURI: 'ru-remote', localService: false }
+  const english = { ...enhanced, voiceURI: 'en-local', lang: 'en-US' }
+  const voices = localRussianVoices([
+    ordinary,
+    remote,
+    english,
+    enhanced,
+    enhanced,
+  ])
+  assert.deepEqual(voices, [enhanced, ordinary])
+  assert.equal(selectRussianVoice(voices, 'ru-1'), ordinary)
+  assert.equal(selectRussianVoice(voices, 'ru-remote'), enhanced)
+  assert.equal(
+    selectRussianVoice(localRussianVoices([remote]), 'ru-remote'),
+    undefined,
+  )
 })
 
 test('speech reads manageable plain text chunks without code fences and raw links', () => {

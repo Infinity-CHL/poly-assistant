@@ -102,6 +102,7 @@ test('auth service uses SDK operations and keeps recovery responses neutral', as
   })
   const calls: unknown[] = []
   const denied = { code: 'invalid_credentials' }
+  let resendError: { code: string; status: number } | null = null
   let resetError: { code: string; status?: number } = { code: 'user_not_found' }
   const client = {
     auth: {
@@ -122,7 +123,7 @@ test('auth service uses SDK operations and keeps recovery responses neutral', as
       }),
       resend: async (input: unknown) => {
         calls.push(input)
-        return { error: null }
+        return { error: resendError }
       },
       verifyOtp: async (input: { type: string; token: string }) => {
         calls.push(input)
@@ -167,6 +168,15 @@ test('auth service uses SDK operations and keeps recovery responses neutral', as
       email: 'good@example.invalid',
       options: { emailRedirectTo: 'http://localhost:5173/auth/callback' },
     })
+    resendError = { code: 'user_not_found', status: 404 }
+    await service.resendSignup('other@example.invalid')
+    resendError = { code: 'over_email_send_rate_limit', status: 429 }
+    await assert.rejects(
+      service.resendSignup('other@example.invalid'),
+      resendError,
+    )
+    assert.match(authMessage(resendError), /Слишком много попыток/)
+    assert.match(authMessage({ status: 429 }), /Слишком много попыток/)
     const beforeVerification = calls.length
     await assert.rejects(
       service.verifyEmailOtp('signup', 'good@example.invalid', '23'),

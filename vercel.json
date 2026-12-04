@@ -8,7 +8,7 @@
     {
       "src": "/.*",
       "headers": {
-        "Content-Security-Policy-Report-Only": "default-src 'none'; script-src 'self' 'sha256-KLvvAB/1OEfoFiJClhmmCAX/v5gy2mKHJGpPWhUtevY='; style-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self'; connect-src 'self' https://hstvofipasoatdcechdq.supabase.co https://poly-assistant-api.onrender.com; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+        "Content-Security-Policy-Report-Only": "default-src 'none'; script-src 'self' 'sha256-h16GLWRd2+attdtsCdmpNUTxU6dP9pnDAER+SFq/gaM='; style-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self'; connect-src 'self' https://hstvofipasoatdcechdq.supabase.co https://poly-assistant-api.onrender.com; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
         "X-Content-Type-Options": "nosniff",
         "Referrer-Policy": "no-referrer",
         "Permissions-Policy": "microphone=(self), camera=(), geolocation=()",

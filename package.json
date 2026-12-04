@@ -1,6 +1,6 @@
 {
   "name": "poly-assistant",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "private": true,
   "type": "module",
   "engines": {
@@ -19,6 +19,7 @@
     "ai:serve": "node --env-file-if-exists=.env.local --env-file-if-exists=.env.server.local server/ai/start.ts",
     "ai:test": "node --env-file=.env.server.local server/ai/smoke-test.ts",
     "schedule:import": "node server/schedule/cli.ts",
+    "schedule:sync-daily": "node server/schedule/run-daily.ts",
     "knowledge:validate": "node server/knowledge/cli.ts validate",
     "knowledge:import": "node server/knowledge/cli.ts import",
     "knowledge:dry-run": "node server/knowledge/cli.ts dry-run",

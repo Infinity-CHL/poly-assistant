@@ -203,7 +203,7 @@ export const initialTables = (): Record<string, Row[]> => ({
   app_release_reads: [],
 })
 
-function lesson(
+export function lesson(
   subject_name: string,
   starts_at: string,
   ends_at: string,

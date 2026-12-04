@@ -6,7 +6,7 @@
 | --- | --- | --- |
 | Button, ButtonLink, IconButton | Формы входа и OTP, главная, задачи, документы, профиль, чат и PWA | Убрали градиент в disabled и loading, унифицировали индикатор загрузки. Вариант `appearance="content"` позволяет использовать тот же Button в карточке пары, выборе группы и строке истории. |
 | Input, Textarea, SearchInput, PasswordInput | Auth, чат, главная, задачи, документы, кампусы, профиль | Ошибочное поле получает общий токен границы и сохраняет текст ошибки. OTP, файл аватара и ползунок обрезки сохраняют нативное управление. |
-| Select и Combobox | Тема параметров, подгруппы, фильтры, Calendar, GroupPicker на onboarding и в профиле | Select сохраняет нативный выбор. GroupPicker сохраняет поиск по каталогу, стрелки и возврат фокуса. |
+| Select и Combobox | Голос и скорость речи, подгруппы, фильтры, Calendar, GroupPicker на onboarding и в профиле | Select сохраняет нативный выбор. GroupPicker сохраняет поиск по каталогу, стрелки и возврат фокуса. |
 | Checkbox, Radio, Switch | Настройки, тема и доступность | Настройки используют PreferenceToggle с нативным checkbox, выбор темы использует radio. Отдельный Switch пока не нужен. |
 | Dialog, BottomSheet, Popover | Детали пары, задачи, календарь, аватар, профиль, история чатов, PWA | MotionDialog сохраняет нативную модальность. AdaptivePanel и GroupPicker используют общий расчёт visualViewport с учётом масштаба. Свайп и начальный фокус остаются у конкретных панелей. |
 | Calendar и DatePicker | Расписание и выбор дедлайна | Используют один Calendar, включая клавиатуру и метки дней. |
@@ -27,6 +27,9 @@
 | Файл                                 | Применение                                                                                           |
 | ------------------------------------ | ---------------------------------------------------------------------------------------------------- |
 | `button.tsx`                         | Button на основе существующих вариантов shadcn/ui и IconButton с обязательной подписью               |
+| `bottom-navigation.tsx` | Пять мобильных вкладок, компактный индикатор, исходная Persona и активные состояния вложенных маршрутов. [Примеры](bottom-navigation.md) |
+| `settings-menu.tsx` | SettingsGroup и SettingsRow задают заголовок группы, ссылку и краткое значение. Используются на страницах «Ещё» и «Настройки». |
+| `segmented-choice.tsx` и `preference-toggle.tsx` | Дискретная шкала с нативной радиогруппой и визуальной рамкой #029. Переключатель с видимой меткой, описанием и состоянием, доступным через Space. |
 | `fields.tsx`                         | Input, PasswordInput, SearchInput, Select, Textarea. Подписи связываются с полем средствами HTML     |
 | `surfaces.tsx`                       | Card, Badge, Avatar с инициалами                                                                     |
 | `states.tsx`                         | Spinner, Skeleton, LoadingState, EmptyState, ErrorState, OfflineState                                |

@@ -1,7 +1,9 @@
 import type { AuthChangeEvent, Session } from '@supabase/supabase-js'
 import { readText, readUuid } from '../../../shared/lib/data-validation.ts'
 
-export const profileNameLimit = 120
+import { normalizeProfileName } from '../../../shared/lib/profile-name.ts'
+
+export { profileNameLimit } from '../../../shared/lib/profile-name.ts'
 export const otpLength = 6
 export function validOtp(value: string) {
   return /^[0-9]+$/.test(value) && value.length === otpLength
@@ -18,9 +20,7 @@ export type ProfileSelection = {
 
 export function isComplete(profile: ProfileSelection | null | undefined) {
   return Boolean(
-    profile &&
-    validName(profile.display_name ?? '') &&
-    readUuid(profile.group_id),
+    profile && profile.display_name !== null && readUuid(profile.group_id),
   )
 }
 
@@ -57,7 +57,7 @@ export function validEmail(value: string) {
 }
 
 export function validName(value: string) {
-  return readText(value, profileNameLimit) !== null
+  return normalizeProfileName(value) !== null
 }
 
 export function validPassword(value: string) {
@@ -71,6 +71,18 @@ export function authErrorCode(error: unknown) {
 }
 
 export function authMessage(error: unknown) {
+  if (error && typeof error === 'object') {
+    if ('status' in error && error.status === 429)
+      return 'Слишком много попыток. Повторите позже.'
+    if ('message' in error) {
+      switch (error.message) {
+        case 'poly_disposable_email':
+          return 'Укажите постоянный email. Этот домен используется для одноразовой почты.'
+        case 'poly_email_required':
+          return 'Введите корректный email.'
+      }
+    }
+  }
   switch (authErrorCode(error)) {
     case 'invalid_credentials':
       return 'Неверный email или пароль.'
@@ -84,6 +96,7 @@ export function authMessage(error: unknown) {
       return 'Пароль не соответствует требованиям безопасности.'
     case 'over_request_rate_limit':
     case 'over_email_send_rate_limit':
+    case 'over_sms_send_rate_limit':
       return 'Слишком много попыток. Повторите позже.'
     default:
       return 'Операция не выполнена. Проверьте соединение и повторите попытку.'

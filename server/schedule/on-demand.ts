@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { addCalendarDays } from '../../src/shared/lib/moscow-date.ts'
 import { moscowDay } from '../../src/shared/lib/student-date.ts'
 import {
   scheduleImportModes,
@@ -15,14 +16,19 @@ import { PgScheduleStore, type SqlConnection } from './pg-store.ts'
 
 type Outcome = 'missing' | 'unavailable'
 type Outcomes = Partial<Record<ScheduleMode, Outcome>>
-type Published = { mode: ScheduleMode; synced_at: string; period_end: string }
+type Published = {
+  mode: ScheduleMode
+  synced_at: string
+  period_start: string
+  period_end: string
+}
 type Job = {
   active: boolean
   results: Outcomes
   regular_attempt_at: string | null
   session_attempt_at: string | null
 }
-type Request = { userId: string; refresh: boolean } | { intervalMs: number }
+type Request = { userId: string; refresh: boolean } | { before: string }
 
 const attemptColumn = {
   regular: 'regular_attempt_at',
@@ -59,7 +65,7 @@ export function createOnDemandSchedule(
 
   async function snapshot(db: SqlConnection, groupId: string) {
     const result = await db.query<Published>(
-      `select distinct on (scope.mode) scope.mode, scope.last_synced_at::text as synced_at, scope.period_end::text
+      `select distinct on (scope.mode) scope.mode, scope.last_synced_at::text as synced_at, scope.period_start::text, scope.period_end::text
         from public.schedule_sync_scopes scope join public.data_sources d on d.id = scope.data_source_id
         where scope.group_id = $1 and not d.is_demo
         order by scope.mode, scope.period_end desc, scope.last_synced_at desc`,
@@ -109,9 +115,9 @@ export function createOnDemandSchedule(
   async function run(groupId: string, request: Request, signal?: AbortSignal) {
     const userId = 'userId' in request ? request.userId : null
     function periodicDue(mode: ScheduleMode, job: Partial<Job> | undefined) {
-      if (!('intervalMs' in request)) return false
+      if (!('before' in request)) return false
       const attempt = job?.[attemptColumn[mode]]
-      return !attempt || now() - Date.parse(attempt) >= request.intervalMs
+      return !attempt || Date.parse(attempt) < Date.parse(request.before)
     }
     const db = await pool.connect()
     try {
@@ -119,7 +125,7 @@ export function createOnDemandSchedule(
       const rows = await snapshot(db, groupId)
       const job = await currentJob(db, groupId)
       const wanted = scheduleImportModes.filter((mode) => {
-        if ('intervalMs' in request) return periodicDue(mode, job)
+        if ('before' in request) return periodicDue(mode, job)
         const published = rows.get(mode)
         return !published || (request.refresh && stale(published))
       })
@@ -160,10 +166,11 @@ export function createOnDemandSchedule(
           const store = new PgScheduleStore(db)
           for (const mode of wanted) {
             if (signal?.aborted) break
-            if ('intervalMs' in request && !periodicDue(mode, claim.rows[0]))
+            if ('before' in request && !periodicDue(mode, claim.rows[0]))
               continue
             const startedAt = await store.start()
             let schedule
+            let failure: ScheduleError | undefined
             try {
               schedule = normalizeSchedule(
                 await source.read({ group: code, mode }),
@@ -172,13 +179,16 @@ export function createOnDemandSchedule(
               )
             } catch (error) {
               if (signal?.aborted) break
-              outcomes[mode] =
-                error instanceof ScheduleError &&
-                ['group_schedule_missing', 'empty_schedule'].includes(
-                  error.code,
-                )
-                  ? 'missing'
-                  : 'unavailable'
+              failure =
+                error instanceof ScheduleError
+                  ? error
+                  : new ScheduleError('source_unavailable')
+              outcomes[mode] = [
+                'group_schedule_missing',
+                'empty_schedule',
+              ].includes(failure.code)
+                ? 'missing'
+                : 'unavailable'
             }
             if (signal?.aborted) break
             await resolveGroup(db, userId, groupId)
@@ -188,7 +198,21 @@ export function createOnDemandSchedule(
             )
             if (!periods[0]?.valid)
               throw new ScheduleError('import_lease_expired')
-            if (schedule) {
+            if (failure) {
+              const previous = rows.get(mode)
+              const today = moscowDay(new Date(now()))
+              await store.fail(
+                {
+                  group: code,
+                  mode,
+                  periodStart: previous?.period_start ?? today,
+                  periodEnd: previous?.period_end ?? addCalendarDays(today, 1),
+                },
+                source.provenance,
+                startedAt,
+                failure.code,
+              )
+            } else if (schedule) {
               const published = await store.publish(
                 {
                   group: code,
@@ -204,9 +228,17 @@ export function createOnDemandSchedule(
             }
             await db.query(
               `update app_private.schedule_import_jobs
-               set ${attemptColumn[mode]}=clock_timestamp(), results=$3::jsonb
+               set ${attemptColumn[mode]}=clock_timestamp(), results=$3::jsonb,
+                 next_attempt_at=greatest(next_attempt_at, $4::timestamptz)
                where group_id=$1 and lease_id=$2`,
-              [groupId, lease, JSON.stringify(outcomes)],
+              [
+                groupId,
+                lease,
+                JSON.stringify(outcomes),
+                failure?.retryAt
+                  ? new Date(failure.retryAt).toISOString()
+                  : null,
+              ],
             )
           }
         } finally {
@@ -227,8 +259,8 @@ export function createOnDemandSchedule(
     }
   }
 
-  async function syncDue(
-    intervalMs: number,
+  async function syncDueBefore(
+    before: string,
     signal: AbortSignal,
     onError: () => void,
   ) {
@@ -245,11 +277,11 @@ export function createOnDemandSchedule(
              and (j.next_attempt_at is null or j.next_attempt_at <= clock_timestamp())
              and (j.regular_attempt_at is null or j.session_attempt_at is null
                or least(j.regular_attempt_at, j.session_attempt_at)
-                 <= clock_timestamp() - $1::integer * interval '1 millisecond')
+                 < $1::timestamptz)
            order by (j.regular_attempt_at is not null and j.session_attempt_at is not null),
                     least(j.regular_attempt_at, j.session_attempt_at) nulls first, g.id
            limit 25`,
-        [intervalMs],
+        [before],
       )
       groups = result.rows
     } finally {
@@ -258,7 +290,7 @@ export function createOnDemandSchedule(
     for (const { id } of groups) {
       if (signal.aborted) break
       try {
-        await run(id, { intervalMs }, signal)
+        await run(id, { before }, signal)
       } catch (error) {
         if (!(
           error instanceof ScheduleError && error.code === 'group_forbidden'
@@ -266,11 +298,23 @@ export function createOnDemandSchedule(
           onError()
       }
     }
+    return groups.length
   }
 
   return {
     ensure: (userId: string, groupId: string, refresh: boolean) =>
       run(groupId, { userId, refresh }),
-    syncDue,
+    syncDue: async (
+      intervalMs: number,
+      signal: AbortSignal,
+      onError: () => void,
+    ) => {
+      await syncDueBefore(
+        new Date(now() - intervalMs).toISOString(),
+        signal,
+        onError,
+      )
+    },
+    syncDueBefore,
   }
 }

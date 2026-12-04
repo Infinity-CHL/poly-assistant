@@ -8,6 +8,7 @@ import { createRoot } from 'react-dom/client'
 import { RouterProvider } from 'react-router/dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { router } from './router'
+import { initFocusInput } from './focus-input'
 import { PwaUpdate } from './pwa-update'
 import './styles.css'
 
@@ -31,6 +32,7 @@ queryClient.setQueryDefaults(['schedule'], { gcTime: Infinity })
 queryClient.setQueryDefaults(['student-tasks'], { gcTime: Infinity })
 queryClient.setQueryDefaults(['student-inbox'], { gcTime: Infinity })
 
+initFocusInput()
 initPwaInstall()
 
 createRoot(root).render(

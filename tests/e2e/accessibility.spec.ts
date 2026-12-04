@@ -13,7 +13,7 @@ const pages = [
   ['/notifications', 'Проверка уведомлений'],
   ['/profile', 'Личные данные'],
   ['/settings', 'История обновлений'],
-  ['/more', 'Персонализация'],
+  ['/more', 'Университет'],
   ['/no-such-screen', /Страница не найдена/i],
 ] as const
 
@@ -140,7 +140,7 @@ for (const theme of ['light', 'dark'] as const) {
       await scan(page, 'dialog[open]')
       await page.keyboard.press('Escape')
       await expect(avatar).toBeFocused()
-      await page.goto('/settings')
+      await page.goto('/settings#installation')
       const install = page.getByRole('button', {
         name: 'Установить приложение',
         exact: true,

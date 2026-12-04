@@ -33,6 +33,7 @@
     "tools/ui-kit",
     "playwright.ui-kit.config.ts",
     "playwright.config.ts",
+    "playwright.focus.config.ts",
     "vite.config.ts"
   ]
 }

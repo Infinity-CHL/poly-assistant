@@ -33,6 +33,13 @@ for (const theme of ['light', 'dark']) {
           animations: 'disabled',
         })
       }
+      const navigation = page.getByRole('navigation', { name: 'Основная навигация' })
+      for (const name of ['Поли', 'Главная', 'Пары', 'Задачи', 'Ещё']) {
+        const tab = navigation.getByRole('link', { name, exact: true })
+        await tab.press('Enter')
+        await expect(tab).toHaveAttribute('aria-current', 'page')
+        await expect(navigation.locator('[aria-current]')).toHaveCount(1)
+      }
       const primary = page.getByRole('button', { name: 'Основное', exact: true })
     await expect(primary).toHaveCSS('background-image', /linear-gradient/)
     await primary.hover()
@@ -40,17 +47,17 @@ for (const theme of ['light', 'dark']) {
     await page.mouse.down()
     await expect(primary).toHaveCSS('background-color', 'rgb(73, 54, 165)')
     await page.mouse.up()
-    await page.getByRole('checkbox', { name: 'Повышенный контраст' }).check()
+    await page.getByRole('switch', { name: 'Повышенный контраст' }).click()
       await expect(page.locator('html')).toHaveAttribute(
         'data-contrast',
         'high',
       )
       for (const width of [320, 390, 768, 1024, 1440]) {
         await page.setViewportSize({ width, height: 900 })
-        for (const scale of [100, 125, 150, 200]) {
+        for (const scale of [100, 125, 150, 175, 200]) {
           await page
-            .getByLabel('Размер текста', { exact: true })
-            .selectOption(String(scale))
+            .getByRole('radio', { name: scale + '%', exact: true })
+            .press('Space')
           expect(
             await page.evaluate(() => document.documentElement.scrollWidth),
             theme + ' ' + width + ' px, ' + scale + '%',

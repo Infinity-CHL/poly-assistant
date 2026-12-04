@@ -1,4 +1,4 @@
-import {addCalendarDays, isoWeekday} from '@/shared/lib/moscow-date'
+import { addCalendarDays, isoWeekday } from '@/shared/lib/moscow-date'
 import { queryOptions } from '@tanstack/react-query'
 import { getSupabaseClient } from '@/shared/api/supabase'
 import {
@@ -31,11 +31,16 @@ export const scheduleQueries = {
     const monday = addCalendarDays(date, 1 - isoWeekday(date))
     return queryOptions({
       queryKey: ['schedule', viewerId, 'week', selection, monday],
-      queryFn: () => reader().week(selection, monday),
+      queryFn: ({ signal }) => reader(signal).week(selection, monday),
     })
   },
 
-  month: (viewerId: string, selection: ScheduleSelection, start: string, end: string) =>
+  month: (
+    viewerId: string,
+    selection: ScheduleSelection,
+    start: string,
+    end: string,
+  ) =>
     queryOptions({
       queryKey: ['schedule', viewerId, 'month', selection, start],
       staleTime: 60_000,

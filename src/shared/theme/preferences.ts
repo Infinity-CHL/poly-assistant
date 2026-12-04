@@ -20,7 +20,7 @@ export function resolveTheme(
   return mode === 'system' ? (prefersDark ? 'dark' : 'light') : mode
 }
 
-export const textScales = [100, 125, 150, 200] as const
+export const textScales = [100, 125, 150, 175, 200] as const
 export const speechRates = [0.75, 1, 1.25, 1.5] as const
 export const accessibilityDefaults = {
   motion: true,
@@ -29,6 +29,7 @@ export const accessibilityDefaults = {
   strongFocus: false,
   autoSpeak: false,
   speechRate: 1 as (typeof speechRates)[number],
+  speechVoice: null as string | null,
 }
 
 const defaultPreferences = {
@@ -57,6 +58,11 @@ export function parsePreferences(value: string | null): BrowserPreferences {
         saved?.speechRate && speechRates.includes(saved.speechRate)
           ? saved.speechRate
           : accessibilityDefaults.speechRate,
+      speechVoice:
+        typeof saved?.speechVoice === 'string' &&
+        saved.speechVoice.length <= 512 && saved.speechVoice.trim()
+          ? saved.speechVoice
+          : accessibilityDefaults.speechVoice,
       voice: saved?.voice !== false,
       notificationBadge: saved?.notificationBadge !== false,
     }

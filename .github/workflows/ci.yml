@@ -57,12 +57,15 @@ jobs:
         env:
           SHELLCHECK_OPTS: ''
         run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.7 -color
-      - name: Install Chromium for E2E
+      - name: Install Chromium and WebKit for E2E
         timeout-minutes: 5
-        run: npx playwright install --with-deps chromium
+        run: npx playwright install --with-deps chromium webkit
       - name: Browser E2E with local services
         timeout-minutes: 8
         run: npm run test:e2e
+      - name: Accessibility and mobile focus in WebKit
+        timeout-minutes: 5
+        run: npm run test:e2e -- --config playwright.focus.config.ts --project=ios-webkit
       - name: Upload browser diagnostics
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

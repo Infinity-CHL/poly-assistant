@@ -17,7 +17,7 @@ const archiveUrls = {
 const maxBytes = 12 * 1024 * 1024
 const dayMs = 86_400_000
 
-async function readArchive(response: Response): Promise<unknown> {
+async function readArchive(response: Response, now: number): Promise<unknown> {
   if (
     !response.ok ||
     !/^application\/json(?:\s*;|$)/i.test(
@@ -25,8 +25,18 @@ async function readArchive(response: Response): Promise<unknown> {
     )
   ) {
     await response.body?.cancel()
+    const header = response.headers.get('retry-after')?.trim()
+    const retryAt =
+      header && (response.status === 429 || response.status === 503)
+        ? /^\d+$/.test(header)
+          ? now + Number(header) * 1_000
+          : Date.parse(header)
+        : NaN
     throw new ScheduleError(
       response.ok ? 'invalid_content_type' : 'http_' + response.status,
+      Number.isFinite(new Date(retryAt).getTime()) && retryAt > now
+        ? retryAt
+        : undefined,
     )
   }
   const body = response.body?.getReader()
@@ -76,7 +86,7 @@ export function officialArchiveSource(
           await response.body?.cancel()
           throw new ScheduleError('stale_archive')
         }
-        const archive = object(await readArchive(response))
+        const archive = object(await readArchive(response, now()))
         const today = moscowDay(new Date(now()))
         const archiveDate = isoDate(archive.date)
         requireSchedule(
@@ -90,7 +100,8 @@ export function officialArchiveSource(
       } catch (error) {
         const retry =
           error instanceof ScheduleError
-            ? /^http_(?:408|50[0234])$/.test(error.code)
+            ? error.retryAt === undefined &&
+              /^http_(?:408|50[0234])$/.test(error.code)
             : error instanceof TypeError ||
               (error instanceof Error && error.name === 'TimeoutError')
         if (attempt >= 1 || !retry) throw error
@@ -104,10 +115,13 @@ export function officialArchiveSource(
     if (cached && now() < cached.expires) return cached.work
     const entry = { work: download(mode), expires: Number.POSITIVE_INFINITY }
     archives.set(mode, entry)
-    function backoff() {
-      entry.expires = now() + 15 * 60_000
+    function backoff(error?: unknown) {
+      entry.expires = Math.max(
+        now() + 15 * 60_000,
+        error instanceof ScheduleError ? (error.retryAt ?? 0) : 0,
+      )
     }
-    void entry.work.then(backoff, backoff)
+    void entry.work.then(() => backoff(), backoff)
     return entry.work
   }
 
