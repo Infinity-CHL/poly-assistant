@@ -27,7 +27,7 @@ export function ThemeSwitcher() {
               onChange={() => setMode(value)}
               className="peer sr-only"
             />
-            <span className="flex min-h-11 flex-col items-center justify-center gap-1 rounded-md px-1 py-2 text-center text-xs font-medium text-muted-foreground peer-checked:bg-surface peer-checked:text-accent-foreground peer-focus-visible:outline-2 peer-focus-visible:outline-focus hover:text-foreground">
+            <span className="flex min-h-11 flex-col items-center justify-center gap-1 rounded-md px-1 py-2 text-center text-xs font-medium wrap-anywhere text-muted-foreground peer-checked:bg-surface peer-checked:text-accent-foreground peer-focus-visible:outline-2 peer-focus-visible:outline-focus hover:text-foreground">
               <Icon name={options[value].icon} className="size-4" />
               {options[value].label}
             </span>

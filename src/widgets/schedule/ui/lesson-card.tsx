@@ -107,8 +107,8 @@ export function LessonCard({
             ? 'border-s-success'
             : 'border-s-schedule-foreground'
   return (
-    <button
-      type="button"
+    <Button
+      appearance="content"
       aria-haspopup="dialog"
       onClick={onOpen}
       className={cn(
@@ -156,7 +156,7 @@ export function LessonCard({
           Подгруппы {subgroups.join(', ')}
         </span>
       )}
-    </button>
+    </Button>
   )
 }
 

@@ -1,0 +1,126 @@
+
+@import '../../src/app/styles.css';
+@source '../../src';
+
+.preview-stage {
+  min-height: 16rem;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--accent) 37%, var(--surface));
+}
+.lab-section { min-width: 0; scroll-margin-block: 1rem; }
+.sheet-cell {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: .55rem;
+  min-width: 0;
+  min-height: 6rem;
+  padding: .65rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--accent) 25%, var(--surface));
+  text-align: center;
+  font-size: .86rem;
+  overflow-wrap: anywhere;
+}
+.model-guides {
+  background-image: linear-gradient(90deg, transparent calc(50% - .5px), var(--border) 50%, transparent calc(50% + .5px)),
+    repeating-linear-gradient(0deg, transparent 0 23px, var(--border) 23px 24px);
+}
+.shape-swatch {
+  border-radius: var(--radius-lg);
+  background: linear-gradient(145deg, #9478ec, #6746ca);
+  max-width: 100%;
+}
+.review-grid {
+  display: grid;
+  grid-template-columns: minmax(0, .9fr) repeat(3, minmax(0, 1fr));
+  align-items: center;
+  gap: .4rem;
+  text-align: center;
+  font-size: .75rem;
+  overflow-wrap: anywhere;
+}
+.review-grid > svg { justify-self: center; }
+.rive-stage { height: 126px; width: min(154px, 100%); }
+
+.phone-stage {
+  display: grid;
+  grid-template-rows: auto minmax(6rem, 1fr) auto;
+  min-height: 16rem;
+  position: relative;
+  inset-inline-start: 50%;
+  transform: translateX(-50%);
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-xl);
+  background: var(--background);
+  color: var(--foreground);
+  overflow: clip;
+}
+.phone-header {
+  padding: .7rem .75rem;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+  font-size: .9rem;
+  font-weight: 650;
+}
+.phone-content {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: .6rem;
+  min-width: 0;
+  padding: .75rem;
+}
+.phone-message, .phone-composer {
+  padding: .4rem .65rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  font-size: .78rem;
+}
+.phone-composer { width: 100%; color: var(--muted-foreground); }
+.preview-nav {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  border-block-start: 1px solid var(--control-border);
+  padding: .22rem .2rem max(.28rem, env(safe-area-inset-bottom));
+  background: var(--surface);
+}
+.preview-nav[hidden] { display: none; }
+.preview-nav[data-layout='floating'] {
+  margin: .25rem .4rem max(.35rem, env(safe-area-inset-bottom));
+  border: 1px solid var(--control-border);
+  box-shadow: var(--shadow-panel);
+  border-radius: var(--radius-xl);
+}
+.phone-tab {
+  display: grid;
+  min-width: 0;
+  min-height: 44px;
+  align-content: start;
+  justify-items: center;
+  gap: 2px;
+  padding: 3px 1px;
+  color: var(--muted-foreground);
+  font-size: .65rem;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+.phone-icon {
+  width: min(100%, 48px);
+  height: 29px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-lg);
+}
+ .phone-icon [data-persona-v2] { width: 38px; }
+.phone-tab[aria-current='page'] { color: var(--foreground); font-weight: 700; }
+.phone-tab[aria-current='page'] .phone-icon { background: var(--accent); }
+.preview-nav[data-layout='center'] .phone-tab:nth-child(3) .phone-icon { background: transparent; }
+.preview-nav[data-layout='center'] .phone-tab:nth-child(3) svg { width: 52px; max-width: 100%; translate: 0 -7px; }
+.preview-nav[data-layout='center'] .phone-tab[aria-current='page']:nth-child(3) span:last-child { text-decoration: underline; text-underline-offset: .17em; }
+.phone-keys { display: grid; gap: .22rem; padding: .45rem max(.5rem, env(safe-area-inset-right)) max(.45rem, env(safe-area-inset-bottom)); background: var(--accent); }
+.phone-keys span { block-size: .65rem; border-radius: .2rem; background: repeating-linear-gradient(90deg, var(--surface) 0 8%, transparent 8% 10%); }
+.phone-keys span:last-child { width: 55%; margin-inline: auto; background: var(--surface); }

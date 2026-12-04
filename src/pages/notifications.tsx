@@ -54,7 +54,7 @@ export default function NotificationsPage() {
             <Card key={index}>
               <Skeleton className="h-6 w-48" />
               <Skeleton className="mt-1 h-5 w-3/4" />
-              <div className="mt-2 flex items-center justify-between gap-2">
+              <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
                 <Skeleton className="w-24" />
                 <Skeleton className="h-11 w-24 rounded-full" />
               </div>
@@ -93,7 +93,7 @@ export default function NotificationsPage() {
             <li key={item.id} className="motion-notice">
               <Card>
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <h2 className="text-h3 font-semibold">{item.title}</h2>
+                  <h2 className="min-w-0 wrap-anywhere text-h3 font-semibold">{item.title}</h2>
                   {!item.read_at && <Badge tone="brand">Новое</Badge>}
                 </div>
                 <p className="mt-1 wrap-anywhere">{item.body}</p>

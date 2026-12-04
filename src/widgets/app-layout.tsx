@@ -40,6 +40,8 @@ const secondary: Destination[] = [
 ]
 const more: Destination = { to: routes.more, label: 'Ещё', icon: 'more' }
 const mobile = [...primary, more]
+const dynamicSchedule =
+  import.meta.env.VITE_SCHEDULE_DYNAMIC_IMPORT_ENABLED === 'true'
 const backFrom = new Set<string>(secondary.map(({ to }) => to))
 const pageTitles: Record<string, string> = {
   ...Object.fromEntries(
@@ -317,17 +319,19 @@ export function AppLayout() {
         className="app-main min-w-0 py-6 sm:py-8 lg:py-8"
       >
         <div ref={routeContent} className="mx-auto max-w-[69rem]">
-          <GroupScheduleImport
-            viewer={user?.id}
-            groupId={profile?.group_id}
-            token={session?.access_token}
-            showSourceLinks={path !== routes.schedule}
-            visible={
-              path === routes.home ||
-              path === routes.schedule ||
-              path === routes.profile
-            }
-          />
+          {dynamicSchedule && (
+            <GroupScheduleImport
+              viewer={user?.id}
+              groupId={profile?.group_id}
+              token={session?.access_token}
+              showSourceLinks={path !== routes.schedule}
+              visible={
+                path === routes.home ||
+                path === routes.schedule ||
+                path === routes.profile
+              }
+            />
+          )}
           {!online && (
             <div className="mb-4">
               <OfflineState />

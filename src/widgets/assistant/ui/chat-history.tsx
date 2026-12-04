@@ -181,8 +181,8 @@ export function ChatHistory({
                         : 'border-border bg-surface',
                     )}
                   >
-                    <button
-                      type="button"
+                    <Button
+                      appearance="content"
                       className="min-h-11 min-w-0 rounded-md px-1.5 py-1.5 text-left text-sm leading-snug font-semibold hover:underline"
                       aria-current={active ? 'page' : undefined}
                       title={chat.title}
@@ -194,7 +194,7 @@ export function ChatHistory({
                       <span id={titleId} className="line-clamp-3 wrap-anywhere">
                         {chat.title}
                       </span>
-                    </button>
+                    </Button>
                     <div className="flex">
                       <IconButton
                         aria-label="Переименовать диалог"
