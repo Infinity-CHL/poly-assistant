@@ -24,9 +24,14 @@ export function migrationPlan() {
   ) as {
     baselineThrough: string
     eligible: Record<string, string>
+    applied: Record<string, string>
     deferred: string[]
   }
   const eligible = Object.keys(policy.eligible)
+  const applied = Object.keys(policy.applied)
+  const classified = [...eligible, ...applied, ...policy.deferred]
+  if (new Set(classified).size !== classified.length)
+    throw new Error('Migration has multiple release classifications')
   const files = readdirSync('supabase/migrations')
     .filter((name) => name.endsWith('.sql'))
     .sort()
@@ -36,7 +41,7 @@ export function migrationPlan() {
     files.some((file) => !/^\d{14}_[a-z0-9_]+\.sql$/.test(file))
   )
     throw new Error('Invalid migration names')
-  for (const file of [...eligible, ...policy.deferred]) {
+  for (const file of classified) {
     if (!files.includes(file) || timestamp(file) <= policy.baselineThrough)
       throw new Error('Invalid explicit migration policy')
   }
@@ -48,7 +53,8 @@ export function migrationPlan() {
       '\n',
     )
     if (
-      createHash('sha256').update(sql).digest('hex') !== policy.eligible[file]
+      createHash('sha256').update(sql).digest('hex') !==
+      (policy.eligible[file] ?? policy.applied[file])
     )
       throw new Error(
         'Migration requires explicit compatibility review: ' + file,
@@ -60,7 +66,7 @@ export function migrationPlan() {
     throw new Error(
       'Resolve the deferred migration before a later production migration',
     )
-  return { staged, eligible }
+  return { staged, eligible, applied }
 }
 
 export function withSupabaseWorkdir<T>(
@@ -122,6 +128,20 @@ export function previewMigrations(
     )
 
   return migrations as string[]
+}
+
+export function reconcileMigrations(
+  dryRun: () => string,
+  apply: () => void,
+  eligible: string[],
+  usePooler = false,
+) {
+  // Applied history files are staged for CLI comparison but never eligible.
+  const preview = () => previewMigrations(dryRun(), eligible, usePooler)
+  const pending = preview()
+  if (pending.length) apply()
+  if (preview().length) throw new Error('Migration history did not converge')
+  return pending
 }
 
 export function readCandidate() {
