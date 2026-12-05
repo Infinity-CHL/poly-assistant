@@ -6,6 +6,7 @@ interface ImportMetaEnv {
   readonly VITE_ASSISTANT_API_URL?: string
   readonly VITE_SCHEDULE_DYNAMIC_IMPORT_ENABLED?: string
   readonly VITE_STAFF_CONSOLE_ENABLED?: string
+  readonly VITE_PRODUCT_MEASUREMENT_ENABLED?: string
   readonly VITE_WEB_PUSH_ENABLED?: string
   readonly VITE_WEB_PUSH_PUBLIC_KEY?: string
   readonly VITE_SUPABASE_URL?: string

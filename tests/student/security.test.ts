@@ -69,6 +69,7 @@ test('all migrations preserve RLS, RPC privileges and isolation of two students'
       'get_assistant_quota',
       'begin_assistant_model',
       'finish_assistant_turn_with_usage',
+      'record_assistant_api_timing',
     ])
     assert.ok(functions.rows.some(({ name }) => serviceOnly.has(name)))
     for (const { name, settings, anon, member, service } of functions.rows) {
@@ -89,6 +90,8 @@ test('all migrations preserve RLS, RPC privileges and isolation of two students'
           'set_curator_assignment',
           'get_admin_curator_assignments',
           'get_admin_assignment_log',
+          'get_admin_product_metrics',
+          'record_product_activity',
           'save_push_device',
           'get_push_topics',
           'remove_push_device',
@@ -259,6 +262,18 @@ test('all migrations preserve RLS, RPC privileges and isolation of two students'
       'select * from public.get_admin_curator_assignments($1)'
     const journal =
       'select group_code,assigned from public.get_admin_assignment_log()'
+    await db.query("select public.record_product_activity('schedule')")
+    await db.query("select public.record_product_activity('schedule')")
+    const metrics = 'select public.get_admin_product_metrics() as data'
+    await assert.rejects(db.query('select public.record_assistant_api_timing(123)'), /permission denied/)
+    await db.exec('reset role; set role service_role')
+    await db.query('select public.record_assistant_api_timing(100), public.record_assistant_api_timing(200)')
+    await db.exec('reset role; set role authenticated')
+    const aggregates = await db.query<{ data: Record<string, unknown> }>(metrics)
+    assert.equal(aggregates.rows[0]?.data.dailyActive, 1)
+    assert.equal(aggregates.rows[0]?.data.apiAverageMs, 150)
+    assert.equal(aggregates.rows[0]?.data.scheduleUsers, 1)
+    await assert.rejects(db.query("select public.record_product_activity('unknown')"), /invalid_product_surface/)
     await db.query(assignment, [requestId, b, groupA, true])
     await db.query(assignment, [requestId, b, groupA, true])
     await assert.rejects(
@@ -281,6 +296,8 @@ test('all migrations preserve RLS, RPC privileges and isolation of two students'
       /admin_access_required/,
     )
     await assert.rejects(db.query(journal), /admin_access_required/)
+    await assert.rejects(db.query(metrics), /admin_access_required/)
+    await assert.rejects(db.query('select * from app_private.product_activity'), /permission denied/)
     await db.query("select set_config('request.jwt.claim.sub',$1,false)", [a])
     await db.query(assignment, [
       '88888888-8888-4888-8888-888888888888',

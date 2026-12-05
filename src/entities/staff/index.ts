@@ -4,4 +4,5 @@ export {
   assignmentLogQuery,
   setCuratorAssignment,
 } from './api/assignments'
+export { productMetricsQuery } from './api/product-metrics'
 export { curatorGroupsQuery, curatorGroupDayQuery } from './api/curator'

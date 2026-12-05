@@ -120,7 +120,7 @@ async function loadDependencies() {
       ),
       retrieveKnowledge,
       store: secretKey
-        ? createChatStore({ ...settings, secretKey })
+        ? createChatStore({ ...settings, secretKey, recordApiTiming: process.env.ASSISTANT_USAGE_METRICS_ENABLED === 'true' })
         : undefined,
       chat: createEngine(
         provider,

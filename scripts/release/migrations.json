@@ -12,6 +12,7 @@
     "20261205110000_curator_workspace.sql",
     "20261205120000_push_devices.sql",
     "20261205130000_schedule_occurrence_periods.sql",
-    "20261205140000_staff_assignments.sql"
+    "20261205140000_staff_assignments.sql",
+    "20261205150000_product_activity.sql"
   ]
 }

@@ -6,6 +6,7 @@ import {
   assignmentLogQuery,
   type StaffRole,
 } from '@/entities/staff'
+import { ProductMetrics } from '@/widgets/staff/product-metrics'
 import { CuratorAssignments } from '@/widgets/staff/curator-assignments'
 import { moscowDateLabel, moscowClock } from '@/shared/lib/student-date'
 import { isAccessError } from '@/shared/api/query-errors'
@@ -186,6 +187,7 @@ export default function AdminPage() {
           onClose={() => setManaged(null)}
         />
       )}
+      {data && import.meta.env.VITE_PRODUCT_MEASUREMENT_ENABLED === 'true' && <ProductMetrics owner={owner} />}
       {data && (
         <section aria-labelledby="staff-actions" className="space-y-2">
           <h2 id="staff-actions" className="text-h2 font-semibold">

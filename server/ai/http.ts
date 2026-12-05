@@ -152,6 +152,7 @@ export function createAssistantServer(
   )
 
   async function handle(request: IncomingMessage, response: ServerResponse) {
+    const requestStarted = performance.now()
     response.setHeader('Cache-Control', 'no-store')
     response.setHeader(
       'Content-Security-Policy',
@@ -301,6 +302,13 @@ export function createAssistantServer(
       if (!deps) throw new ChatError('missing_configuration')
       const role = assistantRole(owner, deps.ownerId, deps.access)
       if (!role) throw new ChatError('forbidden')
+      const recordTiming = deps.store?.recordApiTiming
+      if (request.url === '/api/assistant/chat' && recordTiming) {
+        response.once('finish', () => {
+          const elapsedMs = Math.round(performance.now() - requestStarted)
+          if (elapsedMs <= 300_000) void recordTiming(elapsedMs).catch(() => undefined)
+        })
+      }
 
       const input = await readBody(request)
       if (draining) throw new ChatError('provider_unavailable')

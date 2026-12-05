@@ -1154,6 +1154,8 @@ export type Database = {
       set_curator_assignment: { Args: { p_request: string; p_curator: string; p_group: string; p_assigned: boolean }; Returns: undefined }
       get_admin_curator_assignments: { Args: { p_curator: string }; Returns: { id: string; code: string }[] }
       get_admin_assignment_log: { Args: never; Returns: { id: string; curator: string | null; group_code: string | null; assigned: boolean; happened_at: string }[] }
+      record_product_activity: { Args: { p_surface: string }; Returns: undefined }
+      get_admin_product_metrics: { Args: never; Returns: Json }
       refresh_student_notifications: { Args: never; Returns: number }
     }
     Enums: {
