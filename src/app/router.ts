@@ -2,6 +2,7 @@ import { createElement, lazy } from 'react'
 import { createBrowserRouter } from 'react-router'
 import { routes } from '@/shared/config/routes'
 import { AppLayout } from '@/widgets/app-layout'
+import { StaffLayout } from '@/widgets/staff-layout'
 import { PreAuthInstallOffer } from '@/features/pwa-install'
 import {
   AuthLayout,
@@ -58,6 +59,23 @@ export const router = createBrowserRouter([
   {
     Component: ProtectedRoute,
     children: [
+      ...(import.meta.env.VITE_STAFF_CONSOLE_ENABLED === 'true'
+        ? [
+            {
+              Component: StaffLayout,
+              children: [
+                {
+                  path: routes.admin,
+                  Component: lazy(() => import('@/pages/admin')),
+                },
+                {
+                  path: routes.curator,
+                  Component: lazy(() => import('@/pages/curator')),
+                },
+              ],
+            },
+          ]
+        : []),
       {
         Component: AppLayout,
         children: [

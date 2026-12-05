@@ -2,6 +2,7 @@ import {dataApiError, isTemporaryQueryError} from '@/shared/api/query-errors'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { getSupabaseClient } from '@/shared/api/supabase'
+import { stopBrowserPush } from '@/shared/lib/browser-push'
 import { createAuthService } from '../api/service'
 import { authContext } from './auth-context'
 import { accountChanged, sessionEvent, type SessionState } from './auth-rules'
@@ -27,7 +28,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       data: { subscription },
     } = client.auth.onAuthStateChange((event, session) => {
       const id = session?.user.id ?? null
-      if (accountChanged(currentId.current, id)) cache.clear()
+      if (accountChanged(currentId.current, id)) {
+        cache.clear()
+        if (import.meta.env.VITE_WEB_PUSH_ENABLED === 'true')
+          void stopBrowserPush().catch(() => undefined)
+      }
       currentId.current = id
       let restoringRecovery = event === 'PASSWORD_RECOVERY'
       try {

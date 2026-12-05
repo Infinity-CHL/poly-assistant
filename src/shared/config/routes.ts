@@ -17,6 +17,8 @@ export const routes = {
   profile: '/profile',
   more: '/more',
   settings: '/settings',
+  admin: '/admin',
+  curator: '/curator',
 } as const
 
 export const settingsSections = {

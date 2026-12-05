@@ -105,15 +105,18 @@ function errorCode(error: unknown): ChatErrorCode {
 }
 
 const bodyLimit = 32 * 1024
+const maxPendingVerifications = 12
 
-async function readBody(request: IncomingMessage): Promise<unknown> {
+function assertBodyHeaders(request: IncomingMessage) {
   if (
     request.headers['content-type']?.split(';')[0]?.trim().toLowerCase() !==
       'application/json' ||
     Number(request.headers['content-length']) > bodyLimit
   )
     throw new ChatError('invalid_request')
+}
 
+async function readBody(request: IncomingMessage): Promise<unknown> {
   const chunks: Buffer[] = []
   let size = 0
   for await (const chunk of request.iterator({ destroyOnReturn: false })) {
@@ -141,6 +144,7 @@ export function createAssistantServer(
   },
 ) {
   let draining = false
+  let pendingVerifications = 0
   let shutdownPromise: Promise<void> | undefined
   const queue = createAssistantQueue(
     deps?.queueSize ?? 8,
@@ -148,6 +152,7 @@ export function createAssistantServer(
   )
 
   async function handle(request: IncomingMessage, response: ServerResponse) {
+    const requestStarted = performance.now()
     response.setHeader('Cache-Control', 'no-store')
     response.setHeader(
       'Content-Security-Policy',
@@ -247,13 +252,27 @@ export function createAssistantServer(
           request.headers.authorization ?? '',
         )?.[1]
       if (!token) throw new ChatError('unauthorized')
-      if (importsSchedule) {
-        if (!scheduleImport) throw new ChatError('missing_configuration')
-        const userId = await scheduleImport.verifyUser(
+      const verifier = importsSchedule
+        ? scheduleImport?.verifyUser
+        : deps?.verifyUser
+      if (!verifier) throw new ChatError('missing_configuration')
+      assertBodyHeaders(request)
+      if (pendingVerifications >= maxPendingVerifications) {
+        response.setHeader('Retry-After', '5')
+        throw new ChatError('provider_unavailable')
+      }
+      pendingVerifications++
+      let owner: string | null
+      try {
+        owner = await verifier(
           token,
           AbortSignal.any([disconnect.signal, AbortSignal.timeout(5_000)]),
         )
-        if (!userId) throw new ChatError('unauthorized')
+      } finally {
+        pendingVerifications--
+      }
+      if (!owner) throw new ChatError('unauthorized')
+      if (importsSchedule && scheduleImport) {
         const input = await readBody(request)
         if (
           !input ||
@@ -266,7 +285,7 @@ export function createAssistantServer(
           throw new ChatError('invalid_request')
         try {
           const state = await scheduleImport.ensure(
-            userId,
+            owner,
             input.groupId,
             'refresh' in input && input.refresh === true,
           )
@@ -281,13 +300,15 @@ export function createAssistantServer(
         }
       }
       if (!deps) throw new ChatError('missing_configuration')
-      const owner = await deps.verifyUser(
-        token,
-        AbortSignal.any([disconnect.signal, AbortSignal.timeout(5_000)]),
-      )
-      if (!owner) throw new ChatError('unauthorized')
       const role = assistantRole(owner, deps.ownerId, deps.access)
       if (!role) throw new ChatError('forbidden')
+      const recordTiming = deps.store?.recordApiTiming
+      if (request.url === '/api/assistant/chat' && recordTiming) {
+        response.once('finish', () => {
+          const elapsedMs = Math.round(performance.now() - requestStarted)
+          if (elapsedMs <= 300_000) void recordTiming(elapsedMs).catch(() => undefined)
+        })
+      }
 
       const input = await readBody(request)
       if (draining) throw new ChatError('provider_unavailable')

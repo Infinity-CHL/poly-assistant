@@ -102,13 +102,15 @@ test('auth service uses SDK operations and keeps recovery responses neutral', as
   })
   const calls: unknown[] = []
   const denied = { code: 'invalid_credentials' }
+  let signUpError: { code: string } | null = null
+  let resendGate: Promise<void> | undefined
   let resendError: { code: string; status: number } | null = null
   let resetError: { code: string; status?: number } = { code: 'user_not_found' }
   const client = {
     auth: {
       signUp: async (input: unknown) => {
         calls.push(input)
-        return { data: { session: null }, error: null }
+        return { data: { session: null }, error: signUpError }
       },
       signInWithPassword: async (input: { email: string }) => {
         calls.push(input)
@@ -123,6 +125,7 @@ test('auth service uses SDK operations and keeps recovery responses neutral', as
       }),
       resend: async (input: unknown) => {
         calls.push(input)
+        await resendGate
         return { error: resendError }
       },
       verifyOtp: async (input: { type: string; token: string }) => {
@@ -155,6 +158,11 @@ test('auth service uses SDK operations and keeps recovery responses neutral', as
         data: { display_name: 'Имя' },
       },
     })
+    signUpError = { code: 'over_email_send_rate_limit' }
+    assert.equal(
+      await service.signUp('Имя', 'good@example.invalid', 'password-1'),
+      false,
+    )
     await service.signIn('good@example.invalid', 'password-1')
     await assert.rejects(
       service.signIn('bad@example.invalid', 'password-1'),
@@ -171,6 +179,15 @@ test('auth service uses SDK operations and keeps recovery responses neutral', as
     resendError = { code: 'user_not_found', status: 404 }
     await service.resendSignup('other@example.invalid')
     resendError = { code: 'over_email_send_rate_limit', status: 429 }
+    const burst = Promise.withResolvers<void>()
+    resendGate = burst.promise
+    const beforeResend = calls.length
+    const first = service.resendSignup('other@example.invalid')
+    const duplicate = service.resendSignup('OTHER@example.invalid')
+    assert.equal(calls.length, beforeResend + 1)
+    burst.resolve()
+    await Promise.all([first, duplicate])
+    resendError = { code: 'over_request_rate_limit', status: 429 }
     await assert.rejects(
       service.resendSignup('other@example.invalid'),
       resendError,
@@ -194,6 +211,13 @@ test('auth service uses SDK operations and keeps recovery responses neutral', as
     )
     assert.match(authMessage({ code: 'otp_expired' }), /просрочен/)
     await service.requestReset('unknown@example.invalid')
+    resetError = { code: 'over_email_send_rate_limit', status: 429 }
+    await service.requestReset('good@example.invalid')
+    resetError = { code: 'over_request_rate_limit', status: 429 }
+    await assert.rejects(
+      service.requestReset('good@example.invalid'),
+      resetError,
+    )
     await service.verifyEmailOtp(
       'recovery',
       'student@example.invalid',

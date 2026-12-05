@@ -1,3 +1,6 @@
+import { useAuth } from '@/features/auth'
+import { ProductFeedbackForm } from '@/features/product-feedback'
+import { PushSettings } from '@/features/push-settings'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { useLocation } from 'react-router'
 import { AccessibilitySettings } from '@/widgets/accessibility-settings'
@@ -108,6 +111,7 @@ const themeNames = {
 } as const
 const enabled = (value: boolean) => (value ? 'Включено' : 'Выключено')
 export default function SettingsPage() {
+  const owner = useAuth().user?.id
   const { preferences, mode, setPreferences } = useTheme()
   const { hash, key } = useLocation()
   const section = hash.slice(1) as keyof typeof sectionTitles
@@ -152,6 +156,7 @@ export default function SettingsPage() {
               setPreferences({ notificationBadge })
             }
           />
+          {import.meta.env.VITE_WEB_PUSH_ENABLED === 'true' && owner && <PushSettings key={owner} owner={owner} />}
         </Card>
       ),
       installation: (
@@ -179,6 +184,8 @@ export default function SettingsPage() {
               записывает аудиофайлы и не отправляет звук в GigaChat или
               Supabase.
             </p>
+            {import.meta.env.VITE_PRODUCT_MEASUREMENT_ENABLED === 'true' && <p>Статистика учитывает открытые разделы и длительность запросов чата в обобщённом виде. Содержимое сообщений в неё не входит.</p>}
+            {import.meta.env.VITE_PRODUCT_FEEDBACK_ENABLED === 'true' && <p>Отправленный отзыв видит команда проекта. Комментарий и оценка не публикуются автоматически.</p>}
             <p>
               Озвучивание использует выбранный локальный русский голос
               устройства. Параметры оформления, воспроизведения и кнопок
@@ -202,6 +209,7 @@ export default function SettingsPage() {
       ),
       feedback: (
         <Card>
+          {import.meta.env.VITE_PRODUCT_FEEDBACK_ENABLED === 'true' && owner && <ProductFeedbackForm key={owner} />}
           <FeedbackSection />
         </Card>
       ),

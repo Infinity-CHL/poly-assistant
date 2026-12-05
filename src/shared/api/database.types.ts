@@ -1093,6 +1093,7 @@ export type Database = {
       }
       schedule_calendar: {
         Row: {
+          source_periods?: Json | null
           audience: Database['public']['Enums']['lesson_audience'] | null
           ends_at: string | null
           group_id: string | null
@@ -1138,6 +1139,31 @@ export type Database = {
       }
     }
     Functions: {
+      get_admin_dashboard: {
+        Args: { p_query: string; p_role: string; p_page: number }
+        Returns: Json
+      }
+      get_curator_groups: { Args: never; Returns: { id: string; code: string }[] }
+      get_curator_group_day: { Args: { p_group: string; p_day: string }; Returns: Json }
+      save_push_device: {
+        Args: { p_owner: string; p_endpoint: string; p_p256dh: string; p_auth_secret: string; p_topics: string[] }
+        Returns: undefined
+      }
+      get_push_topics: { Args: { p_endpoint: string }; Returns: string[] | null }
+      remove_push_device: { Args: { p_owner: string; p_endpoint: string }; Returns: undefined }
+      set_curator_assignment: { Args: { p_request: string; p_curator: string; p_group: string; p_assigned: boolean }; Returns: undefined }
+      get_admin_curator_assignments: { Args: { p_curator: string }; Returns: { id: string; code: string }[] }
+      get_admin_assignment_log: { Args: never; Returns: { id: string; curator: string | null; group_code: string | null; assigned: boolean; happened_at: string }[] }
+      record_product_activity: { Args: { p_surface: string }; Returns: undefined }
+      get_admin_product_metrics: { Args: never; Returns: Json }
+      submit_product_feedback: { Args: { p_request: string; p_category: string; p_rating: number | null; p_comment: string | null }; Returns: undefined }
+      get_admin_feedback: { Args: never; Returns: Json }
+      review_product_feedback: { Args: { p_id: string }; Returns: undefined }
+      get_group_drafts: { Args: { p_group: string }; Returns: { id: string; kind: 'announcement' | 'event'; title: string; body: string; starts_at: string | null; revision: number }[] }
+      save_group_draft: { Args: { p_group: string; p_id: string; p_revision: number; p_kind: string; p_title: string; p_body: string; p_starts_at: string | null }; Returns: undefined }
+      get_admin_operations: { Args: never; Returns: Json }
+      get_admin_knowledge_draft: { Args: { p_slug: string }; Returns: Json }
+      save_admin_knowledge_draft: { Args: { p_slug: string; p_base: string; p_revision: number; p_title: string; p_summary: string; p_review_note: string }; Returns: number }
       refresh_student_notifications: { Args: never; Returns: number }
     }
     Enums: {

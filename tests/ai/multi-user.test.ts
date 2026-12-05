@@ -5,7 +5,11 @@ import { randomUUID } from 'node:crypto'
 import { test } from 'node:test'
 import { PGlite } from '@electric-sql/pglite'
 import { readEventData } from '../../src/shared/lib/event-stream.ts'
-import { assistantRole, readAssistantAccess } from '../../server/ai/access.ts'
+import {
+  assistantRole,
+  productionAccessIssue,
+  readAssistantAccess,
+} from '../../server/ai/access.ts'
 import { createAssistantQueue } from '../../server/ai/queue.ts'
 import { createAssistantServer } from '../../server/ai/http.ts'
 import {
@@ -61,6 +65,35 @@ test('default is owner-only and server-side membership determines access and quo
   assert.throws(() =>
     readAssistantAccess({ ASSISTANT_ALLOWED_USER_IDS: 'student' }),
   )
+})
+
+test('production pilot requires an independent approval and a bounded allowlist', () => {
+  const pilot = { ASSISTANT_FREEMIUM_PILOT_APPROVED: 'true' }
+  const broad = { ASSISTANT_FREEMIUM_PUBLIC_ACCESS_APPROVED: 'true' }
+  const allow = (allowed: string[]) =>
+    readAssistantAccess({
+      ASSISTANT_ACCESS_MODE: 'allowlist',
+      ASSISTANT_ALLOWED_USER_IDS: allowed.join(','),
+    })
+  assert.equal(productionAccessIssue(readAssistantAccess({}), owner, {}), null)
+  assert.ok(productionAccessIssue(allow([student]), owner, {}))
+  assert.ok(productionAccessIssue(allow([student]), owner, broad))
+  assert.equal(
+    productionAccessIssue(allow([owner, student]), owner, pilot),
+    null,
+  )
+  assert.ok(productionAccessIssue(allow([owner]), owner, pilot))
+  const fifty = Array.from({ length: 50 }, () => randomUUID())
+  assert.equal(
+    productionAccessIssue(allow([...fifty, owner]), owner, pilot),
+    null,
+  )
+  assert.ok(productionAccessIssue(allow([...fifty, student]), owner, pilot))
+  const authenticated = readAssistantAccess({
+    ASSISTANT_ACCESS_MODE: 'authenticated',
+  })
+  assert.ok(productionAccessIssue(authenticated, owner, pilot))
+  assert.equal(productionAccessIssue(authenticated, owner, broad), null)
 })
 
 test('queue caps waiting, removes disconnected and timed-out requests, and releases the next slot', async () => {
