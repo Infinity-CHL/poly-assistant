@@ -24,7 +24,7 @@
 | #036 — Accessibility 2.0 | Completed | Шкала 100–200% с промежуточным 175%, предпросмотр, системные переключатели и выбор локального русского голоса. Покрыто Chromium и WebKit. [Доступность](accessibility.md) |
 | #037 — Settings & More Redesign | Completed | Обзор настроек и отдельные подразделы, один вход для каждой функции и сохранённые deep links. [Карта и скриншоты](settings-navigation.md) |
 | #042 — Bottom Navigation 2.0 | Completed | Компактный индикатор пяти вкладок, оригинальная Persona, доступные подписи и активность вложенных разделов. [Проверки, сравнение и видео](bottom-navigation.md) |
-| #043 — Account Integrity & Anti-Abuse | Partially completed | Правила имени, миграция, закрытый список доменов и локальная проверка подготовлены. Активация Auth зависит от проверки прямых ответов на стенде. [Чек-лист](account-integrity-release-checklist.md) |
+| #043 — Account Integrity & Anti-Abuse | Partially completed | Защита имени применена в production, ACL и схема подтверждены read-only. Закрытый список доменов и нейтральные ответы OTP проверены локально. Активация Auth зависит от проверки прямых ответов на стенде. [Чек-лист](account-integrity-release-checklist.md) |
 | #038.1 — Schedule 2.0 | Completed | Учебная неделя, статусы и представление занятий обновлены. [Интерфейс и скриншоты](schedule-integration.md#0381--интерфейс-расписания) |
 | #038.2 — Auto Sync | Blocked | Команда и плановый workflow подготовлены локально. Для активации нужны согласованный свежий источник пар и проверка стенда. [Чек-лист](schedule-sync-activation.md) |
 

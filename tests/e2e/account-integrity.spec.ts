@@ -2,6 +2,39 @@ import { test, expect } from './fixtures'
 import { emailFor, password } from './data'
 import { profileNameMessage } from '../../src/shared/lib/profile-name'
 
+test('recovery presents the same OTP screen after a normal or address-limited result', async ({
+  qa,
+  page,
+}) => {
+  await qa.state()
+  let addressLimited = false
+  await page.route('**/auth/v1/recover*', async (route) => {
+    await route.fulfill({
+      status: addressLimited ? 429 : 200,
+      headers: { 'x-supabase-api-version': '2024-01-01' },
+      json: addressLimited
+        ? { code: 'over_email_send_rate_limit', message: 'Address limited' }
+        : {},
+    })
+  })
+  for (const limited of [false, true]) {
+    addressLimited = limited
+    await page.goto('/forgot-password')
+    await page
+      .getByLabel('Email', { exact: true })
+      .fill('person@example.invalid')
+    await page
+      .getByRole('button', { name: 'Отправить код', exact: true })
+      .click()
+    await expect(
+      page.getByText('Слишком много попыток', { exact: false }),
+    ).toHaveCount(0)
+    await expect(
+      page.getByRole('button', { name: 'Подтвердить код' }),
+    ).toBeVisible()
+  }
+})
+
 test('signup validates names, maps the hook denial and keeps duplicate signup neutral', async ({
   qa,
   page,
