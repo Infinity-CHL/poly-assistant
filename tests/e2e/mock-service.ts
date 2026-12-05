@@ -221,6 +221,14 @@ async function rest(
 ) {
   const table = url.pathname.split('/')[3] ?? ''
   if (table === 'rpc') {
+    const rpc = url.pathname.split('/')[4]
+    if (
+      owner &&
+      (rpc === 'get_admin_curator_assignments' || rpc === 'get_curator_groups')
+    ) {
+      send(response, { code: '42501' }, 403)
+      return
+    }
     send(response, owner ? 0 : { code: 'unauthorized' }, owner ? 200 : 401)
     return
   }
@@ -421,6 +429,14 @@ async function assistant(
         (phase.kind === 'delete_task' ? 'confirm_delete' : 'confirm')
       ) {
         mock.decisions++
+        if (
+          phase.editable &&
+          phase.after &&
+          typeof body.revised === 'object' &&
+          body.revised
+        ) {
+          phase.after = { ...phase.after, ...body.revised }
+        }
         if (phase.kind === 'create_task')
           mock.tables.tasks?.push(task(randomUUID(), owner, phase.after!.title))
         else if (phase.kind === 'delete_task')
@@ -587,7 +603,10 @@ export async function handleMock(
         mock.failedPhoto = patch.failedPhoto
       if (patch.lessonPeriods === true) {
         const lesson = mock.tables.schedule_calendar?.[0]
-        if (lesson) lesson.source_periods = [{ from: '2026-11-09', through: '2027-01-03' }]
+        if (lesson)
+          lesson.source_periods = [
+            { from: '2026-11-09', through: '2027-01-03' },
+          ]
       }
       if (typeof patch.failedSchedule === 'boolean')
         mock.failedSchedule = patch.failedSchedule

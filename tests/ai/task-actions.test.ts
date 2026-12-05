@@ -68,9 +68,8 @@ test('распознаёт команды над задачами и рассч�
   assert.equal(taskCommand('Закажи справку'), undefined)
 })
 
-test('предложение читает только задачи владельца и отклоняет подменённые аргументы модели', async (t) => {
+test('предложение читает только задачи владельца и не выполняет запись', async (t) => {
   const id = randomUUID()
-  let called = 0
   let writes = 0
   t.mock.method(
     globalThis,
@@ -100,21 +99,6 @@ test('предложение читает только задачи владел
   const proposer = createTaskActionProposer(
     new URL('https://test.supabase.co'),
     'sb_publishable_mock',
-    {
-      async selectFunction(_model, tools, prompt) {
-        called++
-        assert.deepEqual(
-          tools.map((tool) => tool.name),
-          ['create_task', 'update_task', 'complete_task', 'delete_task'],
-        )
-        assert.doesNotMatch(prompt, /Лабораторная|mock\.jwt/)
-        return {
-          name: 'update_task',
-          args: called === 1 ? { ownerId: other } : {},
-        }
-      },
-    },
-    'mock',
   )
   const command = taskCommand('Поставь высокий приоритет этой задаче')
   assert(command)
@@ -127,14 +111,6 @@ test('предложение читает только задачи владел
     (await proposer(owner, 'mock.jwt.value', command, undefined, signal)).text,
     /Уточни название/,
   )
-  const rejected = await proposer(
-    owner,
-    'mock.jwt.value',
-    command,
-    previous,
-    signal,
-  )
-  assert.equal(rejected.metadata, undefined)
   const proposed = await proposer(
     owner,
     'mock.jwt.value',
@@ -148,7 +124,6 @@ test('предложение читает только задачи владел
   assert.equal(restored?.state, 'awaiting_confirmation')
   assert.equal(restored?.before?.priority, 'normal')
   assert.equal(restored?.after?.priority, 'high')
-  assert.equal(called, 2)
   assert.equal(writes, 0)
   const input = {
     chatId: chat,
@@ -175,6 +150,7 @@ test('PostgreSQL сохраняет и выполняет только подт�
       '20261128110000_chat_history.sql',
       '20261128120000_assistant_metadata.sql',
       '20261129100000_assistant_task_actions.sql',
+      '20261205192523_assistant_task_proposal_batch.sql',
     ]) {
       await db.exec(
         await readFile(
@@ -399,7 +375,73 @@ test('PostgreSQL сохраняет и выполняет только подт�
     }>(statement, [owner, chat, constraint.answer, constraint.id, 'confirm'])
     assert.equal(failed.rows[0]?.result.taskAction.state, 'failed')
     assert.deepEqual(await tasks(), [])
+    const batch = await propose('create_task', null, base)
+    const second = randomUUID()
+    await db.query(
+      "update public.chat_messages set assistant_metadata = (assistant_metadata - 'taskAction') || jsonb_build_object('taskActions', jsonb_build_array((assistant_metadata->'taskAction') || jsonb_build_object('editable',true), (assistant_metadata->'taskAction') || jsonb_build_object('id',$2::text))) where id=$1",
+      [batch.answer, second],
+    )
+    const v2 =
+      'select public.decide_assistant_task_action_v2($1,$2,$3,$4,$5,$6) as result'
+    const patch = {
+      title: 'Отчёт по сетям',
+      dueAt: '2026-12-12T20:59:00Z',
+      priority: 'high',
+    }
+    const changeBatch = [
+      owner,
+      chat,
+      batch.answer,
+      batch.id,
+      'confirm',
+      JSON.stringify(patch),
+    ]
+    await assert.rejects(
+      db.query(v2, [other, ...changeBatch.slice(1)]),
+      /chat_not_found/,
+    )
+    await assert.rejects(
+      db.query(v2, [
+        ...changeBatch.slice(0, 5),
+        JSON.stringify({ ...patch, owner_id: other }),
+      ]),
+      /invalid_request/,
+    )
+    const batchResult = await db.query<{ result: unknown }>(v2, changeBatch)
+    const cards = readAssistantMetadata(
+      batchResult.rows[0]?.result,
+    )?.taskActions
+    assert.deepEqual(
+      cards?.map((card) => card.state),
+      ['completed', 'awaiting_confirmation'],
+    )
+    assert.equal(cards?.[0]?.after?.title, patch.title)
+    assert.equal(cards?.[0]?.after?.priority, 'high')
+    assert.deepEqual((await db.query(v2, changeBatch)).rows, batchResult.rows)
+    const undone = await db.query<{ result: unknown }>(v2, [
+      owner,
+      chat,
+      batch.answer,
+      second,
+      'cancel',
+      null,
+    ])
+    assert.deepEqual(
+      readAssistantMetadata(undone.rows[0]?.result)?.taskActions?.map(
+        (card) => card.state,
+      ),
+      ['completed', 'cancelled'],
+    )
+    assert.equal((await tasks()).length, 1)
+    assert.equal((await tasks())[0]?.title, patch.title)
+    await assert.rejects(
+      db.query("update public.chat_messages set status='pending' where id=$1", [
+        batch.answer,
+      ]),
+      /invalid_request/,
+    )
     await db.exec('set role authenticated')
+    await assert.rejects(db.query(v2, changeBatch), /permission denied/)
     await assert.rejects(
       db.query(statement, [
         owner,

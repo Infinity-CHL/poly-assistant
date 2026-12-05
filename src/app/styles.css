@@ -323,6 +323,19 @@
   ) {
     outline: none;
   }
+  .app-main:focus-visible {
+    outline: none;
+  }
+  :root:not([data-focus-input='touch']) .app-main:focus-visible::before {
+    position: absolute;
+    inset-block-start: 0.5rem;
+    inset-inline-start: 0;
+    inline-size: var(--focus-width);
+    block-size: 1.5rem;
+    background-color: var(--focus);
+    border-radius: 9999px;
+    content: '';
+  }
   ::selection {
     background: var(--accent);
     color: var(--accent-foreground);
@@ -475,6 +488,7 @@
   padding-inline: max(1rem, var(--left-inset)) max(1rem, var(--right-inset));
 }
 .app-main {
+  position: relative;
   grid-area: main;
   min-height: 0;
   overflow-x: hidden;

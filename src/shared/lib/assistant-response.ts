@@ -37,8 +37,15 @@ export interface AssistantSource {
   url: string
   verifiedOn?: string
 }
+export function taskActionCards(metadata?: AssistantMetadata) {
+  return metadata?.taskAction
+    ? [metadata.taskAction]
+    : (metadata?.taskActions ?? [])
+}
+
 export interface AssistantMetadata {
   taskAction?: TaskAction
+  taskActions?: TaskAction[]
   blocks: AssistantBlock[]
   sources: AssistantSource[]
   context: {
@@ -193,8 +200,17 @@ export function readAssistantMetadata(
     Array.isArray(value)
       ? value.slice(0, size).flatMap((item) => short(item, limit) ?? [])
       : undefined
+  const taskActions =
+    Array.isArray(data.taskActions) && data.taskActions.length <= 4
+      ? data.taskActions.flatMap((item) => readTaskAction(item) ?? [])
+      : []
+  const validBatch =
+    taskActions.length >= 2 &&
+    taskActions.length === (data.taskActions as unknown[]).length &&
+    new Set(taskActions.map(({ id }) => id)).size === taskActions.length
   return {
     taskAction: readTaskAction(data.taskAction),
+    ...(validBatch && { taskActions }),
     blocks,
     sources,
     context: {

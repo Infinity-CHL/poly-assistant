@@ -5,7 +5,10 @@ import {
 import { readUuid } from '../../../shared/lib/data-validation.ts'
 import { assistantApiOrigin } from '../../../shared/config/assistant-api.ts'
 import { waitForAssistantHost } from './host-readiness.ts'
-import { readAssistantMetadata } from '../../../shared/lib/assistant-response.ts'
+import {
+  readAssistantMetadata,
+  taskActionCards,
+} from '../../../shared/lib/assistant-response.ts'
 import type { TaskActionRequest } from '../../../shared/lib/task-action.ts'
 import { readEventData } from '../../../shared/lib/event-stream.ts'
 import type {
@@ -227,10 +230,10 @@ export async function decideTaskAction(
   const metadata = isRecord(value)
     ? readAssistantMetadata(value.metadata)
     : undefined
-  if (
-    metadata?.taskAction?.id !== input.actionId ||
-    metadata.taskAction.state === 'awaiting_confirmation'
+  const action = taskActionCards(metadata).find(
+    (card) => card.id === input.actionId,
   )
+  if (!metadata || !action || action.state === 'awaiting_confirmation')
     throw new AssistantRequestError('storage_unavailable')
-  return { metadata, action: metadata.taskAction }
+  return { metadata, action }
 }

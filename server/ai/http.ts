@@ -20,6 +20,7 @@ import {
 } from './context.ts'
 import type { createEngine } from './engine.ts'
 import {
+  object,
   readAssistantMetadata,
   type AssistantMetadata,
 } from '../../src/shared/lib/assistant-response.ts'
@@ -30,6 +31,10 @@ import {
 import {
   taskCommand,
   taskClarification,
+  hasMultipleTaskCommands,
+  taskCommandList,
+  needsSemanticTaskIntent,
+  type createTaskIntentResolver,
   type createTaskActionProposer,
 } from './student/task-actions.ts'
 import type { createStudentIntelligence } from './student/intelligence.ts'
@@ -56,6 +61,8 @@ interface AssistantDependencies {
   student?: ReturnType<typeof createStudentIntelligence>
   crossDomain?: ReturnType<typeof createCrossDomainTools>
   taskActions?: ReturnType<typeof createTaskActionProposer>
+  interpretTask?: ReturnType<typeof createTaskIntentResolver>
+  taskProposalBatch?: boolean
 }
 
 const errors: Record<ChatErrorCode, readonly [number, string]> = {
@@ -306,7 +313,8 @@ export function createAssistantServer(
       if (request.url === '/api/assistant/chat' && recordTiming) {
         response.once('finish', () => {
           const elapsedMs = Math.round(performance.now() - requestStarted)
-          if (elapsedMs <= 300_000) void recordTiming(elapsedMs).catch(() => undefined)
+          if (elapsedMs <= 300_000)
+            void recordTiming(elapsedMs).catch(() => undefined)
         })
       }
 
@@ -336,10 +344,10 @@ export function createAssistantServer(
       if (action) {
         if (!deps.taskActions || !deps.store?.decideTaskAction)
           throw new ChatError('missing_configuration')
-        const metadata = await deps.store.decideTaskAction(
-          owner,
-          readTaskActionRequest(input),
-        )
+        const decision = readTaskActionRequest(input)
+        if (decision.revised && !deps.taskProposalBatch)
+          throw new ChatError('invalid_request')
+        const metadata = await deps.store.decideTaskAction(owner, decision)
         return json(response, 200, { metadata })
       }
 
@@ -403,34 +411,117 @@ export function createAssistantServer(
           const { chat, retrieveKnowledge, schedule, student, crossDomain } =
             deps
           const command = taskCommand(query)
-          const taskActions = deps.taskActions
+          const { taskActions, interpretTask, taskProposalBatch } = deps
           const accessToken = token
           const verifiedOwner = owner
           const previous =
             !turn.newChat &&
             (mayNeedPrevious(query) ||
-              Boolean(taskActions && (command || taskClarification(query))))
+              Boolean(
+                taskActions &&
+                (command ||
+                  taskClarification(query) ||
+                  needsSemanticTaskIntent(query, true) ||
+                  hasMultipleTaskCommands(query)),
+              ))
               ? await deps.store?.previous?.(verifiedOwner, turn, signal)
               : undefined
           const followUp = resolveFollowUp(query, previous, new Date())
           async function* answer() {
             // Unsupported external actions remain read-only. Task commands produce proposals.
+            const external = unsupportedExternalAction(query)
+            if (external) {
+              yield external
+              return
+            }
             const refusal = unsupportedAction(query)
-            const requested = command ?? taskClarification(query, previous)
             if (
               taskActions &&
-              typeof requested === 'object' &&
-              !unsupportedExternalAction(query)
+              !taskProposalBatch &&
+              hasMultipleTaskCommands(query)
             ) {
-              const proposal = await taskActions(
-                verifiedOwner,
-                accessToken,
-                requested,
-                previous,
-                signal,
+              yield 'Я вижу несколько действий с задачами. Отправь их отдельно, чтобы у каждого было своё подтверждение.'
+              return
+            }
+            const parsed = command ?? taskClarification(query, previous)
+            const planned = taskProposalBatch
+              ? taskCommandList(query)
+              : undefined
+            const interpret =
+              !parsed &&
+              !planned &&
+              taskActions &&
+              interpretTask &&
+              (needsSemanticTaskIntent(
+                query,
+                previous?.metadata?.context.topic === 'tasks',
+              ) ||
+                (previous?.metadata?.context.taskClarification &&
+                  taskClarification(query)))
+                ? interpretTask
+                : undefined
+            const requested = parsed
+              ? [parsed]
+              : (planned ?? (await interpret?.(query, previous, signal)))
+            if (taskActions && requested?.length) {
+              const actions = []
+              let proposalText = ''
+              for (const command of requested) {
+                const proposal = await taskActions(
+                  verifiedOwner,
+                  accessToken,
+                  command,
+                  previous,
+                  signal,
+                )
+                const card = proposal.metadata?.taskAction
+                if (!card) {
+                  metadata =
+                    requested.length === 1 ? proposal.metadata : undefined
+                  yield proposal.text
+                  return
+                }
+                actions.push(
+                  taskProposalBatch &&
+                    ['create_task', 'update_task'].includes(card.kind)
+                    ? { ...card, editable: true as const }
+                    : card,
+                )
+                metadata = proposal.metadata
+                proposalText = proposal.text
+              }
+              if (actions.length === 1 && metadata) {
+                metadata = { ...metadata, taskAction: actions[0] }
+                yield proposalText
+                return
+              }
+              const keys = actions.map((card) =>
+                card.kind === 'create_task'
+                  ? JSON.stringify([
+                      card.after?.title.toLowerCase(),
+                      card.after?.dueAt,
+                    ])
+                  : object(card).taskId,
               )
-              metadata = proposal.metadata
-              yield proposal.text
+              if (
+                new Set(keys).size !== actions.length ||
+                keys.some((key) => !key)
+              ) {
+                metadata = undefined
+                yield 'Несколько действий относятся к одной задаче. Уточни, какой результат нужен.'
+                return
+              }
+              metadata = {
+                blocks: [],
+                sources: [],
+                context: { topic: 'tasks' },
+                taskActions: actions,
+              }
+              yield 'Проверь задачи. Каждую карточку можно подтвердить или отменить отдельно.'
+              return
+            }
+            if (interpret) {
+              yield 'Уточни, какое действие нужно выполнить и с какой задачей. Например: «Добавь задачу „Отчёт по сетям“ до пятницы».'
               return
             }
             if (refusal || command) {
@@ -557,9 +648,10 @@ export function createAssistantServer(
           type: 'end',
           status,
           code,
-          metadata: metadata?.taskAction
-            ? readAssistantMetadata(metadata)
-            : metadata,
+          metadata:
+            metadata?.taskAction || metadata?.taskActions
+              ? readAssistantMetadata(metadata)
+              : metadata,
         })
         response.end()
       } finally {

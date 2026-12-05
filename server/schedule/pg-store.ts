@@ -48,10 +48,12 @@ function historyValues(lesson: Lesson | null) {
 
 export class PgScheduleStore implements ScheduleStore {
   private readonly db: SqlConnection
+  private readonly periodsOnly: boolean
 
   // Use one dedicated connection per run. Cross-connection serialization happens in PostgreSQL.
-  constructor(db: SqlConnection) {
+  constructor(db: SqlConnection, periodsOnly = false) {
     this.db = db
+    this.periodsOnly = periodsOnly
   }
 
   private async one<Row extends Record<string, unknown>>(
@@ -95,26 +97,28 @@ export class PgScheduleStore implements ScheduleStore {
       'select pg_advisory_xact_lock(hashtextextended($1, 0))',
       [sourceCode + ':' + groupCode],
     )
-    await this.db.query(
-      'insert into public.data_sources (code, name, source_type, source_url) values ($1,$2,$3,$4) on conflict (code) do nothing',
-      [
-        sourceCode,
-        demo
-          ? 'ДЕМО · Фикстуры расписания'
-          : 'Московский Политех · согласованная выгрузка',
-        demo ? 'demo_seed' : 'university_schedule',
-        demo ? null : upstream,
-      ],
-    )
+    if (!this.periodsOnly)
+      await this.db.query(
+        'insert into public.data_sources (code, name, source_type, source_url) values ($1,$2,$3,$4) on conflict (code) do nothing',
+        [
+          sourceCode,
+          demo
+            ? 'ДЕМО · Фикстуры расписания'
+            : 'Московский Политех · согласованная выгрузка',
+          demo ? 'demo_seed' : 'university_schedule',
+          demo ? null : upstream,
+        ],
+      )
     const source = await this.one<IdRow & { is_demo: boolean }>(
       'select id, is_demo from public.data_sources where code=$1',
       [sourceCode],
     )
     requireSchedule(source.is_demo === demo, 'source_classification_conflict')
-    await this.db.query(
-      'insert into public.academic_groups (code) values ($1) on conflict (code) do nothing',
-      [groupCode],
-    )
+    if (!this.periodsOnly)
+      await this.db.query(
+        'insert into public.academic_groups (code) values ($1) on conflict (code) do nothing',
+        [groupCode],
+      )
     const group = await this.one<IdRow>(
       'select id from public.academic_groups where code=$1',
       [groupCode],
@@ -169,6 +173,14 @@ export class PgScheduleStore implements ScheduleStore {
     source: NormalizedSchedule,
     startedAt: string,
   ): Promise<SyncResult> {
+    if (this.periodsOnly)
+      requireSchedule(
+        source.gridShape === 'weekly' &&
+          scope.mode === 'regular' &&
+          source.provenance === 'approved' &&
+          source.lessons.every((lesson) => lesson.sourcePeriod),
+        'period_backfill_requires_weekly_source',
+      )
     return this.transaction(async () => {
       const target = await this.target(scope, source.provenance)
       const keys = [
@@ -238,6 +250,15 @@ export class PgScheduleStore implements ScheduleStore {
         prior.rows.map(({ id, payload }) => ({ id, lesson: payload })),
         source.lessons,
       )
+      if (
+        this.periodsOnly &&
+        (changes.missing.length ||
+          changes.added.length ||
+          changes.edits.length ||
+          prior.rows.length !== source.lessons.length)
+      ) {
+        return hold('period_backfill_fingerprint_mismatch')
+      }
       if (changes.missing.length) {
         return hold(
           changes.ambiguous ? 'ambiguous_change' : 'missing_unverified',
@@ -320,6 +341,15 @@ export class PgScheduleStore implements ScheduleStore {
       for (const lesson of source.lessons) {
         const id = inserted.get(lesson.fingerprint)
         requireSchedule(id, 'database_lesson_missing')
+        if (this.periodsOnly) {
+          await this.db.query(
+            `update public.schedule_scope_lessons
+             set payload = jsonb_set(payload, '{sourcePeriod}', $3::jsonb)
+             where scope_id=$1 and lesson_id=$2 and payload->'sourcePeriod' is distinct from $3::jsonb`,
+            [current.id, id, lesson.sourcePeriod],
+          )
+          continue
+        }
         await this.db.query(
           `insert into public.schedule_scope_lessons (scope_id,lesson_id,data_source_id,group_id,payload)
            values ($1,$2,$3,$4,$5) on conflict (scope_id,lesson_id)

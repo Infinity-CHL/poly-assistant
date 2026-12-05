@@ -17,6 +17,7 @@ import {
 
 async function main(args: string[]) {
   const [action, ...params] = args
+  const periodsOnly = action === 'publish-periods'
   if (action === 'catalog') {
     requireSchedule(params.length === 0, 'invalid_arguments')
     const catalog = await new UniversityCatalog().read()
@@ -25,10 +26,14 @@ async function main(args: string[]) {
 
   const fixture = action === 'fixture' || action === 'write-fixture'
   requireSchedule(
-    fixture || action === 'preview-file' || action === 'publish-approved',
+    fixture ||
+      action === 'preview-file' ||
+      action === 'publish-approved' ||
+      periodsOnly,
     'invalid_command',
   )
-  const publish = action === 'write-fixture' || action === 'publish-approved'
+  const publish =
+    action === 'write-fixture' || action === 'publish-approved' || periodsOnly
   requireSchedule(
     params.length === (fixture ? 2 : publish ? 5 : 3),
     'invalid_arguments',
@@ -70,12 +75,13 @@ async function main(args: string[]) {
   }
 
   requireSchedule(periodStart && periodEnd, 'invalid_expected_period')
-  return write(source, { group, mode, periodStart, periodEnd })
+  return write(source, { group, mode, periodStart, periodEnd }, periodsOnly)
 }
 
 async function write(
   source: ScheduleSource,
   scope: Parameters<typeof synchronizeSchedule>[2],
+  periodsOnly = false,
 ) {
   const connectionString = process.env.SCHEDULE_DATABASE_URL
   requireSchedule(connectionString, 'database_url_required')
@@ -97,7 +103,7 @@ async function write(
   try {
     await client.connect()
     const result = await synchronizeSchedule(
-      new PgScheduleStore(client),
+      new PgScheduleStore(client, periodsOnly),
       source,
       scope,
     )
