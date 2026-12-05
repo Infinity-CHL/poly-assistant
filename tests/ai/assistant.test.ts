@@ -15,6 +15,7 @@ import { readEventData } from '../../src/shared/lib/event-stream.ts'
 import { boundContext, readTurn } from '../../server/ai/context.ts'
 import { createEngine } from '../../server/ai/engine.ts'
 import { createAssistantServer } from '../../server/ai/http.ts'
+import { createSupabaseVerifier } from '../../server/ai/supabase-auth.ts'
 import { createChatStore, type ChatStore } from '../../server/ai/store.ts'
 import type { AssistantMetadata } from '../../src/shared/lib/assistant-response.ts'
 import { createGigaChatClient } from '../../server/ai/providers/gigachat.ts'
@@ -201,6 +202,95 @@ test('HTTP protects private responses and rejects oversized requests before mode
     /frame-ancestors 'none'/,
   )
   assert.equal((await response.json()).code, 'invalid_request')
+})
+
+test('validates request headers and bounds concurrent Auth lookups before touching private data', async (t) => {
+  const full = Promise.withResolvers<void>()
+  const release = Promise.withResolvers<void>()
+  let verifications = 0
+  const verifyUser = async () => {
+    verifications++
+    if (verifications === 12) full.resolve()
+    await release.promise
+    return null
+  }
+  const server = createAssistantServer(
+    {
+      ownerId: 'owner',
+      messageChars: 4000,
+      chat: () => assert.fail('Unexpected model request'),
+      verifyUser,
+    },
+    new Set(),
+    undefined,
+    { verifyUser, ensure: () => assert.fail('Unexpected schedule lookup') },
+  )
+  server.listen(0, '127.0.0.1')
+  t.after(() => server.shutdown())
+  await once(server, 'listening')
+  const address = server.address()
+  assert(address && typeof address !== 'string')
+  const post = (
+    route = '/api/assistant/chat',
+    contentType = 'application/json',
+    body = '{}',
+  ) =>
+    fetch('http://127.0.0.1:' + address.port + route, {
+      method: 'POST',
+      headers: {
+        Authorization: 'Bearer owner.test.jwt',
+        'Content-Type': contentType,
+      },
+      body,
+      signal: AbortSignal.timeout(6000),
+    })
+  const pending: Promise<Response>[] = []
+  try {
+    assert.equal((await post('/api/assistant/chat', 'text/plain')).status, 400)
+    assert.equal(
+      (
+        await post(
+          '/api/schedule/import',
+          'application/json',
+          'x'.repeat(32 * 1024 + 1),
+        )
+      ).status,
+      400,
+    )
+    assert.equal(verifications, 0)
+    for (let i = 0; i < 12; i++) pending.push(post())
+    await Promise.race([full.promise, ...pending])
+    const unavailable = await post('/api/schedule/import')
+    assert.equal(unavailable.status, 503)
+    assert.equal(unavailable.headers.get('retry-after'), '5')
+    assert.equal(verifications, 12)
+  } finally {
+    release.resolve()
+    await Promise.allSettled(pending)
+  }
+  const retry = await post()
+  assert.equal(retry.status, 401)
+  assert.equal(verifications, 13)
+})
+
+test('the Auth verifier accepts only authenticated UUID subjects', async (t) => {
+  let payload: object = { id: chatId }
+  const fetchMock = t.mock.method(globalThis, 'fetch', async () =>
+    Response.json(payload),
+  )
+  const verify = createSupabaseVerifier({
+    supabaseUrl: new URL('https://supabase.example.invalid'),
+    publishableKey: 'example-publishable-key',
+  })
+  const signal = new AbortController().signal
+  assert.equal(await verify('owner.test.jwt', signal), chatId)
+  payload = { id: chatId, is_anonymous: true }
+  assert.equal(await verify('owner.test.jwt', signal), null)
+  payload = { id: 'invalid' }
+  await assert.rejects(verify('owner.test.jwt', signal), {
+    code: 'provider_unavailable',
+  })
+  assert.equal(fetchMock.mock.callCount(), 3)
 })
 
 test('HTTP передаёт фрагменты до конца генерации, блокирует параллельный запрос и сохраняет остановку', async (t) => {

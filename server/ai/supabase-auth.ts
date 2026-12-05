@@ -1,3 +1,4 @@
+import { readUuid } from '../../src/shared/lib/data-validation.ts'
 import { ChatError } from './types.ts'
 
 export function createSupabaseVerifier(config: {
@@ -16,14 +17,11 @@ export function createSupabaseVerifier(config: {
     if ([400, 401, 403].includes(response.status)) return null
     if (!response.ok) throw new ChatError('provider_unavailable')
     const user: unknown = await response.json()
-    if (
-      !user ||
-      typeof user !== 'object' ||
-      !('id' in user) ||
-      typeof user.id !== 'string'
-    )
+    if (!user || typeof user !== 'object' || !('id' in user))
       throw new ChatError('provider_unavailable')
     if ('is_anonymous' in user && user.is_anonymous === true) return null
-    return user.id.toLowerCase()
+    const id = readUuid(user.id)
+    if (!id) throw new ChatError('provider_unavailable')
+    return id
   }
 }
