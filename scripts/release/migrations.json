@@ -15,6 +15,7 @@
     "20261205140000_staff_assignments.sql",
     "20261205150000_product_activity.sql",
     "20261205160000_product_feedback.sql",
-    "20261205170000_group_drafts.sql"
+    "20261205170000_group_drafts.sql",
+    "20261205180000_staff_operations.sql"
   ]
 }

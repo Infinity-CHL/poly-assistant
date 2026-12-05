@@ -122,6 +122,17 @@ test('admin reads aggregates and marks a feedback item as reviewed', async ({
   await page.route('**/rest/v1/rpc/get_admin_assignment_log', (route) =>
     route.fulfill({ json: [] }),
   )
+  await page.route('**/rest/v1/rpc/get_admin_operations', (route) =>
+    route.fulfill({
+      json: {
+        sync: [],
+        knowledge: [
+          { id: 'test-card', title: 'Пример редакторского черновика' },
+        ],
+        usage: [],
+      },
+    }),
+  )
   await page.route('**/rest/v1/rpc/get_admin_product_metrics', (route) =>
     route.fulfill({
       json: {
@@ -171,6 +182,10 @@ test('admin reads aggregates and marks a feedback item as reviewed', async ({
     page.getByText('Среднее время HTTP-запроса чата 200 мс.'),
   ).toBeVisible()
   await expect(page.getByText('Тестовый отзыв', { exact: true })).toBeVisible()
+  await page.getByText('Данные и синхронизация', { exact: true }).click()
+  await expect(
+    page.getByText('Пример редакторского черновика', { exact: true }),
+  ).toBeVisible()
   await page.getByRole('button', { name: 'Отметить рассмотренным' }).click()
   await expect(page.getByText('Рассмотрено', { exact: true })).toBeVisible()
 })

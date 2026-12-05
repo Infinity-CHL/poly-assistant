@@ -96,6 +96,7 @@ test('all migrations preserve RLS, RPC privileges and isolation of two students'
           'get_admin_feedback',
           'review_product_feedback',
           'get_group_drafts',
+          'get_admin_operations',
           'save_group_draft',
           'save_push_device',
           'get_push_topics',
@@ -238,6 +239,10 @@ test('all migrations preserve RLS, RPC privileges and isolation of two students'
       data: { users: number; accounts: Record<string, unknown>[] }
     }>(dashboard)
     assert.equal(result.rows[0]?.data.users, 2)
+    const operations = 'select public.get_admin_operations() as data'
+    assert.deepEqual((await db.query(operations)).rows, [
+      { data: { sync: [], knowledge: [], usage: [] } },
+    ])
     assert.deepEqual(result.rows[0]?.data.accounts, [
       { id: b, display_name: 'New name', group_code: null, role: 'student' },
     ])
@@ -316,6 +321,7 @@ test('all migrations preserve RLS, RPC privileges and isolation of two students'
     )
     await assert.rejects(db.query(journal), /admin_access_required/)
     await assert.rejects(db.query(metrics), /admin_access_required/)
+    await assert.rejects(db.query(operations), /admin_access_required/)
     const feedback = 'select public.submit_product_feedback($1,$2,$3,$4)'
     const feedbackId = 'ab111111-1111-4111-8111-111111111111'
     await db.query(feedback, [feedbackId, 'rating', 5, 'Тестовый отзыв'])
