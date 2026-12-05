@@ -9,7 +9,10 @@ import {
 } from '../../server/schedule/contract.ts'
 import { officialArchiveSource } from '../../server/schedule/official-archive.ts'
 import { createOnDemandSchedule } from '../../server/schedule/on-demand.ts'
-import { dailyScheduleCutoff } from '../../server/schedule/daily-sync.ts'
+import {
+  dailyScheduleCutoff,
+  dailyUpdateCounts,
+} from '../../server/schedule/daily-sync.ts'
 import {
   scheduleSyncInterval,
   startScheduleAutoSync,
@@ -116,23 +119,27 @@ test('old archives and upstream throttling fail closed', async () => {
   assert.equal(calls, 1)
 })
 
-test('HTTP 503 retries once without Retry-After and 429 honours source cooldown', async () => {
-  let attempts = 0
-  const unavailable = officialArchiveSource(
-    async () => {
-      attempts++
-      return new Response(null, { status: 503 })
-    },
-    () => baseTime,
-  )
-  await assert.rejects(
-    unavailable.read({ group: '261-322', mode: 'regular' }),
-    { code: 'http_503' },
-  )
-  assert.equal(attempts, 2)
+for (const status of [500, 503]) {
+  test('HTTP ' + status + ' retries once without Retry-After', async () => {
+    let attempts = 0
+    const unavailable = officialArchiveSource(
+      async () => {
+        attempts++
+        return new Response(null, { status })
+      },
+      () => baseTime,
+    )
+    await assert.rejects(
+      unavailable.read({ group: '261-322', mode: 'regular' }),
+      { code: 'http_' + status },
+    )
+    assert.equal(attempts, 2)
+  })
+}
 
+test('HTTP 429 honours source cooldown', async () => {
   let now = baseTime
-  attempts = 0
+  let attempts = 0
   const throttled = officialArchiveSource(
     async () => {
       attempts++
@@ -174,6 +181,7 @@ test('group authorization, durable lease, last successful snapshot and changed p
       '20261127180200_schedule_synchronization.sql',
       '20261130120000_dynamic_schedule_import.sql',
       '20261130130000_schedule_auto_sync.sql',
+      '20261205130000_schedule_occurrence_periods.sql',
     ])
       await db.exec(
         await readFile(
@@ -262,10 +270,16 @@ test('group authorization, durable lease, last successful snapshot and changed p
       ).rows[0]?.n
     assert.equal(await calendar(), 4)
     const groupRows = await db.query(
-      'select distinct subject_name from public.schedule_calendar where group_id=$1',
+      'select distinct subject_name, source_periods from public.schedule_calendar where group_id=$1 order by source_periods',
       [groupA],
     )
-    assert.deepEqual(groupRows.rows, [{ subject_name: 'Предмет 261-322' }])
+    assert.deepEqual(groupRows.rows, [
+      { subject_name: 'Предмет 261-322', source_periods: [] },
+      {
+        subject_name: 'Предмет 261-322',
+        source_periods: [{ from: '2026-11-30', through: '2026-11-30' }],
+      },
+    ])
 
     outage = true
     now += 8 * 86_400_000
@@ -333,11 +347,22 @@ test('group authorization, durable lease, last successful snapshot and changed p
       [groupA],
     )
     const before = await restarted.ensure(owner, groupA, false)
+    assert(before.regular.syncedAt && before.session.syncedAt)
+    const monitoringCutoff = new Date(
+      Math.max(
+        Date.parse(before.regular.syncedAt),
+        Date.parse(before.session.syncedAt),
+      ) + 1,
+    ).toISOString()
     await restarted.syncDue(interval, signal, fail)
     const after = await restarted.ensure(owner, groupA, false)
     assert.equal(after.regular.sourceUnavailable, true)
     assert.equal(after.regular.syncedAt, before.regular.syncedAt)
     assert.notEqual(after.session.syncedAt, before.session.syncedAt)
+    assert.deepEqual(await dailyUpdateCounts(db, monitoringCutoff), [
+      { mode: 'regular', groups: 2, checked: 0 },
+      { mode: 'session', groups: 2, checked: 1 },
+    ])
     assert.equal(await calendar(), 4)
     assert.deepEqual(calls, [
       '261-322:regular',

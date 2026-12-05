@@ -23,6 +23,7 @@ export interface Turn {
 }
 
 export interface ChatStore {
+  recordApiTiming?(elapsedMs: number): Promise<void>
   decideTaskAction?(
     ownerId: string,
     request: TaskActionRequest,
@@ -61,6 +62,7 @@ export interface PreviousTurn {
 interface StoreConfig {
   supabaseUrl: URL
   secretKey: string
+  recordApiTiming?: boolean
   dailyLimits: Record<AssistantRole, number>
   globalDailyLimit: number
   globalTokenLimit: number
@@ -170,6 +172,11 @@ export function createChatStore(config: StoreConfig): ChatStore {
   }
 
   return {
+    ...(config.recordApiTiming && {
+      async recordApiTiming(elapsedMs: number) {
+        await rpc('record_assistant_api_timing', { p_ms: elapsedMs })
+      },
+    }),
     async quota(ownerId, role) {
       const remaining = await rpc('get_assistant_quota', {
         p_owner: ownerId,

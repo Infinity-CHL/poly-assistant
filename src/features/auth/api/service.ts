@@ -11,17 +11,32 @@ import {
 
 export type OtpPurpose = 'signup' | 'recovery'
 
-function isAccountExistenceError(error: unknown) {
+function isAddressSpecificResponse(error: unknown) {
   const code = authErrorCode(error)
   return (
     code === 'user_already_exists' ||
     code === 'email_exists' ||
-    code === 'user_not_found'
+    code === 'user_not_found' ||
+    code === 'over_email_send_rate_limit'
   )
 }
 
 export function createAuthService(client: SupabaseClient<Database>) {
   const { auth } = client
+  const otpRequests = new Map<string, Promise<void>>()
+
+  function sendOtpOnce(
+    purpose: OtpPurpose,
+    address: string,
+    send: () => Promise<void>,
+  ) {
+    const key = purpose + ':' + address.toLowerCase()
+    const existing = otpRequests.get(key)
+    if (existing) return existing
+    const request = send().finally(() => otpRequests.delete(key))
+    otpRequests.set(key, request)
+    return request
+  }
   const callback = () => new URL('/auth/callback', window.location.origin).href
   function emailInput(value: string) {
     if (!validEmail(value)) throw new Error('Проверьте email.')
@@ -48,7 +63,7 @@ export function createAuthService(client: SupabaseClient<Database>) {
           data: { display_name: normalizedName },
         },
       })
-      if (isAccountExistenceError(error)) return false
+      if (isAddressSpecificResponse(error)) return false
       if (error) throw error
       return data.session !== null
     },
@@ -57,26 +72,32 @@ export function createAuthService(client: SupabaseClient<Database>) {
       if (error) throw error
     },
     async requestReset(email: string) {
-      // Keep a single public response for known and unknown addresses.
-      const { error } = await auth.resetPasswordForEmail(emailInput(email), {
-        redirectTo: callback(),
+      const address = emailInput(email)
+      return sendOtpOnce('recovery', address, async () => {
+        const { error } = await auth.resetPasswordForEmail(address, {
+          redirectTo: callback(),
+        })
+        if (
+          error &&
+          !isAddressSpecificResponse(error) &&
+          (error.status === 0 ||
+            error.status === 429 ||
+            (error.status ?? 0) >= 500 ||
+            error.name === 'AuthRetryableFetchError')
+        )
+          throw error
       })
-      if (
-        error &&
-        (error.status === 0 ||
-          error.status === 429 ||
-          (error.status ?? 0) >= 500 ||
-          error.name === 'AuthRetryableFetchError')
-      )
-        throw error
     },
     async resendSignup(email: string) {
-      const { error } = await auth.resend({
-        type: 'signup',
-        email: emailInput(email),
-        options: { emailRedirectTo: callback() },
+      const address = emailInput(email)
+      return sendOtpOnce('signup', address, async () => {
+        const { error } = await auth.resend({
+          type: 'signup',
+          email: address,
+          options: { emailRedirectTo: callback() },
+        })
+        if (error && !isAddressSpecificResponse(error)) throw error
       })
-      if (error && !isAccountExistenceError(error)) throw error
     },
     async verifyEmailOtp(purpose: OtpPurpose, email: string, token: string) {
       if (!validOtp(token)) throw new Error('Введите шестизначный код.')

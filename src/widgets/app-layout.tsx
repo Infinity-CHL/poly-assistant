@@ -1,3 +1,4 @@
+import { useProductActivity } from '@/features/product-activity'
 import { isAccessError, isTemporaryQueryError } from '@/shared/api/query-errors'
 import { useQuery } from '@tanstack/react-query'
 import { inboxQuery } from '@/entities/notification'
@@ -124,6 +125,7 @@ export function AppLayout() {
   const unread =
     !showBadge || isAccessError(inbox.error) ? 0 : (inbox.data?.unread ?? 0)
   const location = useLocation()
+  useProductActivity(user?.id, location.pathname)
   const path = location.pathname.replace(/\/+$/, '') || routes.home
   const isAssistant =
     path === routes.assistant || path.startsWith(routes.assistant + '/')

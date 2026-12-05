@@ -77,7 +77,9 @@ test('migration and importer are atomic, repeatable and separate drafts, demo an
       create schema auth;
       create table auth.users (id uuid primary key, email text);
       grant usage on schema auth to anon, authenticated, service_role, supabase_auth_admin;
-      create function auth.uid() returns uuid language sql stable as $$ select null::uuid $$;
+      create function auth.uid() returns uuid language sql stable as $$
+        select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
+      $$;
     `)
     await initializeStorage(db)
     const migrations = new URL('../../supabase/migrations/', import.meta.url)
@@ -157,7 +159,62 @@ test('migration and importer are atomic, repeatable and separate drafts, demo an
     assert.equal(guarded.protected, 1)
     assert.equal(await lookup(), newTitle)
 
+    const editor = '11111111-1111-4111-8111-111111111111'
+    const student = '22222222-2222-4222-8222-222222222222'
+    await db.query('insert into auth.users(id) values ($1), ($2)', [
+      editor,
+      student,
+    ])
+    await db.query("insert into app_private.staff_roles values ($1,'admin')", [
+      editor,
+    ])
+    const readDraft = async (slug: string) => {
+      const result = await db.query<{
+        data: { base: string; revision: number; title: string } | null
+      }>('select public.get_admin_knowledge_draft($1) as data', [slug])
+      assert.ok(result.rows[0])
+      return result.rows[0].data
+    }
+    const setIdentity = "select set_config('request.jwt.claim.sub',$1,false)"
     await db.exec('set role authenticated')
+    await db.query(setIdentity, [student])
+    await assert.rejects(readDraft(draft.id), /admin_access_required/)
+    await db.query(setIdentity, [editor])
+    const details = await readDraft(draft.id)
+    assert.ok(details)
+    assert.equal(details.revision, 0)
+    assert.equal(await readDraft(first.id), null)
+    assert.equal(await readDraft(demo.id), null)
+    const saveDraft =
+      'select public.save_admin_knowledge_draft($1,$2,$3,$4,$5,$6) as revision'
+    const edit = [
+      draft.id,
+      details.base,
+      0,
+      'Уточнённый заголовок',
+      'Сводка редакции',
+      'Нужна проверка источника',
+    ]
+    await db.query(setIdentity, [student])
+    await assert.rejects(db.query(saveDraft, edit), /admin_access_required/)
+    await db.query(setIdentity, [editor])
+    for (let attempt = 0; attempt < 2; attempt++)
+      assert.deepEqual((await db.query(saveDraft, edit)).rows, [
+        { revision: 1 },
+      ])
+    await assert.rejects(
+      db.query(saveDraft, [
+        ...edit.slice(0, 3),
+        'Устаревшая редакция',
+        ...edit.slice(4),
+      ]),
+      /stale_knowledge_draft/,
+    )
+    assert.equal((await readDraft(draft.id))?.title, 'Уточнённый заголовок')
+    await assert.rejects(
+      db.query('select * from app_private.knowledge_draft_revisions'),
+      /permission denied/,
+    )
     assert.equal(await count('knowledge_documents'), 1)
     assert.equal(await count('documents'), 2)
     const direct = await db.query(

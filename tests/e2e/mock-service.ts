@@ -585,6 +585,10 @@ export async function handleMock(
         mock.failedTask = patch.failedTask
       if (typeof patch.failedPhoto === 'boolean')
         mock.failedPhoto = patch.failedPhoto
+      if (patch.lessonPeriods === true) {
+        const lesson = mock.tables.schedule_calendar?.[0]
+        if (lesson) lesson.source_periods = [{ from: '2026-11-09', through: '2027-01-03' }]
+      }
       if (typeof patch.failedSchedule === 'boolean')
         mock.failedSchedule = patch.failedSchedule
       if (

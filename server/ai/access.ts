@@ -29,6 +29,27 @@ export function readAssistantAccess(
   }
 }
 
+export function productionAccessIssue(
+  access: AssistantAccess,
+  ownerId: string,
+  environment: NodeJS.ProcessEnv,
+) {
+  if (
+    access.mode === 'authenticated' &&
+    environment.ASSISTANT_FREEMIUM_PUBLIC_ACCESS_APPROVED !== 'true'
+  )
+    return 'Публичный режим ассистента требует отдельного подтверждения условий GigaChat.'
+  if (access.mode === 'allowlist') {
+    const participantCount =
+      access.allowed.size - Number(access.allowed.has(ownerId))
+    if (environment.ASSISTANT_FREEMIUM_PILOT_APPROVED !== 'true')
+      return 'Для пилота ассистента нужно подтвердить условия использования провайдера.'
+    if (participantCount < 1 || participantCount > 50)
+      return 'В списке пилота должно быть от 1 до 50 участников, помимо владельца.'
+  }
+  return null
+}
+
 export function assistantRole(
   userId: string,
   ownerId: string,

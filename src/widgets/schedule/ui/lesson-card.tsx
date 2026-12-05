@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
-import type { ScheduleEntry } from '@/entities/schedule'
+import { lessonPeriodLabels, type ScheduleEntry } from '@/entities/schedule'
 import { campusCodeForRoom, type Campus } from '@/entities/campus'
 import { routes } from '@/shared/config/routes'
 import { moscowClock, moscowDateLabel } from '@/shared/lib/student-date'
@@ -61,6 +61,7 @@ function details({ lesson, campuses, rooms, subgroupNames }: LessonProps) {
   })
   return {
     teacher: [...new Set(teachers)].join(', ') || lesson.teacher_name,
+    periods: lessonPeriodLabels(lesson.source_periods, lesson.starts_at),
     locations,
     subgroups:
       lesson.subgroup_ids?.flatMap((id) => subgroupNames.get(id) ?? []) ?? [],
@@ -94,7 +95,7 @@ export function LessonCard({
   onOpen: () => void
 }) {
   const { lesson } = props
-  const { teacher, locations, subgroups } = details(props)
+  const { teacher, locations, subgroups, periods } = details(props)
   const type = lesson.lesson_type?.toLocaleLowerCase('ru') ?? ''
   const color =
     lesson.status === 'cancelled'
@@ -151,6 +152,12 @@ export function LessonCard({
             .join(' · ')}
         </span>
       )}
+      {periods.length > 0 && (
+        <span className="text-xs text-muted-foreground wrap-anywhere">
+          <span className="sr-only">Период проведения занятий </span>
+          {periods.join(' · ')}
+        </span>
+      )}
       {subgroups.length > 0 && (
         <span className="text-xs font-medium text-muted-foreground wrap-anywhere">
           Подгруппы {subgroups.join(', ')}
@@ -167,7 +174,7 @@ export function LessonDetails({
 }: LessonProps & { open: boolean; onClose: () => void }) {
   const [notice, setNotice] = useState('')
   const { lesson } = props
-  const { teacher, locations, subgroups } = details(props)
+  const { teacher, locations, subgroups, periods } = details(props)
   const minutes = Math.round(
     (Date.parse(lesson.ends_at ?? '') - Date.parse(lesson.starts_at ?? '')) /
       60_000,
@@ -202,6 +209,16 @@ export function LessonDetails({
           )}
         </div>
         {teacher && <p>{teacher}</p>}
+        {periods.length > 0 && (
+          <dl>
+            <dt className="text-muted-foreground">Период проведения занятий</dt>
+            {periods.map((period) => (
+              <dd key={period} className="font-medium">
+                {period}
+              </dd>
+            ))}
+          </dl>
+        )}
         {locations.length > 0 && (
           <ul className="grid gap-2">
             {locations.map(({ label, campus }, index) => (
