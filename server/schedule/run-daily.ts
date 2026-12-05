@@ -1,5 +1,9 @@
 import { createSchedulePool } from './connection.ts'
-import { syncDailySchedule } from './daily-sync.ts'
+import {
+  dailyScheduleCutoff,
+  dailyUpdateCounts,
+  syncDailySchedule,
+} from './daily-sync.ts'
 import { createOnDemandSchedule } from './on-demand.ts'
 import { officialArchiveSource } from './official-archive.ts'
 
@@ -16,15 +20,37 @@ if (process.env.SCHEDULE_DAILY_SYNC_ENABLED !== 'true') {
         pool,
         officialArchiveSource(),
       )
+      const now = Date.now()
       const count = await syncDailySchedule(
         syncDueBefore,
         AbortSignal.any([stop.signal, AbortSignal.timeout(17 * 60_000)]),
+        now,
       )
       console.log(
         'Проверено групп расписания: ' +
           count +
           '. Результаты записаны в журнал.',
       )
+      const cutoff = dailyScheduleCutoff(now)
+      for (const { mode, groups, checked } of await dailyUpdateCounts(
+        pool,
+        cutoff,
+      )) {
+        const name = mode === 'regular' ? 'Пары' : 'Экзамены'
+        const summary =
+          name +
+          ': успешно проверено ' +
+          checked +
+          ' из ' +
+          groups +
+          ' групп после ' +
+          cutoff +
+          '.'
+        if (checked === groups) console.log(summary)
+        else if (process.env.GITHUB_ACTIONS === 'true')
+          console.log('::warning title=Расписание::' + summary)
+        else console.warn(summary)
+      }
     } finally {
       await pool.end()
     }
