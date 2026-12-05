@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   readdirSync,
@@ -265,6 +266,29 @@ test('candidate, lockfile, SemVer ordering and backend change detection agree', 
     )
   assert.equal(lockVersion('0.1.1'), lockVersion('0.1.2'))
   assert.notEqual(lockVersion('0.1.1'), lockVersion('0.1.1', '1.0.1'))
+})
+
+test('artifact scanner rejects development directories and bundled server prompt markers', () => {
+  const folder = mkdtempSync(join(tmpdir(), 'poly-build-trace-test-'))
+  try {
+    writeFileSync(join(folder, 'index.js'), 'public asset')
+    mkdirSync(join(folder, 'ui-kit'))
+    assert.throws(
+      () => checkArtifacts(folder, {}),
+      /Development artifact in build/,
+    )
+    rmSync(join(folder, 'ui-kit'), { recursive: true })
+    writeFileSync(
+      join(folder, 'index.js'),
+      'Ты — Поли, персональный цифровой помощник студентов',
+    )
+    assert.throws(
+      () => checkArtifacts(folder, {}),
+      /Development content in build/,
+    )
+  } finally {
+    rmSync(folder, { recursive: true, force: true })
+  }
 })
 
 test('artifact scanner rejects secret values without printing them', () => {
