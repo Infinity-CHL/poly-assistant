@@ -10,6 +10,7 @@
   "deferred": [
     "20261205100000_staff_console.sql",
     "20261205110000_curator_workspace.sql",
-    "20261205120000_push_devices.sql"
+    "20261205120000_push_devices.sql",
+    "20261205130000_schedule_occurrence_periods.sql"
   ]
 }

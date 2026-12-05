@@ -1,3 +1,4 @@
+export { lessonPeriodLabels } from './model/lesson-periods'
 export { createScheduleReader } from './api/reader'
 export type {
   ScheduleEntry,

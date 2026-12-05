@@ -8,7 +8,10 @@ import {
   UniversityCatalog,
 } from '../../server/schedule/university-source.ts'
 import { object, list } from '../../server/schedule/contract.ts'
-import { moscowInstant, parseCalendarDate } from '../../src/shared/lib/moscow-date.ts'
+import {
+  moscowInstant,
+  parseCalendarDate,
+} from '../../src/shared/lib/moscow-date.ts'
 
 test('weekly grid expands dates in Europe/Moscow and preserves teachers and rooms', async () => {
   const input = await fixtureSource().read({
@@ -26,6 +29,13 @@ test('weekly grid expands dates in Europe/Moscow and preserves teachers and room
     (lesson) => lesson.type === 'Практика',
   )
   assert.equal(practice.length, 6)
+  assert.deepEqual(normalized.lessons[0]?.sourcePeriod, {
+    from: '2026-09-14',
+    through: '2026-11-08',
+  })
+  assert.ok(
+    practice.every((item) => item.sourcePeriod?.through === '2026-10-25'),
+  )
   assert.equal(practice[0]?.startsAt, '2026-09-17T06:00:00.000Z')
   assert.equal(practice.at(-1)?.startsAt, '2026-10-22T06:00:00.000Z')
   assert.equal(practice[0]?.teachers.length, 5)
@@ -44,6 +54,7 @@ test('dated response is recognized irrespective of the regular or session reques
     'session',
   )
   assert.equal(session.gridShape, 'dated')
+  assert.ok(session.lessons.every((lesson) => !lesson.sourcePeriod))
   assert.equal(session.lessons.length, 2)
   assert.equal(session.lessons[0]?.startsAt, '2027-01-11T09:20:00.000Z')
   assert.equal(session.periodEnd, '2027-01-25')
@@ -54,6 +65,32 @@ test('dated response is recognized irrespective of the regular or session reques
   )
   assert.equal(regular.gridShape, 'dated')
   assert.equal(regular.lessons.length, 2)
+})
+
+test('weekly bounds survive New Year without changing the existing occurrence identity', async () => {
+  const reading = await fixtureSource().read({
+    group: '261-322',
+    mode: 'regular',
+  })
+  const raw = object(
+    list(object(object(object(reading.payload).grid)['1'])['1'])[0],
+  )
+  raw.df = '2026-12-28'
+  raw.dt = '2027-01-03'
+  const first = normalizeSchedule(reading, '261-322', 'regular').lessons.find(
+    (item) => item.startsAt.startsWith('2026-12-28'),
+  )
+  assert.ok(first)
+  assert.deepEqual(first.sourcePeriod, {
+    from: '2026-12-28',
+    through: '2027-01-03',
+  })
+  raw.dt = '2027-01-02'
+  const second = normalizeSchedule(reading, '261-322', 'regular').lessons.find(
+    (item) => item.startsAt.startsWith('2026-12-28'),
+  )
+  assert.equal(second?.fingerprint, first.fingerprint)
+  assert.equal(second?.sourcePeriod?.through, '2027-01-02')
 })
 
 test('bell profiles apply different sixth-slot times and refuse unknown profiles and parity', async () => {

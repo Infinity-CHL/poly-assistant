@@ -2,6 +2,25 @@ import { test, expect } from './fixtures'
 import { scanAccessibility } from './axe'
 import { preferencesKey } from '../../src/shared/theme/preferences'
 
+test('shows source bounds crossing New Year in the lesson and its details', async ({
+  qa,
+  page,
+}) => {
+  await qa.useSession()
+  await qa.state({ lessonPeriods: true })
+  await page.setViewportSize({ width: 320, height: 850 })
+  await page.clock.setFixedTime(new Date('2026-11-30T06:20:00Z'))
+  await page.goto('/schedule?date=2026-11-30')
+  const lesson = page.getByRole('button', { name: /Системное моделирование/ })
+  await expect(lesson).toContainText(/9 нояб.*2026.*3 янв.*2027/)
+  await lesson.click()
+  const details = page.getByRole('dialog', { name: 'Системное моделирование' })
+  await expect(
+    details.getByText('Период проведения занятий', { exact: true }),
+  ).toBeVisible()
+  await expect(details.getByText(/9 нояб.*2026.*3 янв.*2027/)).toBeVisible()
+})
+
 test('week omits an empty Sunday, date picker crosses months and years', async ({
   qa,
   page,

@@ -1093,6 +1093,7 @@ export type Database = {
       }
       schedule_calendar: {
         Row: {
+          source_periods?: Json | null
           audience: Database['public']['Enums']['lesson_audience'] | null
           ends_at: string | null
           group_id: string | null

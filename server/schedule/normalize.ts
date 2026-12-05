@@ -42,6 +42,7 @@ export interface Location {
 
 export interface Lesson {
   fingerprint: string
+  sourcePeriod?: { from: string; through: string }
   subject: string
   type: string | null
   startsAt: string
@@ -289,7 +290,11 @@ export function normalizeSchedule(
             createHash('sha256').update(JSON.stringify(lesson)).digest('hex')
           requireSchedule(!lessons.has(fingerprint), 'ambiguous_duplicate')
           requireSchedule(lessons.size < 10_000, 'too_many_occurrences')
-          lessons.set(fingerprint, { ...lesson, fingerprint })
+          lessons.set(fingerprint, {
+            ...lesson,
+            fingerprint,
+            ...(!dated && { sourcePeriod: { from, through: to } }),
+          })
         }
       }
     }

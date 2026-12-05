@@ -181,6 +181,7 @@ test('group authorization, durable lease, last successful snapshot and changed p
       '20261127180200_schedule_synchronization.sql',
       '20261130120000_dynamic_schedule_import.sql',
       '20261130130000_schedule_auto_sync.sql',
+      '20261205130000_schedule_occurrence_periods.sql',
     ])
       await db.exec(
         await readFile(
@@ -269,10 +270,16 @@ test('group authorization, durable lease, last successful snapshot and changed p
       ).rows[0]?.n
     assert.equal(await calendar(), 4)
     const groupRows = await db.query(
-      'select distinct subject_name from public.schedule_calendar where group_id=$1',
+      'select distinct subject_name, source_periods from public.schedule_calendar where group_id=$1 order by source_periods',
       [groupA],
     )
-    assert.deepEqual(groupRows.rows, [{ subject_name: 'Предмет 261-322' }])
+    assert.deepEqual(groupRows.rows, [
+      { subject_name: 'Предмет 261-322', source_periods: [] },
+      {
+        subject_name: 'Предмет 261-322',
+        source_periods: [{ from: '2026-11-30', through: '2026-11-30' }],
+      },
+    ])
 
     outage = true
     now += 8 * 86_400_000
