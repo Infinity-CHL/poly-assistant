@@ -1,4 +1,4 @@
-import { readFileSync, readdirSync, statSync } from 'node:fs'
+import { lstatSync, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 
 const privateNames = [
@@ -11,6 +11,7 @@ const privateNames = [
   'GIGACHAT_AUTH_KEY',
   'GH_TOKEN',
   'VERCEL_AUTOMATION_BYPASS_SECRET',
+  'VAPID_PRIVATE_KEY',
 ]
 
 export function checkArtifacts(directory: string, env = process.env) {
@@ -22,13 +23,29 @@ export function checkArtifacts(directory: string, env = process.env) {
   function scan(path: string) {
     for (const name of readdirSync(path)) {
       const file = join(path, name)
-      if (statSync(file).isDirectory()) {
+      const entry = lstatSync(file)
+      if (
+        entry.isSymbolicLink() ||
+        /^(?:tests?|fixtures|tools|docs|server|ui-kit|persona-lab|test-results|playwright-report)$/i.test(
+          name,
+        )
+      )
+        throw new Error('Development artifact in build: ' + name)
+      if (entry.isDirectory()) {
         scan(file)
         continue
       }
-      if (/^(\.env|.*\.(pem|key|map)$)/i.test(name))
+      if (
+        /^(?:\.env(?:$|\.)|.*\.(?:pem|key|map|log|tmp|bak|orig)$)/i.test(name)
+      )
         throw new Error('Unexpected private file or source map: ' + name)
       const content = readFileSync(file, 'utf8')
+      if (
+        /sb_publishable_poly_fixture_only|Ты — Поли, персональный цифровой помощник студентов/.test(
+          content,
+        )
+      )
+        throw new Error('Development content in build: ' + name)
       const jwt =
         content.match(/eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/g) ??
         []

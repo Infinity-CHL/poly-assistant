@@ -272,7 +272,7 @@ export default function WelcomePage() {
       </main>
       <footer className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 border-t border-border pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
         <p className="text-sm text-muted-foreground">
-          Poly Assistant · Учебный проект Московского Политеха
+          Poly Assistant · Проект студентов Московского Политеха
         </p>
         <a
           className={sectionLink}
