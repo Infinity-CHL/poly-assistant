@@ -1,5 +1,14 @@
 import { createHash } from 'node:crypto'
-import { readFileSync, readdirSync } from 'node:fs'
+import {
+  cpSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+} from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import {
   compareReleaseVersions,
   isReleaseVersion,
@@ -52,6 +61,25 @@ export function migrationPlan() {
       'Resolve the deferred migration before a later production migration',
     )
   return { staged, eligible }
+}
+
+export function withSupabaseWorkdir<T>(
+  run: (directory: string, eligible: string[]) => T,
+): T {
+  const { staged, eligible } = migrationPlan()
+  const directory = mkdtempSync(join(tmpdir(), 'poly-approved-sql-'))
+  const target = join(directory, 'supabase')
+  const migrations = join(target, 'migrations')
+  try {
+    mkdirSync(migrations, { recursive: true })
+    cpSync('supabase/config.jsonc', join(target, 'config.jsonc'))
+    cpSync('supabase/templates', join(target, 'templates'), { recursive: true })
+    for (const file of staged)
+      cpSync(join('supabase/migrations', file), join(migrations, file))
+    return run(directory, eligible)
+  } finally {
+    rmSync(directory, { recursive: true, force: true })
+  }
 }
 
 export function previewMigrations(

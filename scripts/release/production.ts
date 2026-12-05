@@ -1,18 +1,16 @@
-import { appendFileSync, cpSync, mkdirSync, mkdtempSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { appendFileSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
 import { setTimeout as delay } from 'node:timers/promises'
 import { checkArtifacts } from './artifact-check.ts'
 import {
   backendChanged,
-  migrationPlan,
   poolerHost,
   previewMigrations,
   projectRef,
   readCandidate,
   versionIsCurrent,
   withoutPackageVersion,
+  withSupabaseWorkdir,
 } from './release-plan.ts'
 import { runRelease } from './run-release.ts'
 import {
@@ -437,69 +435,58 @@ async function main() {
         })
       },
       async migrate() {
-  await checkHead()
-  const plan = migrationPlan()
-  const directory = mkdtempSync(join(tmpdir(), 'poly-approved-sql-'))
-  const target = join(directory, 'supabase')
+        await checkHead()
+        return withSupabaseWorkdir((directory, eligible) => {
+          const dbUrl =
+            'postgresql://postgres.' +
+            projectRef +
+            ':' +
+            encodeURIComponent(required('SUPABASE_DB_PASSWORD')) +
+            '@' +
+            poolerHost +
+            ':5432/postgres'
 
-  mkdirSync(join(target, 'migrations'), { recursive: true })
-  cpSync('supabase/config.jsonc', join(target, 'config.jsonc'))
+          const cli = [
+            'db',
+            'push',
+            '--remote=' + dbUrl,
+            '--skip-vault',
+            '--workdir',
+            directory,
+            '--output-format',
+            'json',
+          ]
 
-  for (const file of plan.staged)
-    cpSync(
-      'supabase/migrations/' + file,
-      join(target, 'migrations', file),
-    )
+          const preview = () =>
+            previewMigrations(
+              command(
+                'node_modules/.bin/supabase',
+                [...cli, '--dry-run'],
+                supabaseEnv,
+                120_000,
+                'Supabase CLI dry-run',
+              ),
+              eligible,
+              true,
+            )
 
-  const dbUrl =
-    'postgresql://postgres.' +
-    projectRef +
-    ':' +
-    encodeURIComponent(required('SUPABASE_DB_PASSWORD')) +
-    '@' +
-    poolerHost +
-    ':5432/postgres'
+          const pending = preview()
 
-  const cli = [
-    'db',
-    'push',
-    '--remote=' + dbUrl,
-    '--skip-vault',
-    '--workdir',
-    directory,
-    '--output-format',
-    'json',
-  ]
+          if (pending.length)
+            command(
+              'node_modules/.bin/supabase',
+              [...cli, '--yes'],
+              supabaseEnv,
+              180_000,
+              'Supabase CLI apply migrations',
+            )
 
-  const preview = () =>
-    previewMigrations(
-      command(
-        'node_modules/.bin/supabase',
-        [...cli, '--dry-run'],
-        supabaseEnv,
-        120_000,
-        'Supabase CLI dry-run',
-      ),
-      plan.eligible,
-      true,
-    )
+          if (preview().length)
+            throw new Error('Migration history did not converge')
 
-  const pending = preview()
-
-  if (pending.length)
-    command(
-      'node_modules/.bin/supabase',
-      [...cli, '--yes'],
-      supabaseEnv,
-      180_000,
-      'Supabase CLI apply migrations',
-    )
-
-  if (preview().length)
-    throw new Error('Migration history did not converge')
-
-  return pending
-},
+          return pending
+        })
+      },
       async deployBackend() {
         await checkHead()
         const rows = await renderDeploys()

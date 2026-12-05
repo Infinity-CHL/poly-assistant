@@ -1,6 +1,14 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
+import ts from 'typescript'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
@@ -15,9 +23,45 @@ import {
   readCandidate,
   versionIsCurrent,
   withoutPackageVersion,
+  withSupabaseWorkdir,
 } from '../../scripts/release/release-plan.ts'
 import { checkArtifacts } from '../../scripts/release/artifact-check.ts'
 import { compareReleaseVersions } from '../../src/shared/lib/release-version.ts'
+
+test('Supabase release workdir resolves Auth templates and contains only approved SQL', () => {
+  const plan = migrationPlan()
+  const directory = withSupabaseWorkdir((workdir, eligible) => {
+    const target = join(workdir, 'supabase')
+    const configPath = join(target, 'config.jsonc')
+    const raw = readFileSync(configPath, 'utf8')
+    assert.equal(raw, readFileSync('supabase/config.jsonc', 'utf8'))
+    const { config, error } = ts.parseConfigFileTextToJson(configPath, raw)
+    assert.equal(error, undefined)
+    const templates = config.auth.email.template
+    assert.ok(templates.confirmation)
+    assert.ok(templates.recovery)
+    for (const { content_path } of Object.values(templates) as {
+      content_path: string
+    }[]) {
+      assert.deepEqual(
+        readFileSync(join(workdir, content_path)),
+        readFileSync(content_path),
+      )
+    }
+    assert.equal(config.auth.hook.before_user_created.enabled, false)
+    assert.deepEqual(readdirSync(target).sort(), [
+      'config.jsonc',
+      'migrations',
+      'templates',
+    ])
+    const actual = readdirSync(join(target, 'migrations')).sort()
+    assert.deepEqual(actual, plan.staged)
+    assert.deepEqual(eligible, plan.eligible)
+    assert.ok(!actual.includes('20261204100000_account_integrity.sql'))
+    return workdir
+  })
+  assert.equal(existsSync(directory), false)
+})
 
 const operations = [
   'inspect',
