@@ -416,6 +416,9 @@ async function main() {
                 VITE_SUPABASE_URL: supabase,
                 VITE_SUPABASE_PUBLISHABLE_KEY: supabaseKey,
                 VITE_ASSISTANT_API_URL: backend,
+                VITE_STAFF_CONSOLE_ENABLED: String(
+                  env.VITE_STAFF_CONSOLE_ENABLED === 'true',
+                ),
               },
               180_000,
             )

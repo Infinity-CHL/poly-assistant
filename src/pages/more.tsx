@@ -1,11 +1,12 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router'
 import { version } from '../../package.json'
+import { curatorAssignmentsQuery, curatorGroupsQuery } from '@/entities/staff'
 import { scheduleQueries } from '@/entities/schedule'
 import { useAuth } from '@/features/auth'
 import { normalizeProfileName } from '@/shared/lib/profile-name'
 import { routes, settingsSections } from '@/shared/config/routes'
-import { readableQueryData } from '@/shared/api/query-errors'
+import { isAccessError, readableQueryData } from '@/shared/api/query-errors'
 import { Icon } from '@/shared/ui/icon'
 import { Badge } from '@/shared/ui/surfaces'
 import { ProfileAvatar } from '@/entities/profile'
@@ -22,6 +23,23 @@ export default function MorePage() {
     select: (groups) => groups.find(({ id }) => id === groupId),
     staleTime: 60_000,
   })
+  const staffEnabled = import.meta.env.VITE_STAFF_CONSOLE_ENABLED === 'true'
+  const admin = useQuery({
+    ...curatorAssignmentsQuery(userId, userId),
+    enabled: staffEnabled && Boolean(userId),
+  })
+  const curator = useQuery({
+    ...curatorGroupsQuery(userId),
+    enabled: staffEnabled && Boolean(userId) && isAccessError(admin.error),
+  })
+  const staffPage =
+    staffEnabled && userId
+      ? admin.isSuccess
+        ? routes.admin
+        : curator.isSuccess
+          ? routes.curator
+          : null
+      : null
   const code = readableQueryData(group)?.code
   const groupLabel = code
     ? 'Группа ' + code
@@ -84,6 +102,19 @@ export default function MorePage() {
           />
         </SettingsGroup>
       </div>
+      {staffPage && (
+        <SettingsGroup title="Рабочие разделы">
+          <SettingsRow
+            to={staffPage}
+            title={
+              staffPage === routes.admin
+                ? 'Администрирование'
+                : 'Кабинет куратора'
+            }
+            icon="settings"
+          />
+        </SettingsGroup>
+      )}
       <footer className="flex items-center gap-2 px-1 text-xs text-muted-foreground">
         <span>Версия {version}</span>
         <Badge tone="brand">Beta</Badge>

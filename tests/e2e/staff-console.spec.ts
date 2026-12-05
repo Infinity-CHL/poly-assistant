@@ -2,6 +2,40 @@ import { mkdir } from 'node:fs/promises'
 import { test, expect } from './fixtures'
 import { firstId } from './data'
 
+for (const role of ['student', 'admin', 'curator']) {
+  test(
+    'More shows only the verified menu entry for ' + role,
+    async ({ qa, page }) => {
+      await qa.useSession()
+      const forbidden = { status: 403, json: { code: '42501' } }
+      await page.route(
+        '**/rest/v1/rpc/get_admin_curator_assignments',
+        (route) => route.fulfill(role === 'admin' ? { json: [] } : forbidden),
+      )
+      await page.route('**/rest/v1/rpc/get_curator_groups', (route) =>
+        route.fulfill(role === 'curator' ? { json: [] } : forbidden),
+      )
+      const checked = page.waitForResponse((response) =>
+        response
+          .url()
+          .endsWith(
+            role === 'admin'
+              ? '/get_admin_curator_assignments'
+              : '/get_curator_groups',
+          ),
+      )
+      await page.goto('/more')
+      await checked
+      await expect(
+        page.getByRole('link', { name: 'Администрирование' }),
+      ).toHaveCount(role === 'admin' ? 1 : 0)
+      await expect(
+        page.getByRole('link', { name: 'Кабинет куратора' }),
+      ).toHaveCount(role === 'curator' ? 1 : 0)
+    },
+  )
+}
+
 test('a student cannot open the administration console', async ({
   qa,
   page,
