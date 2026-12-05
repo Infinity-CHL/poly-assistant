@@ -101,12 +101,14 @@ test('curator saves a group event draft with Moscow time', async ({
   ).toBeVisible()
 })
 
-test('admin reads aggregates and marks a feedback item as reviewed', async ({
+test('admin reads aggregates, reviews feedback and saves a knowledge revision', async ({
   qa,
   page,
 }) => {
   await qa.useSession()
   let reviewed = false
+  let revision = 0
+  let summary = 'Исходный ответ'
   await page.route('**/rest/v1/rpc/get_admin_dashboard', (route) =>
     route.fulfill({
       json: {
@@ -133,6 +135,30 @@ test('admin reads aggregates and marks a feedback item as reviewed', async ({
       },
     }),
   )
+  await page.route('**/rest/v1/rpc/get_admin_knowledge_draft', (route) =>
+    route.fulfill({
+      json: {
+        title: 'Пример редакторского черновика',
+        summary,
+        reviewNote: 'Сверить источник',
+        sourceUrl: 'https://mospolytech.ru/',
+        base: 'test-fingerprint',
+        revision,
+      },
+    }),
+  )
+  await page.route('**/rest/v1/rpc/save_admin_knowledge_draft', (route) => {
+    const body = route.request().postDataJSON()
+    expect(body).toMatchObject({
+      p_slug: 'test-card',
+      p_base: 'test-fingerprint',
+      p_revision: 0,
+      p_summary: 'Проверенная сводка',
+    })
+    summary = body.p_summary
+    revision++
+    return route.fulfill({ json: revision })
+  })
   await page.route('**/rest/v1/rpc/get_admin_product_metrics', (route) =>
     route.fulfill({
       json: {
@@ -186,6 +212,23 @@ test('admin reads aggregates and marks a feedback item as reviewed', async ({
   await expect(
     page.getByText('Пример редакторского черновика', { exact: true }),
   ).toBeVisible()
+  const draft = page.getByRole('button', {
+    name: 'Пример редакторского черновика',
+  })
+  await draft.click()
+  await expect(
+    page.getByRole('link', { name: 'Официальный источник' }),
+  ).toHaveAttribute('href', 'https://mospolytech.ru/')
+  await page
+    .getByRole('textbox', { name: 'Краткий ответ' })
+    .fill('Проверенная сводка')
+  await page.getByRole('button', { name: 'Сохранить редакцию' }).click()
+  await expect(page.getByText('Редакция сохранена в черновике.')).toBeVisible()
+  await page.getByRole('button', { name: 'Закрыть', exact: true }).click()
+  await draft.click()
+  await expect(
+    page.getByRole('textbox', { name: 'Краткий ответ' }),
+  ).toHaveValue('Проверенная сводка')
   await page.getByRole('button', { name: 'Отметить рассмотренным' }).click()
   await expect(page.getByText('Рассмотрено', { exact: true })).toBeVisible()
 })

@@ -3,10 +3,13 @@ import { useQuery } from '@tanstack/react-query'
 import { staffOperationsQuery } from '@/entities/staff'
 import { moscowClock, moscowDateLabel } from '@/shared/lib/student-date'
 import { Card } from '@/shared/ui/surfaces'
+import { Button } from '@/shared/ui/button'
+import { KnowledgeDraftEditor } from './knowledge-draft-editor'
 import { ErrorState, LoadingState } from '@/shared/ui/states'
 
 export function StaffOperations({ owner }: { owner: string }) {
   const [open, setOpen] = useState(false)
+  const [draftSlug, setDraftSlug] = useState<string | null>(null)
   const result = useQuery({ ...staffOperationsQuery(owner), enabled: open })
   const data = result.isError ? null : result.data
   return (
@@ -62,7 +65,23 @@ export function StaffOperations({ owner }: { owner: string }) {
                   <ul className="list-disc space-y-1 ps-4">
                     {data.knowledge.map((item) => (
                       <li key={item.id} className="wrap-anywhere">
-                        {item.title}
+                        <Button
+                          variant="ghost"
+                          aria-expanded={draftSlug === item.id}
+                          onClick={() =>
+                            setDraftSlug(draftSlug === item.id ? null : item.id)
+                          }
+                        >
+                          {item.title}
+                        </Button>
+                        {draftSlug === item.id && (
+                          <KnowledgeDraftEditor
+                            key={item.id}
+                            owner={owner}
+                            slug={item.id}
+                            onClose={() => setDraftSlug(null)}
+                          />
+                        )}
                       </li>
                     ))}
                   </ul>

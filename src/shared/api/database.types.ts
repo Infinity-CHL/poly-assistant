@@ -1162,6 +1162,8 @@ export type Database = {
       get_group_drafts: { Args: { p_group: string }; Returns: { id: string; kind: 'announcement' | 'event'; title: string; body: string; starts_at: string | null; revision: number }[] }
       save_group_draft: { Args: { p_group: string; p_id: string; p_revision: number; p_kind: string; p_title: string; p_body: string; p_starts_at: string | null }; Returns: undefined }
       get_admin_operations: { Args: never; Returns: Json }
+      get_admin_knowledge_draft: { Args: { p_slug: string }; Returns: Json }
+      save_admin_knowledge_draft: { Args: { p_slug: string; p_base: string; p_revision: number; p_title: string; p_summary: string; p_review_note: string }; Returns: number }
       refresh_student_notifications: { Args: never; Returns: number }
     }
     Enums: {

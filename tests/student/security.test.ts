@@ -97,6 +97,8 @@ test('all migrations preserve RLS, RPC privileges and isolation of two students'
           'review_product_feedback',
           'get_group_drafts',
           'get_admin_operations',
+          'get_admin_knowledge_draft',
+          'save_admin_knowledge_draft',
           'save_group_draft',
           'save_push_device',
           'get_push_topics',
