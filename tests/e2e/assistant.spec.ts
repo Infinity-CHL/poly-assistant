@@ -63,6 +63,39 @@ test('starts a dialog, streams an observable partial answer, persists history an
   await expect(page.getByText('Первая часть.', { exact: false })).toBeVisible()
 })
 
+test('keeps unsent drafts in their own dialogs and carries the home draft into a new chat', async ({
+  page,
+  qa,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await qa.useSession()
+  await page.goto('/')
+  await page
+    .getByRole('textbox', { name: 'Вопрос Поли' })
+    .fill('Вопрос с главной')
+  await page.getByRole('button', { name: 'Отправить вопрос Поли' }).click()
+  await expect(chatInput(page)).toHaveValue('Вопрос с главной')
+
+  const existing = page.getByRole('button', {
+    name: 'Диалог Альфы',
+    exact: true,
+  })
+  await existing.click()
+  await expect(page.getByText('История первого аккаунта')).toBeVisible()
+  await expect(chatInput(page)).toHaveValue('')
+  await chatInput(page).fill('Уточнение для этого диалога')
+
+  await page.getByRole('button', { name: 'Новый чат' }).click()
+  await expect(chatInput(page)).toHaveValue('Вопрос с главной')
+  await existing.click()
+  await expect(chatInput(page)).toHaveValue('Уточнение для этого диалога')
+  expect((await qa.state()).assistantCalls).toBe(0)
+
+  await page.reload()
+  await expect(page.getByText('История первого аккаунта')).toBeVisible()
+  await expect(chatInput(page)).toHaveValue('')
+})
+
 test('long draft has a bound and network retry does not regenerate automatically', async ({
   page,
   qa,
