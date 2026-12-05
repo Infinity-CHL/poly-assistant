@@ -18,11 +18,18 @@ import { useChatScroll } from '../model/use-chat-scroll'
 import { ChatComposer } from './chat-composer'
 import { ChatHistory } from './chat-history'
 import { ChatHistoryPanel } from './chat-history-panel'
-import type { AssistantMetadata } from '@/shared/lib/assistant-response'
+import {
+  taskActionCards,
+  type AssistantMetadata,
+} from '@/shared/lib/assistant-response'
 import { StudentCards } from './student-cards'
 import { KnowledgeCards } from './knowledge-cards'
 import { TaskActionCard } from './task-action-card'
-import type { TaskAction, TaskActionDecision } from '@/shared/lib/task-action'
+import type {
+  TaskAction,
+  TaskActionDecision,
+  TaskProposalChanges,
+} from '@/shared/lib/task-action'
 import { AssistantMarkdown } from './markdown'
 
 const listeningGaze: PersonaGaze = { direction: 'input', position: 0.5 }
@@ -93,11 +100,12 @@ function Answer({
   decideAction?: (
     actionId: string,
     decision: TaskActionDecision,
+    revised?: TaskProposalChanges,
   ) => Promise<TaskAction>
 }) {
   const [copy, setCopy] = useState<{ forText: string; status: string }>()
   const copied = copy?.forText === content ? copy.status : ''
-  const action = metadata?.taskAction
+  const actions = taskActionCards(metadata)
   const message =
     status === 'interrupted'
       ? content
@@ -117,17 +125,18 @@ function Answer({
         <>
           <StudentCards metadata={metadata} />
           <KnowledgeCards metadata={metadata} />
-          {action && (
+          {actions.map((action) => (
             <TaskActionCard
               key={action.id}
               action={action}
               decide={
                 decideAction
-                  ? (decision) => decideAction(action.id, decision)
+                  ? (decision, revised) =>
+                      decideAction(action.id, decision, revised)
                   : undefined
               }
             />
-          )}
+          ))}
         </>
       )}
       {message && <p className="text-sm text-muted-foreground">{message}</p>}
@@ -267,7 +276,9 @@ export function AssistantView() {
     responsePhase === 'error' && finalMessage?.role !== 'assistant'
   const persona =
     responsePhase === 'idle' &&
-    finalMessage?.metadata?.taskAction?.state === 'completed'
+    taskActionCards(finalMessage?.metadata).some(
+      (card) => card.state === 'completed',
+    )
       ? 'success'
       : responsePhase
 
@@ -390,8 +401,13 @@ export function AssistantView() {
                         content={message.content}
                         decideAction={
                           chatId
-                            ? (actionId, decision) =>
-                                decideAction(message.id, actionId, decision)
+                            ? (actionId, decision, revised) =>
+                                decideAction(
+                                  message.id,
+                                  actionId,
+                                  decision,
+                                  revised,
+                                )
                             : undefined
                         }
                         listening={listening && message.id === finalMessage?.id}

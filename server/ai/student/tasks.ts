@@ -12,11 +12,12 @@ import {
   type StudentTask,
   type TaskPriority,
 } from '../../../src/entities/task/model/task.ts'
+import { readTaskTitle } from '../../../src/shared/lib/task-values.ts'
 import { moscowDate } from '../schedule/intent.ts'
 
 type Filter = 'active' | 'completed' | 'all' | 'urgent' | 'undated'
 export type TaskIntent =
-  | { name: 'get_tasks'; filter: Filter }
+  | { name: 'get_tasks'; filter: Filter; search?: string }
   | { name: 'get_overdue_tasks' }
   | {
       name: 'get_upcoming_deadlines'
@@ -58,6 +59,13 @@ export function taskIntent(text: string): TaskIntent | undefined {
     )
   )
     return undefined
+  const named =
+    /^(?:(?:найди|покажи|поищи|где)\s+(?:мою\s+)?задач[уае]\s+)(.+)$/iu.exec(
+      text,
+    )
+  const search =
+    named && readTaskTitle(named[1]?.replace(/^[«"„]|[»"“.?!]+$/gu, ''))
+  if (search) return { name: 'get_tasks', filter: 'all', search }
   if (/просроч|пропустил.{0,16}дедлайн/u.test(text))
     return { name: 'get_overdue_tasks' }
   if (
@@ -115,6 +123,9 @@ export async function readTasks(
   const nowIso = now.toISOString()
   const date = moscowDate(now)
   if (scope?.id) query.eq('id', scope.id)
+  if (intent.name === 'get_tasks' && intent.search) {
+    query.ilike('title', '%' + intent.search.replace(/[\\%_*]/gu, '\\$&') + '%')
+  }
   if (scope?.start && scope.end)
     query
       .gte('due_at', moscowInstant(scope.start))
@@ -184,7 +195,9 @@ export function taskAnswer(
         ? 'На выбранный период нет активных задач со сроком.'
         : urgency
           ? 'Нет просроченных задач, близких сроков или задач с высоким приоритетом.'
-          : 'По этому фильтру задач нет.'
+          : intent.name === 'get_tasks' && intent.search
+            ? 'Задач с таким названием не нашлось.'
+            : 'По этому фильтру задач нет.'
   const items = sorted.slice(0, 12).map((task) => ({
     title: task.title,
     detail: [

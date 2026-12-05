@@ -17,5 +17,5 @@
     "20261201100000_profile_avatars.sql": "be3377c398cf4d0792c01ee558107995c3afef8365a83db22b52fbb6b2ffee5c",
     "20261204100000_account_integrity.sql": "7f75d8e96fa6a481f495ab6deaa0d8f0e36998ba6578bf111f0ddaf27a5348e5"
   },
-  "deferred": []
+  "deferred": ["20261205192523_assistant_task_proposal_batch.sql"]
 }

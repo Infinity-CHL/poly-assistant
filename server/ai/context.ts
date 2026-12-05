@@ -1,4 +1,7 @@
-import type { TaskActionRequest } from '../../src/shared/lib/task-action.ts'
+import {
+  readTaskProposalChanges,
+  type TaskActionRequest,
+} from '../../src/shared/lib/task-action.ts'
 import { readText, readUuid } from '../../src/shared/lib/data-validation.ts'
 import { object } from '../../src/shared/lib/assistant-response.ts'
 import {
@@ -37,6 +40,7 @@ export function readTaskActionRequest(input: unknown): TaskActionRequest {
     answerId: rawAnswer,
     actionId: rawAction,
     decision,
+    revised: changes,
     ...extra
   } = object(input)
   const [chatId, answerId, actionId] = [rawChat, rawAnswer, rawAction].map(
@@ -54,7 +58,10 @@ export function readTaskActionRequest(input: unknown): TaskActionRequest {
       decision !== 'cancel')
   )
     throw new ChatError('invalid_request')
-  return { chatId, answerId, actionId, decision }
+  const revised = readTaskProposalChanges(changes)
+  if (changes !== undefined && (!revised || decision !== 'confirm'))
+    throw new ChatError('invalid_request')
+  return { chatId, answerId, actionId, decision, ...(revised && { revised }) }
 }
 
 export function readTurn(input: unknown, maxChars: number): TurnRequest {

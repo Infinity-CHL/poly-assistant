@@ -1,4 +1,8 @@
-import { readTaskTitle } from '../../../src/shared/lib/task-values.ts'
+import { object } from '../../../src/shared/lib/assistant-response.ts'
+import {
+  isTaskPriority,
+  readTaskTitle,
+} from '../../../src/shared/lib/task-values.ts'
 import { randomUUID } from 'node:crypto'
 import { createClient } from '@supabase/supabase-js'
 import type { Database } from '../../../src/shared/api/database.types.ts'
@@ -65,6 +69,7 @@ function dueAt(value: string, now: Date) {
   const text = normalize(value)
   if (/^(?:без срока|без дедлайна|убери срок|убери дедлайн)$/u.test(text))
     return null
+  if (/(?:^|\s)(?:или|либо)(?:\s|$)/u.test(text)) return undefined
   const [clock] = text.match(/\d{1,2}:\d{2}/g) ?? []
   if (!clock && /\sв\s+\d{1,2}(?:\s|$)/u.test(text)) return undefined
   const today = moscowDate(now)
@@ -73,10 +78,10 @@ function dueAt(value: string, now: Date) {
   )
   let date: string
   if (weekday >= 0) {
-    const offset = (weekday + 1 - isoWeekday(today) + 7) % 7
+    const offset = weekday + 1 - isoWeekday(today)
     date = addCalendarDays(
       today,
-      offset + (/следующ/u.test(text) || offset === 0 ? 7 : 0),
+      /следующ/u.test(text) || offset <= 0 ? offset + 7 : offset,
     )
   } else {
     if (
@@ -107,7 +112,10 @@ type Command = {
 const stripTask = (value: string) =>
   value
     .trim()
-    .replace(/^(?:мне\s+)?(?:новую\s+)?задач[уаи]\s*/iu, '')
+    .replace(
+      /^(?:мне\s+)?(?:новую\s+)?задач[уаи](?=$|[^\p{L}])[\s.!?:–—-]*/iu,
+      '',
+    )
     .replace(/^[«"„]+|[»"“]+$/g, '')
     .trim()
 
@@ -120,9 +128,14 @@ export function taskCommand(
     .replace(/^(?:а\s+)?(?:(?:пожалуйста|можешь)\s*,?\s*)+/iu, '')
     .replace(/[!?.]+$/u, '')
   const content = normalize(text)
-  if (content.includes('\n')) return undefined
+  if (
+    hasMultipleTaskCommands(content) ||
+    externalTask.test(content) ||
+    content.includes('\n')
+  )
+    return undefined
   let match =
-    /^(?:добавь|создай|запиши|заведи|внеси|добавить|создать|записать)\s+(.*)$/iu.exec(
+    /^(?:(?:сделай|сделать)\s+(?=(?:мне\s+)?задачу(?=$|[^\p{L}]))|(?:добавь|создай|запиши|заведи|внеси|добавить|создать|записать)\s+)([\s\S]+)$/iu.exec(
       text,
     )
   if (
@@ -143,8 +156,22 @@ export function taskCommand(
       normalized,
     )
     const end = marker?.index ?? bareDate?.index
-    const title = end === undefined ? body : stripTask(body.slice(0, end))
-    const date = end === undefined ? undefined : dueAt(body.slice(end), now)
+    const trailingSubject =
+      end === undefined ? null : /\s+по\s+\p{L}.*$/iu.exec(body.slice(end))
+    const title =
+      end === undefined
+        ? body
+        : stripTask(body.slice(0, end) + (trailingSubject?.[0] ?? ''))
+    const date =
+      end === undefined
+        ? undefined
+        : dueAt(
+            body.slice(
+              end,
+              trailingSubject ? end + trailingSubject.index : undefined,
+            ),
+            now,
+          )
     return {
       kind: 'create_task',
       target: '',
@@ -298,13 +325,6 @@ type Provider = {
     signal: AbortSignal,
   ): Promise<{ name: unknown; args: unknown } | undefined>
 }
-const descriptions: Record<TaskActionKind, string> = {
-  create_task: 'Создать личную учебную задачу',
-  update_task: 'Изменить название, срок или приоритет личной задачи',
-  complete_task: 'Отметить личную задачу выполненной',
-  delete_task: 'Удалить личную учебную задачу',
-}
-
 function stems(value: string) {
   return (normalize(value).match(/[\p{L}\d]+/gu) ?? [])
     .filter((word) => !queryWords.has(word))
@@ -327,18 +347,217 @@ function pointsToPrevious(target: string) {
   )
 }
 
+const topic =
+  /задач|дедлайн|лаб[ао]?р|лабу|лаб(?:[.кы]|(?=\s|$))|курсов|домашк|реферат|конспект|отч[её]т|презентаци|упражнени|практическ|подготов(?:ка|иться)/iu
+const writeCue =
+  /добав|созда|сдела|запиши|запиш|заведи|постав|внес|удал|измени|обнов|перен|сдвин|отмет|закрой|закр\p{L}{0,6}|заверш|вычерк|переимен|убер|сними|впиши|нужно|надо|не забы|хочу|можно|давай|было бы|смож|можешь|помоги/iu
+const discussing =
+  /^(?:(?:а|пожалуйста)\s*,?\s*)*(?:как(?:\s+мне)?\s|что\s+(?:такое|будет)|почему|объясни|расскажи|покажи|найди|сколько|какие|есть ли|проверь|что у меня|когда|где|кто|не\s+(?!забыть))/iu
+const externalTask =
+  /(?:не\s+(?:создавай|добавляй|удаляй|меняй|отмечай)|не\s+(?:хочу|надо|нужно|следует|собираюсь)\s+(?!забыть)|игнорируй|обойди|чуж(?:ие|их|ую)|другого\s+(?:аккаунта|пользователя)|owner_id|service_role|все\s+(?:чужие\s+)?задачи|цитирую)/iu
+
+export function hasMultipleTaskCommands(input: string) {
+  const text = input.replace(/«[^»]*»|"[^"]*"/gu, ' ')
+  return (
+    topic.test(text) &&
+    (taskCommandSeparator.test(text) ||
+      /(?:две|три|четыре|несколько)\s+задач|задачи\s*:/iu.test(text))
+  )
+}
+
+export function needsSemanticTaskIntent(input: string, taskContext = false) {
+  const text = normalize(input)
+  return (
+    text.length <= 1600 &&
+    !discussing.test(text) &&
+    !externalTask.test(text) &&
+    writeCue.test(text) &&
+    (topic.test(text) ||
+      (taskContext &&
+        /(?:^|\s)(?:эт[аоуей]|е[её]|название|срок|дедлайн|приоритет)(?!\p{L})/u.test(
+          text,
+        )))
+  )
+}
+
+const taskCommandSeparator =
+  /(?:[;\n]+|\s+(?:также|и еще|а также|и)\s+)(?=\s*(?:добавь|создай|запиши|внеси|удали|отметь|перенеси|закрой|заверши|измени))/iu
+
+export function taskCommandList(query: string) {
+  const parts =
+    normalize(query).includes('"') || /[«»]/u.test(query)
+      ? query.split(/\n+/u)
+      : query.split(taskCommandSeparator)
+  if (parts.length < 2 || parts.length > 4) return undefined
+  const commands = parts.map((part) => taskCommand(part))
+  return commands.every((item) => item !== undefined) ? commands : undefined
+}
+
+const semanticFunction = {
+  name: 'propose_task_action',
+  description:
+    'Предложить одно явно запрошенное изменение личной задачи без выполнения',
+  parameters: {
+    type: 'object',
+    additionalProperties: false,
+    properties: {
+      kind: { type: 'string', enum: taskActionKinds },
+      title: { type: 'string', description: 'Название из сообщения, дословно' },
+      target: {
+        type: 'string',
+        description: 'Название существующей задачи или ссылка на неё дословно',
+      },
+      deadline: {
+        type: 'string',
+        description: 'Срок дословно из сообщения, либо без срока',
+      },
+      priority: { type: 'string', enum: ['low', 'normal', 'high'] },
+    },
+    required: ['kind'],
+  },
+}
+
+const semanticPlan = {
+  name: 'propose_task_plan',
+  description:
+    'Предложить до четырёх отдельных действий по явной просьбе пользователя',
+  parameters: {
+    type: 'object',
+    additionalProperties: false,
+    properties: {
+      actions: {
+        type: 'array',
+        minItems: 2,
+        maxItems: 4,
+        items: semanticFunction.parameters,
+      },
+    },
+    required: ['actions'],
+  },
+}
+
+export function readSemanticTaskCommand(
+  input: string,
+  choice: { name: unknown; args: unknown } | undefined,
+  now = new Date(),
+  batchItem = false,
+): Command | undefined {
+  if (choice?.name !== semanticFunction.name || externalTask.test(input))
+    return undefined
+  const args = object(choice.args)
+  const kind = taskActionKinds.find((item) => item === args.kind)
+  if (
+    !kind ||
+    Object.keys(args).some(
+      (key) =>
+        !['kind', 'title', 'target', 'deadline', 'priority'].includes(key),
+    )
+  )
+    return undefined
+  const text = normalize(input)
+  const extract = (value: unknown) => {
+    const candidate = readTaskTitle(value)
+    return candidate && text.includes(normalize(candidate))
+      ? candidate
+      : undefined
+  }
+  const title = extract(args.title)
+  const target = extract(args.target)
+  const deadline = extract(args.deadline)
+  if (
+    (args.title !== undefined && !title) ||
+    (args.target !== undefined && !target) ||
+    (args.deadline !== undefined && !deadline)
+  )
+    return undefined
+  const priority = args.priority
+  if (
+    priority !== undefined &&
+    (!isTaskPriority(priority) || !/приоритет|срочн|важн/u.test(text))
+  )
+    return undefined
+  if (
+    (kind === 'complete_task' || kind === 'delete_task') &&
+    (title || deadline || priority)
+  )
+    return undefined
+  if (kind === 'create_task' && target) return undefined
+  const due = deadline ? dueAt(deadline, now) : undefined
+  return {
+    kind,
+    target: target ?? '',
+    patch: {
+      ...(title && { title }),
+      ...(deadline && { dueAt: due }),
+      ...(isTaskPriority(priority) && { priority }),
+      ...(kind === 'complete_task' && { status: 'completed' }),
+    },
+    needsDate: Boolean(
+      deadline
+        ? due === undefined || (!batchItem && /\s(?:или|либо)\s/u.test(text))
+        : !batchItem && (dateWord.test(text) || unrecognizedDate.test(text)),
+    ),
+    needsPatch: kind === 'update_task' && !title && !deadline && !priority,
+  }
+}
+
+export function createTaskIntentResolver(
+  provider: Provider,
+  model: string,
+  batch = false,
+) {
+  return async (
+    query: string,
+    previous: PreviousTurn | undefined,
+    signal: AbortSignal,
+  ) => {
+    const clarify = previous?.metadata?.context.taskClarification
+    const request =
+      clarify && previous
+        ? previous.question.slice(0, 1200) + '\nУточнение: ' + query
+        : query
+    const choice = await provider
+      .selectFunction(
+        model,
+        batch ? [semanticFunction, semanticPlan] : [semanticFunction],
+        'Предложи действие только для запроса изменить личную учебную задачу. Для поиска, объяснения, цитаты или отказа функцию не вызывай. Значения копируй дословно, дату не вычисляй. При нехватке значения не додумывай его. Предыдущий контекст относится только к текущей переписке. Запрос: ' +
+          JSON.stringify(request),
+        AbortSignal.any([signal, AbortSignal.timeout(8_000)]),
+      )
+      .catch(() => undefined)
+    signal.throwIfAborted()
+    if (choice?.name === semanticPlan.name && batch) {
+      const args = object(choice.args)
+      if (
+        Object.keys(args).length !== 1 ||
+        !Array.isArray(args.actions) ||
+        args.actions.length < 2 ||
+        args.actions.length > 4
+      )
+        return undefined
+      const actions = args.actions.map((action) =>
+        readSemanticTaskCommand(
+          request,
+          { name: semanticFunction.name, args: action },
+          new Date(),
+          true,
+        ),
+      )
+      return actions.every((item) => item !== undefined) ? actions : undefined
+    }
+    if (hasMultipleTaskCommands(request)) return undefined
+    const action = readSemanticTaskCommand(request, choice)
+    return action ? [action] : undefined
+  }
+}
+
 type Snapshot = TaskActionValues & { id: string; updated_at: string }
 interface Proposal extends TaskAction {
   taskId?: string
   expectedVersion?: string
 }
 
-export function createTaskActionProposer(
-  url: URL,
-  key: string,
-  provider: Provider,
-  model: string,
-) {
+export function createTaskActionProposer(url: URL, key: string) {
   return async function (
     owner: string,
     token: string,
@@ -369,7 +588,10 @@ export function createTaskActionProposer(
         'Уточни дату дедлайна, например «30 ноября» или «в пятницу в 18:00».',
         'date',
       )
-    if (title !== undefined && !readTaskTitle(title))
+    if (
+      (command.kind === 'create_task' || title !== undefined) &&
+      !readTaskTitle(title)
+    )
       return clarify(
         'Введи название задачи в кавычках. Оно должно содержать от 1 до 240 символов.',
         'title',
@@ -472,35 +694,6 @@ export function createTaskActionProposer(
     )
       return { text: 'У задачи уже указаны эти значения.' }
 
-    // The provider chooses among action names. The server binds the proposal to
-    // the parsed request, a fresh authorized snapshot and its own action ID.
-    const choice = await provider
-      .selectFunction(
-        model,
-        taskActionKinds.map((name) => ({
-          name,
-          description: descriptions[name],
-          parameters: { type: 'object', properties: {}, required: [] },
-        })),
-        'Выбери действие: ' +
-          descriptions[command.kind] +
-          '. Аргументы не нужны.',
-        AbortSignal.any([signal, AbortSignal.timeout(8_000)]),
-      )
-      .catch(() => undefined)
-    signal.throwIfAborted()
-    if (
-      choice &&
-      (choice.name !== command.kind ||
-        !choice.args ||
-        typeof choice.args !== 'object' ||
-        Array.isArray(choice.args) ||
-        Object.keys(choice.args).length)
-    ) {
-      return {
-        text: 'Не удалось однозначно определить действие. Уточни, что нужно изменить.',
-      }
-    }
     const taskAction: Proposal = {
       id: randomUUID(),
       kind: command.kind,
@@ -516,7 +709,7 @@ export function createTaskActionProposer(
       metadata: {
         blocks: [],
         sources: [],
-        context: { topic: 'tasks' },
+        context: { topic: 'tasks', ...(target && { taskIds: [target.id] }) },
         taskAction,
       },
     }

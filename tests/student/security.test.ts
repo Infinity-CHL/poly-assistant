@@ -64,6 +64,7 @@ test('all migrations preserve RLS, RPC privileges and isolation of two students'
     `)
     const serviceOnly = new Set([
       'decide_assistant_task_action',
+      'decide_assistant_task_action_v2',
       'begin_assistant_turn',
       'finish_assistant_turn',
       'get_assistant_quota',

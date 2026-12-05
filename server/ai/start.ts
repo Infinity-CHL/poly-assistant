@@ -15,7 +15,10 @@ import { createAssistantServer } from './http.ts'
 import { GigaChatError, createGigaChatClient } from './providers/gigachat.ts'
 import { createKnowledgeRetrieval } from './knowledge/rag.ts'
 import { createScheduleIntelligence } from './schedule/intelligence.ts'
-import { createTaskActionProposer } from './student/task-actions.ts'
+import {
+  createTaskActionProposer,
+  createTaskIntentResolver,
+} from './student/task-actions.ts'
 import { createStudentIntelligence } from './student/intelligence.ts'
 import { createChatStore } from './store.ts'
 
@@ -28,7 +31,9 @@ async function loadDependencies() {
       ...loadGigaChatConfig(),
       maxRequestBytes: config.maxRequestBytes,
     })
-    const accessIssue = production ? productionAccessIssue(config.access, config.ownerId, process.env) : null
+    const accessIssue = production
+      ? productionAccessIssue(config.access, config.ownerId, process.env)
+      : null
     if (accessIssue) {
       console.error(accessIssue)
       return undefined
@@ -88,16 +93,19 @@ async function loadDependencies() {
       config.supabaseUrl,
       config.publishableKey,
     )
+    const taskProposalBatch =
+      process.env.ASSISTANT_TASK_PROPOSALS_V2_ENABLED === 'true'
     return {
       ...settings,
+      taskProposalBatch,
+      interpretTask: createTaskIntentResolver(
+        provider,
+        config.routing.tools.id,
+        taskProposalBatch,
+      ),
       taskActions:
         secretKey && process.env.ASSISTANT_TASK_ACTIONS_ENABLED === 'true'
-          ? createTaskActionProposer(
-              config.supabaseUrl,
-              config.publishableKey,
-              provider,
-              config.routing.tools.id,
-            )
+          ? createTaskActionProposer(config.supabaseUrl, config.publishableKey)
           : undefined,
       crossDomain: createCrossDomainTools(
         config.supabaseUrl,
@@ -120,7 +128,13 @@ async function loadDependencies() {
       ),
       retrieveKnowledge,
       store: secretKey
-        ? createChatStore({ ...settings, secretKey, recordApiTiming: process.env.ASSISTANT_USAGE_METRICS_ENABLED === 'true' })
+        ? createChatStore({
+            ...settings,
+            secretKey,
+            taskProposalBatch,
+            recordApiTiming:
+              process.env.ASSISTANT_USAGE_METRICS_ENABLED === 'true',
+          })
         : undefined,
       chat: createEngine(
         provider,

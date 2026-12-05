@@ -3,6 +3,7 @@ import type { TaskActionRequest } from '../../src/shared/lib/task-action.ts'
 import {
   object,
   readAssistantMetadata,
+  taskActionCards,
   type AssistantMetadata,
 } from '../../src/shared/lib/assistant-response.ts'
 import {
@@ -63,6 +64,7 @@ interface StoreConfig {
   supabaseUrl: URL
   secretKey: string
   recordApiTiming?: boolean
+  taskProposalBatch?: boolean
   dailyLimits: Record<AssistantRole, number>
   globalDailyLimit: number
   globalTokenLimit: number
@@ -257,15 +259,26 @@ export function createChatStore(config: StoreConfig): ChatStore {
       if (saved !== true) throw new ChatError('provider_unavailable')
     },
     async decideTaskAction(ownerId, request) {
-      const result = await rpc('decide_assistant_task_action', {
-        p_owner: ownerId,
-        p_chat: request.chatId,
-        p_answer: request.answerId,
-        p_action: request.actionId,
-        p_decision: request.decision,
-      })
+      const result = await rpc(
+        config.taskProposalBatch
+          ? 'decide_assistant_task_action_v2'
+          : 'decide_assistant_task_action',
+        {
+          p_owner: ownerId,
+          p_chat: request.chatId,
+          p_answer: request.answerId,
+          p_action: request.actionId,
+          p_decision: request.decision,
+          ...(config.taskProposalBatch && {
+            p_revised_after: request.revised ?? null,
+          }),
+        },
+      )
       const metadata = readAssistantMetadata(result)
-      if (metadata?.taskAction?.id !== request.actionId)
+      if (
+        !metadata ||
+        !taskActionCards(metadata).some((item) => item.id === request.actionId)
+      )
         throw new ChatError('storage_unavailable')
       return metadata
     },

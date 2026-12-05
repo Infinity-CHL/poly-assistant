@@ -9,6 +9,14 @@ import {
 import { taskIntent } from '../../server/ai/student/tasks.ts'
 import { createStudentIntelligence } from '../../server/ai/student/intelligence.ts'
 
+test('поиск задачи сохраняет явно заданное название и включает выполненные задачи', () => {
+  assert.deepEqual(taskIntent('найди задачу «отчёт по сетям»'), {
+    name: 'get_tasks',
+    filter: 'all',
+    search: 'отчёт по сетям',
+  })
+})
+
 function intent(query: string) {
   const result = campusIntent(query)
   assert(result)

@@ -4,10 +4,16 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import { isAccessError, readableQueryData } from '@/shared/api/query-errors'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { matchPath, useLocation, useNavigate } from 'react-router'
-import type { AssistantMetadata } from '@/shared/lib/assistant-response'
+import {
+  taskActionCards,
+  type AssistantMetadata,
+} from '@/shared/lib/assistant-response'
 import { refreshTasks } from '@/entities/task'
 import { inboxKey } from '@/entities/notification'
-import type { TaskActionDecision } from '@/shared/lib/task-action'
+import type {
+  TaskActionDecision,
+  TaskProposalChanges,
+} from '@/shared/lib/task-action'
 import { routes } from '@/shared/config/routes'
 import {
   AssistantRequestError,
@@ -333,23 +339,37 @@ export function useChat(ownerId: string, accessToken: string | undefined) {
       if (retry) void submit(retry)
     },
     regenerateId:
-      last?.role === 'assistant' && !last.metadata?.taskAction
+      last?.role === 'assistant' && !taskActionCards(last.metadata).length
         ? last.reply_to
         : null,
     decideAction: async (
       answerId: string,
       actionId: string,
       decision: TaskActionDecision,
+      revised?: TaskProposalChanges,
     ) => {
       if (!chatId) throw new AssistantRequestError('chat_not_found')
       try {
         const { metadata, action } = await decideTaskAction(
-          { chatId, answerId, actionId, decision },
+          { chatId, answerId, actionId, decision, ...(revised && { revised }) },
           accessToken,
         )
         cache.setQueryData<TranscriptMessage[]>(chatKey, (previous) =>
           previous?.map((message) =>
-            message.id === answerId ? { ...message, metadata } : message,
+            message.id === answerId
+              ? {
+                  ...message,
+                  metadata:
+                    metadata.taskActions && message.metadata?.taskActions
+                      ? {
+                          ...metadata,
+                          taskActions: message.metadata.taskActions.map(
+                            (card) => (card.id === actionId ? action : card),
+                          ),
+                        }
+                      : metadata,
+                }
+              : message,
           ),
         )
         return action

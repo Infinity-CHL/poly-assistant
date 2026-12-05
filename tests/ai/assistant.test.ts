@@ -14,6 +14,10 @@ import { test, type TestContext } from 'node:test'
 import { readEventData } from '../../src/shared/lib/event-stream.ts'
 import { boundContext, readTurn } from '../../server/ai/context.ts'
 import { createEngine } from '../../server/ai/engine.ts'
+import {
+  createTaskActionProposer,
+  createTaskIntentResolver,
+} from '../../server/ai/student/task-actions.ts'
 import { createAssistantServer } from '../../server/ai/http.ts'
 import { createSupabaseVerifier } from '../../server/ai/supabase-auth.ts'
 import { createChatStore, type ChatStore } from '../../server/ai/store.ts'
@@ -95,7 +99,13 @@ async function start(
   store: ChatStore,
   routes: Pick<
     NonNullable<Parameters<typeof createAssistantServer>[0]>,
-    'crossDomain' | 'student' | 'schedule' | 'retrieveKnowledge' | 'taskActions'
+    | 'crossDomain'
+    | 'student'
+    | 'schedule'
+    | 'retrieveKnowledge'
+    | 'taskActions'
+    | 'taskProposalBatch'
+    | 'interpretTask'
   > = {},
 ) {
   const server = createAssistantServer(
@@ -702,6 +712,77 @@ test('HTTP отделяет предложение от решения, пров
   assert.equal((await done.json()).metadata.taskAction.state, 'completed')
   assert.equal(proposals, 1)
   assert.equal(decisions, 1)
+})
+
+test('HTTP prioritizes the reported command and proposes two independently editable tasks in one model call', async (t) => {
+  const end = mockStore(async () => {})
+  let calls = 0
+  const provider = {
+    async selectFunction() {
+      calls++
+      return {
+        name: 'propose_task_plan',
+        args: {
+          actions: [
+            { kind: 'create_task', title: 'Отчёт' },
+            { kind: 'create_task', title: 'Конспект' },
+          ],
+        },
+      }
+    },
+  }
+  const post = await start(
+    t,
+    () => assert.fail('Unexpected general generation'),
+    {
+      ...end,
+      async begin(owner, turn) {
+        return {
+          ...(await end.begin(owner, turn)),
+          history: [{ role: 'user', content: turn.text ?? '' }],
+        }
+      },
+    },
+    {
+      taskProposalBatch: true,
+      taskActions: createTaskActionProposer(
+        new URL('https://example.invalid'),
+        'fixture',
+      ),
+      interpretTask: createTaskIntentResolver(provider, 'mock', true),
+      student: async () =>
+        assert.fail('Do not search instead of proposing a requested write'),
+    },
+  )
+  const original = await framesOf(
+    await post({
+      ...input,
+      text: 'Сделай задачу. Лабараторная работа 2 к следующей субботе по Сетям',
+    }),
+  )
+  const originalEnd = original.at(-1)
+  assert(originalEnd?.type === 'end')
+  assert.equal(
+    originalEnd.metadata?.taskAction?.after?.title,
+    'Лабараторная работа 2 по Сетям',
+  )
+  assert.equal(calls, 0)
+  const batch = await framesOf(
+    await post({ ...input, text: 'Запиши две задачи: Отчёт и Конспект' }),
+  )
+  const batchEnd = batch.at(-1)
+  assert(batchEnd?.type === 'end')
+  assert.deepEqual(
+    batchEnd.metadata?.taskActions?.map((card) => [
+      card.after?.title,
+      card.editable,
+    ]),
+    [
+      ['Отчёт', true],
+      ['Конспект', true],
+    ],
+  )
+  assert.equal(calls, 1)
 })
 
 test('untrusted chat text and model output cannot create an authorized action', async (t) => {
