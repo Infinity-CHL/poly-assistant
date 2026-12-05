@@ -104,6 +104,55 @@ function modified(
   }
 }
 
+test('periods-only backfill preserves the confirmed lesson IDs and rejects a different snapshot', async () => {
+  const db = await checkedDatabase()
+  try {
+    const snapshot = {
+      ...normalizeSchedule(await source.read(scope), scope.group, scope.mode),
+      provenance: 'approved' as const,
+    }
+    const original = new PgScheduleStore(db)
+    const legacy = {
+      ...snapshot,
+      lessons: snapshot.lessons.map((lesson) => ({
+        ...lesson,
+        sourcePeriod: undefined,
+      })),
+    }
+    assert.equal(
+      (await original.publish(scope, legacy, await original.start())).status,
+      'published',
+    )
+    await db.exec(
+      "update public.schedule_scope_lessons set payload=payload || jsonb_build_object('editorial', true)",
+    )
+    const ids = () =>
+      db.query<{ lesson_id: string }>(
+        'select lesson_id from public.schedule_scope_lessons order by lesson_id',
+      )
+    const before = (await ids()).rows
+    const store = new PgScheduleStore(db, true)
+    const missing = await store.publish(
+      scope,
+      { ...snapshot, lessons: snapshot.lessons.slice(1) },
+      await store.start(),
+    )
+    assert.equal(missing.code, 'period_backfill_fingerprint_mismatch')
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const updated = await store.publish(scope, snapshot, await store.start())
+      assert.equal(updated.status, 'published')
+      assert.equal(updated.added + updated.changed + updated.missing, 0)
+    }
+    assert.deepEqual((await ids()).rows, before)
+    const metadata = await db.query(
+      "select count(*)::int as n from public.schedule_scope_lessons where payload ? 'sourcePeriod' and payload->>'editorial'='true'",
+    )
+    assert.deepEqual(metadata.rows, [{ n: snapshot.lessons.length }])
+  } finally {
+    await db.close()
+  }
+})
+
 test('migration and transactional importer preserve last success, detect changes and isolate fixtures', async () => {
   const db = await checkedDatabase()
   try {
