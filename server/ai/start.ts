@@ -5,6 +5,7 @@ import {
 } from '../schedule/auto-sync.ts'
 import { createOnDemandSchedule } from '../schedule/on-demand.ts'
 import { officialArchiveSource } from '../schedule/official-archive.ts'
+import { productionAccessIssue } from './access.ts'
 import { createSupabaseVerifier } from './supabase-auth.ts'
 import { createCrossDomainTools } from './cross-domain.ts'
 import { loadAssistantConfig, loadGigaChatConfig } from './config.ts'
@@ -27,14 +28,9 @@ async function loadDependencies() {
       ...loadGigaChatConfig(),
       maxRequestBytes: config.maxRequestBytes,
     })
-    if (
-      production &&
-      config.access.mode === 'authenticated' &&
-      process.env.ASSISTANT_FREEMIUM_PUBLIC_ACCESS_APPROVED !== 'true'
-    ) {
-      console.error(
-        'Публичный режим ассистента требует отдельного подтверждения условий GigaChat.',
-      )
+    const accessIssue = production ? productionAccessIssue(config.access, config.ownerId, process.env) : null
+    if (accessIssue) {
+      console.error(accessIssue)
       return undefined
     }
     const { secretKey, ...settings } = config
