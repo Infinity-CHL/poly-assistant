@@ -1,7 +1,13 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useAuth } from '@/features/auth'
-import { adminDashboardQuery, type StaffRole } from '@/entities/staff'
+import {
+  adminDashboardQuery,
+  assignmentLogQuery,
+  type StaffRole,
+} from '@/entities/staff'
+import { CuratorAssignments } from '@/widgets/staff/curator-assignments'
+import { moscowDateLabel, moscowClock } from '@/shared/lib/student-date'
 import { isAccessError } from '@/shared/api/query-errors'
 import { Button } from '@/shared/ui/button'
 import { Input } from '@/shared/ui/fields'
@@ -30,8 +36,16 @@ export default function AdminPage() {
     ...adminDashboardQuery(owner, filter.search, filter.role, filter.page),
     enabled: Boolean(owner),
   })
+  const [managed, setManaged] = useState<{
+    id: string
+    name: string | null
+  } | null>(null)
   const accessDenied = isAccessError(dashboard.error)
   const data = dashboard.isError ? undefined : dashboard.data
+  const log = useQuery({
+    ...assignmentLogQuery(owner),
+    enabled: Boolean(data && owner),
+  })
 
   return (
     <>
@@ -115,6 +129,14 @@ export default function AdminPage() {
                         )}
                       </div>
                       <p className="text-sm">{roles[account.role]}</p>
+                      {account.role !== 'admin' && (
+                        <Button
+                          variant="ghost"
+                          onClick={() => setManaged(account)}
+                        >
+                          Назначения
+                        </Button>
+                      )}
                     </Card>
                   </li>
                 ))}
@@ -153,6 +175,49 @@ export default function AdminPage() {
                 Дальше
               </Button>
             </nav>
+          )}
+        </section>
+      )}
+      {!accessDenied && managed && (
+        <CuratorAssignments
+          key={managed.id}
+          owner={owner}
+          account={managed}
+          onClose={() => setManaged(null)}
+        />
+      )}
+      {data && (
+        <section aria-labelledby="staff-actions" className="space-y-2">
+          <h2 id="staff-actions" className="text-h2 font-semibold">
+            Журнал назначений
+          </h2>
+          {log.isPending && <LoadingState />}
+          {log.isError && (
+            <ErrorState
+              message="Не удалось загрузить журнал."
+              retry={() => void log.refetch()}
+            />
+          )}
+          {log.data?.length === 0 && <p>Действий пока нет.</p>}
+          {!!log.data?.length && (
+            <ul className="space-y-2">
+              {log.data.map((item) => (
+                <li key={item.id} className="wrap-anywhere">
+                  <span>
+                    {item.assigned ? 'Назначение' : 'Отзыв назначения'} ·{' '}
+                    {item.curator ?? 'Пользователь'}{' '}
+                    {item.group_code && '· ' + item.group_code}
+                  </span>
+                  <time
+                    dateTime={item.happened_at}
+                    className="block text-sm text-muted-foreground"
+                  >
+                    {moscowDateLabel(new Date(item.happened_at))},{' '}
+                    {moscowClock(item.happened_at)}
+                  </time>
+                </li>
+              ))}
+            </ul>
           )}
         </section>
       )}

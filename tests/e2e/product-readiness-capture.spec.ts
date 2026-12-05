@@ -40,6 +40,9 @@ for (const theme of ['light', 'dark']) {
         },
       }),
     )
+    await page.route('**/rest/v1/rpc/get_admin_assignment_log', (route) =>
+      route.fulfill({ json: [] }),
+    )
     await page.route('**/rest/v1/rpc/get_curator_groups', (route) =>
       route.fulfill({ json: [{ id: group, code: '261-322' }] }),
     )

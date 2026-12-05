@@ -1151,6 +1151,9 @@ export type Database = {
       }
       get_push_topics: { Args: { p_endpoint: string }; Returns: string[] | null }
       remove_push_device: { Args: { p_owner: string; p_endpoint: string }; Returns: undefined }
+      set_curator_assignment: { Args: { p_request: string; p_curator: string; p_group: string; p_assigned: boolean }; Returns: undefined }
+      get_admin_curator_assignments: { Args: { p_curator: string }; Returns: { id: string; code: string }[] }
+      get_admin_assignment_log: { Args: never; Returns: { id: string; curator: string | null; group_code: string | null; assigned: boolean; happened_at: string }[] }
       refresh_student_notifications: { Args: never; Returns: number }
     }
     Enums: {

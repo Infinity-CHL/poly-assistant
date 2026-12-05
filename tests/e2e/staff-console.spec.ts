@@ -82,6 +82,73 @@ test('a curator sees an assigned group, Moscow times and the minimal roster', as
   await expect(page.getByText('Тестовое занятие')).toBeVisible()
 })
 
+test('assignments require confirmation and refresh the admin view', async ({
+  qa,
+  page,
+}) => {
+  await qa.useSession()
+  const group = '33333333-3333-4333-8333-333333333333'
+  const student = '22222222-2222-4222-8222-222222222222'
+  const actions: boolean[] = []
+  await page.route('**/rest/v1/academic_groups?**', (route) =>
+    route.fulfill({ json: [{ id: group, code: '261-322' }] }),
+  )
+  await page.route('**/rest/v1/rpc/get_admin_dashboard', (route) =>
+    route.fulfill({
+      json: {
+        users: 2,
+        groups: 1,
+        campuses: 2,
+        documents: 10,
+        hasMore: false,
+        accounts: [
+          {
+            id: student,
+            display_name: 'Тестовый куратор',
+            group_code: null,
+            role: 'curator',
+          },
+        ],
+      },
+    }),
+  )
+  await page.route('**/rest/v1/rpc/get_admin_assignment_log', (route) =>
+    route.fulfill({ json: [] }),
+  )
+  await page.route('**/rest/v1/rpc/get_admin_curator_assignments', (route) =>
+    route.fulfill({
+      json: actions.at(-1) ? [{ id: group, code: '261-322' }] : [],
+    }),
+  )
+  await page.route('**/rest/v1/rpc/set_curator_assignment', (route) => {
+    const input = route.request().postDataJSON()
+    expect(input.p_curator).toBe(student)
+    expect(input.p_group).toBe(group)
+    actions.push(input.p_assigned)
+    return route.fulfill({ status: 204 })
+  })
+  await page.setViewportSize({ width: 390, height: 900 })
+  await page.goto('/admin')
+  await page.getByRole('button', { name: 'Назначения' }).click()
+  await page.getByRole('textbox', { name: 'Номер группы' }).fill('261-322')
+  await page.getByRole('button', { name: 'Назначить', exact: true }).click()
+  const confirm = page.getByRole('dialog', { name: 'Подтвердить назначение?' })
+  await expect(confirm).toBeVisible()
+  expect(actions).toEqual([])
+  await confirm
+    .getByRole('button', { name: 'Подтвердить', exact: true })
+    .click()
+  const remove = page.getByRole('button', { name: 'Снять назначение 261-322' })
+  await expect(remove).toBeVisible()
+  await remove.click()
+  await page
+    .getByRole('dialog', { name: 'Снять назначение?' })
+    .getByRole('button', { name: 'Подтвердить', exact: true })
+    .click()
+  await expect(remove).toHaveCount(0)
+  expect(actions).toEqual([true, false])
+})
+
 for (const theme of ['light', 'dark']) {
   test(
     'the administration console loads and filters accounts in ' + theme,
@@ -117,6 +184,9 @@ for (const theme of ['light', 'dark']) {
           },
         })
       })
+      await page.route('**/rest/v1/rpc/get_admin_assignment_log', (route) =>
+        route.fulfill({ json: [] }),
+      )
       await page.goto('/admin')
       await expect(page.getByText('Студент тестовой группы')).toBeVisible()
       await expect

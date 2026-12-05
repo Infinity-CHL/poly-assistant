@@ -86,6 +86,9 @@ test('all migrations preserve RLS, RPC privileges and isolation of two students'
           'get_admin_dashboard',
           'get_curator_groups',
           'get_curator_group_day',
+          'set_curator_assignment',
+          'get_admin_curator_assignments',
+          'get_admin_assignment_log',
           'save_push_device',
           'get_push_topics',
           'remove_push_device',
@@ -249,6 +252,44 @@ test('all migrations preserve RLS, RPC privileges and isolation of two students'
       "insert into public.academic_groups (id,code) values ($1,'261-322'),($2,'262-611')",
       [groupA, groupB],
     )
+    await db.exec('set role authenticated')
+    const requestId = '77777777-7777-4777-8777-777777777777'
+    const assignment = 'select public.set_curator_assignment($1,$2,$3,$4)'
+    const assignedGroups =
+      'select * from public.get_admin_curator_assignments($1)'
+    const journal =
+      'select group_code,assigned from public.get_admin_assignment_log()'
+    await db.query(assignment, [requestId, b, groupA, true])
+    await db.query(assignment, [requestId, b, groupA, true])
+    await assert.rejects(
+      db.query(assignment, [requestId, b, groupB, true]),
+      /invalid_curator_assignment/,
+    )
+    await assert.rejects(
+      db.query(assignment, [requestId, a, groupB, true]),
+      /invalid_curator_assignment/,
+    )
+    assert.deepEqual((await db.query(journal)).rows, [
+      { group_code: '261-322', assigned: true },
+    ])
+    assert.deepEqual((await db.query(assignedGroups, [b])).rows, [
+      { id: groupA, code: '261-322' },
+    ])
+    await db.query("select set_config('request.jwt.claim.sub',$1,false)", [b])
+    await assert.rejects(
+      db.query(assignment, [requestId, b, groupB, true]),
+      /admin_access_required/,
+    )
+    await assert.rejects(db.query(journal), /admin_access_required/)
+    await db.query("select set_config('request.jwt.claim.sub',$1,false)", [a])
+    await db.query(assignment, [
+      '88888888-8888-4888-8888-888888888888',
+      b,
+      groupA,
+      false,
+    ])
+    assert.deepEqual((await db.query(assignedGroups, [b])).rows, [])
+    await db.exec('reset role')
     for (const [owner, group, name] of [
       [a, groupA, 'Альфа'],
       [b, groupB, 'Бета'],
