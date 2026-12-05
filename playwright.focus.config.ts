@@ -13,6 +13,7 @@ export default defineConfig({
     '**/chat-layout.spec.ts',
     '**/staff-console.spec.ts',
     '**/push-settings.spec.ts',
+    '**/welcome.spec.ts',
   ],
   outputDir: 'test-results/mobile-focus',
   reporter: 'list',

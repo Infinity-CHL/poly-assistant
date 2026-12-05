@@ -65,9 +65,9 @@ export default defineConfig(({ command, mode }) => {
           order: 'pre',
           handler(html) {
             return html
-              .replace('__POLY_NAME__', brand.fullName)
+              .replaceAll('__POLY_NAME__', brand.fullName)
               .replace('__POLY_SHORT_NAME__', brand.shortName)
-              .replace('__POLY_DESCRIPTION__', brand.tagline)
+              .replaceAll('__POLY_DESCRIPTION__', brand.tagline)
               .replace('__POLY_THEME_COLOR__', themeColors.light)
               .replace('/* POLY_THEME_BOOTSTRAP */', themeBootstrap())
           },
