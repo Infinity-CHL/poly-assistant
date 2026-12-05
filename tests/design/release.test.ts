@@ -19,6 +19,8 @@ import {
   backendChanged,
   migrationPlan,
   previewMigrations,
+  poolerHost,
+  reconcileMigrations,
   projectRef,
   readCandidate,
   versionIsCurrent,
@@ -57,7 +59,13 @@ test('Supabase release workdir resolves Auth templates and contains only approve
     const actual = readdirSync(join(target, 'migrations')).sort()
     assert.deepEqual(actual, plan.staged)
     assert.deepEqual(eligible, plan.eligible)
-    assert.ok(!actual.includes('20261204100000_account_integrity.sql'))
+    const archived = '20261204100000_account_integrity.sql'
+    assert.ok(actual.includes(archived))
+    assert.ok(!eligible.includes(archived))
+    assert.deepEqual(
+      readFileSync(join(target, 'migrations', archived)),
+      readFileSync(join('supabase/migrations', archived)),
+    )
     return workdir
   })
   assert.equal(existsSync(directory), false)
@@ -140,12 +148,13 @@ test('interrupted releases resume by revision and publish one notice after smoke
 })
 
 test('migration policy only admits reviewed SQL for the production project', () => {
-  const { staged, eligible } = migrationPlan()
+  const { staged, eligible, applied } = migrationPlan()
   assert.deepEqual(eligible, [
     '20261201090000_release_updates.sql',
     '20261201100000_profile_avatars.sql',
   ])
-  assert.deepEqual(staged.slice(-2), eligible)
+  assert.deepEqual(applied, ['20261204100000_account_integrity.sql'])
+  assert.deepEqual(staged.slice(-3), [...eligible, ...applied])
   const output = (names: string[], project_ref = projectRef) =>
     JSON.stringify({
       dryRun: true,
@@ -156,6 +165,10 @@ test('migration policy only admits reviewed SQL for the production project', () 
     })
   assert.deepEqual(previewMigrations(output(eligible), eligible), eligible)
   assert.deepEqual(previewMigrations(output([]), eligible), [])
+  assert.throws(
+    () => previewMigrations(output(applied), eligible),
+    /unapproved production migrations/,
+  )
   assert.deepEqual(
     previewMigrations(
       JSON.stringify({
@@ -174,6 +187,62 @@ test('migration policy only admits reviewed SQL for the production project', () 
     previewMigrations(output(['20261201110000_unreviewed.sql']), eligible),
   )
   assert.throws(() => previewMigrations(output([], 'wrong-project'), eligible))
+})
+
+test('isolated release reconciles applied-only history before deployment or notification', async () => {
+  const historical = '20261204100000_account_integrity.sql'
+  const { staged } = migrationPlan()
+  for (const alreadyApplied of [true, false]) {
+    const history = new Set(staged)
+    if (!alreadyApplied) history.delete(historical)
+    let dryRuns = 0
+    const calls: string[] = []
+    const mock = Object.fromEntries(
+      operations.map((name) => [
+        name,
+        async () => {
+          calls.push(name)
+          return 'isolated'
+        },
+      ]),
+    ) as unknown as ReleaseOperations
+    mock.migrate = async () => {
+      calls.push('migrate')
+      return withSupabaseWorkdir((directory, approved) => {
+        const files = readdirSync(join(directory, 'supabase', 'migrations'))
+        return reconcileMigrations(
+          () => {
+            dryRuns++
+            if ([...history].some((file) => !files.includes(file)))
+              throw new Error('DbPushMissingLocalError')
+            return JSON.stringify({
+              dryRun: true,
+              migrations: files.filter((file) => !history.has(file)),
+              seeds: [],
+              roles: [],
+              target: { kind: 'db-url', host: poolerHost, port: 5432 },
+            })
+          },
+          () => assert.fail('The historical migration must never reach apply'),
+          approved,
+          true,
+        )
+      })
+    }
+
+    if (alreadyApplied) {
+      await runRelease(mock, () => undefined)
+      assert.deepEqual(calls, operations)
+      assert.equal(dryRuns, 2)
+    } else {
+      await assert.rejects(
+        runRelease(mock, () => undefined),
+        /unapproved production migrations/,
+      )
+      assert.deepEqual(calls, ['inspect', 'stageFrontend', 'migrate'])
+      assert.equal(dryRuns, 1)
+    }
+  }
 })
 
 test('candidate, lockfile, SemVer ordering and backend change detection agree', () => {

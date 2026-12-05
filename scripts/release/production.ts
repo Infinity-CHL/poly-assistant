@@ -5,7 +5,7 @@ import { checkArtifacts } from './artifact-check.ts'
 import {
   backendChanged,
   poolerHost,
-  previewMigrations,
+  reconcileMigrations,
   projectRef,
   readCandidate,
   versionIsCurrent,
@@ -457,8 +457,8 @@ async function main() {
             'json',
           ]
 
-          const preview = () =>
-            previewMigrations(
+          return reconcileMigrations(
+            () =>
               command(
                 'node_modules/.bin/supabase',
                 [...cli, '--dry-run'],
@@ -466,25 +466,17 @@ async function main() {
                 120_000,
                 'Supabase CLI dry-run',
               ),
-              eligible,
-              true,
-            )
-
-          const pending = preview()
-
-          if (pending.length)
-            command(
-              'node_modules/.bin/supabase',
-              [...cli, '--yes'],
-              supabaseEnv,
-              180_000,
-              'Supabase CLI apply migrations',
-            )
-
-          if (preview().length)
-            throw new Error('Migration history did not converge')
-
-          return pending
+            () =>
+              command(
+                'node_modules/.bin/supabase',
+                [...cli, '--yes'],
+                supabaseEnv,
+                180_000,
+                'Supabase CLI apply migrations',
+              ),
+            eligible,
+            true,
+          )
         })
       },
       async deployBackend() {
