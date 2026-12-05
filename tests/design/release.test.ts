@@ -150,12 +150,13 @@ test('interrupted releases resume by revision and publish one notice after smoke
 
 test('migration policy only admits reviewed SQL for the production project', () => {
   const { staged, eligible, applied } = migrationPlan()
-  assert.deepEqual(eligible, [
+  assert.deepEqual(eligible, [])
+  assert.deepEqual(applied, [
     '20261201090000_release_updates.sql',
     '20261201100000_profile_avatars.sql',
+    '20261204100000_account_integrity.sql',
   ])
-  assert.deepEqual(applied, ['20261204100000_account_integrity.sql'])
-  assert.deepEqual(staged.slice(-3), [...eligible, ...applied])
+  assert.deepEqual(staged.slice(-3), applied)
   const output = (names: string[], project_ref = projectRef) =>
     JSON.stringify({
       dryRun: true,
@@ -164,12 +165,7 @@ test('migration policy only admits reviewed SQL for the production project', () 
       roles: [],
       target: { project_ref, environment: 'production' },
     })
-  assert.deepEqual(previewMigrations(output(eligible), eligible), eligible)
   assert.deepEqual(previewMigrations(output([]), eligible), [])
-  assert.throws(
-    () => previewMigrations(output(applied), eligible),
-    /unapproved production migrations/,
-  )
   assert.deepEqual(
     previewMigrations(
       JSON.stringify({
@@ -181,8 +177,14 @@ test('migration policy only admits reviewed SQL for the production project', () 
     ),
     [],
   )
+  for (const migration of applied) {
+    assert.throws(
+      () => previewMigrations(output([migration]), eligible),
+      /unapproved production migrations/,
+    )
+  }
   assert.throws(() =>
-    previewMigrations(output([...eligible, ...eligible]), eligible),
+    previewMigrations(output([applied[0]!, applied[0]!]), applied),
   )
   assert.throws(() =>
     previewMigrations(output(['20261201110000_unreviewed.sql']), eligible),

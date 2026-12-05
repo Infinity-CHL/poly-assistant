@@ -1,10 +1,9 @@
 {
   "baselineThrough": "20261130130000",
-  "eligible": {
-    "20261201090000_release_updates.sql": "1e3ffed7e84ae13ee18fcf50b3778245cf4e33272b47e770535195d0d457e773",
-    "20261201100000_profile_avatars.sql": "be3377c398cf4d0792c01ee558107995c3afef8365a83db22b52fbb6b2ffee5c"
-  },
+  "eligible": {},
   "applied": {
+    "20261201090000_release_updates.sql": "1e3ffed7e84ae13ee18fcf50b3778245cf4e33272b47e770535195d0d457e773",
+    "20261201100000_profile_avatars.sql": "be3377c398cf4d0792c01ee558107995c3afef8365a83db22b52fbb6b2ffee5c",
     "20261204100000_account_integrity.sql": "7f75d8e96fa6a481f495ab6deaa0d8f0e36998ba6578bf111f0ddaf27a5348e5"
   },
   "deferred": []
