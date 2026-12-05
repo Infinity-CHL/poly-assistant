@@ -26,17 +26,49 @@ test('tap keeps destination focus without painting the whole content; keyboard r
   await schedule.press('Enter')
   await expect(page).toHaveURL(/\/schedule/)
   await expect(main).toBeFocused()
-  await expect(main).toHaveCSS('outline-style', 'solid')
+  await expect(main).toHaveCSS('outline-style', 'none')
+  expect(
+    await main.evaluate((node) => getComputedStyle(node, '::before').content),
+  ).not.toBe('none')
 
   await tasks.tap()
   await expect(page).toHaveURL(/\/tasks/)
   await expect(main).toBeFocused()
   await expect(main).toHaveCSS('outline-style', 'none')
+  expect(
+    await main.evaluate((node) => getComputedStyle(node, '::before').content),
+  ).toBe('none')
 
   await schedule.press('Enter')
   await expect(page).toHaveURL(/\/schedule/)
   await expect(main).toBeFocused()
-  await expect(main).toHaveCSS('outline-style', 'solid')
+  await expect(main).toHaveCSS('outline-style', 'none')
+  expect(
+    await main.evaluate((node) => getComputedStyle(node, '::before').content),
+  ).not.toBe('none')
+})
+
+test.describe('desktop pointer', () => {
+  test.use({
+    hasTouch: false,
+    isMobile: false,
+    viewport: { width: 1440, height: 900 },
+  })
+  test('the route surface never gets a full outline on desktop', async ({
+    qa,
+    page,
+  }) => {
+    await qa.useSession()
+    await page.goto('/assistant')
+    const schedule = page
+      .getByRole('link', { name: 'Пары', exact: true })
+      .filter({ visible: true })
+    await schedule.click()
+    await expect(page.getByRole('main')).toBeFocused()
+    await expect(page.getByRole('main')).toHaveCSS('outline-style', 'none')
+    await page.keyboard.press('Tab')
+    await expect(page.locator(':focus-visible')).toBeVisible()
+  })
 })
 
 test('composer touch keeps editing feedback and keyboard outlines stay inside the control', async ({
