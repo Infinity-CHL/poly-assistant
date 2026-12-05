@@ -1138,6 +1138,10 @@ export type Database = {
       }
     }
     Functions: {
+      get_admin_dashboard: {
+        Args: { p_query: string; p_role: string; p_page: number }
+        Returns: Json
+      }
       refresh_student_notifications: { Args: never; Returns: number }
     }
     Enums: {

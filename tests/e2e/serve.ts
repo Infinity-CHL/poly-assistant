@@ -31,6 +31,7 @@ try {
         ASSISTANT_PORT: '8787',
         VITE_SUPABASE_URL: origin,
         VITE_ASSISTANT_API_URL: '',
+        VITE_STAFF_CONSOLE_ENABLED: 'true',
         VITE_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_poly_fixture_only',
       },
       stdio: 'inherit',

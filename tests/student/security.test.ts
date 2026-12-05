@@ -79,7 +79,11 @@ test('all migrations preserve RLS, RPC privileges and isolation of two students'
         name,
       )
       assert.equal(anon, false, name)
-      assert.equal(member, name === 'refresh_student_notifications', name)
+      assert.equal(
+        member,
+        ['refresh_student_notifications', 'get_admin_dashboard'].includes(name),
+        name,
+      )
       assert.equal(service, serviceOnly.has(name), name)
     }
 
@@ -194,7 +198,40 @@ test('all migrations preserve RLS, RPC privileges and isolation of two students'
       "select has_any_column_privilege('authenticated','public.chat_messages','insert') as allowed",
     )
     assert.deepEqual(writes.rows, [{ allowed: false }])
+    const dashboard =
+      "select public.get_admin_dashboard('', 'student', 0) as data"
+    await assert.rejects(db.query(dashboard), /admin_access_required/)
+    await assert.rejects(
+      db.query("insert into app_private.staff_roles values ($1,'admin')", [b]),
+      /permission denied/,
+    )
+    await db.exec('reset role')
+    await db.query("insert into app_private.staff_roles values ($1,'admin')", [
+      a,
+    ])
+    await db.exec('set role authenticated')
+    await db.query("select set_config('request.jwt.claim.sub',$1,false)", [a])
+    const result = await db.query<{
+      data: { users: number; accounts: Record<string, unknown>[] }
+    }>(dashboard)
+    assert.equal(result.rows[0]?.data.users, 2)
+    assert.deepEqual(result.rows[0]?.data.accounts, [
+      { id: b, display_name: 'New name', group_code: null, role: 'student' },
+    ])
+    await assert.rejects(
+      db.query("select public.get_admin_dashboard('', 'student', -1)"),
+      /invalid_admin_filter/,
+    )
+    assert.deepEqual(
+      (await db.query('select owner_id from public.chats')).rows,
+      [{ owner_id: a }],
+    )
+    assert.deepEqual(
+      (await db.query('select owner_id from public.tasks')).rows,
+      [{ owner_id: a }],
+    )
     await db.exec('reset role; set role anon')
+    await assert.rejects(db.query(dashboard), /permission denied/)
     for (const { table, ownerColumn } of surfaces)
       await assert.rejects(
         db.query('select ' + ownerColumn + ' from public.' + table),
