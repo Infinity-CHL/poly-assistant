@@ -1,21 +1,21 @@
 {
   "baselineThrough": "20261130130000",
-  "eligible": {},
+  "eligible": {
+    "20261205100000_staff_console.sql": "ae2716ce2baf3229b820f310809a4ccafad704658a020c230b909438cd4b09d8",
+    "20261205110000_curator_workspace.sql": "78efabad830ad7d46fd7309fb2ab7ccecbf9555f112e7d28f7aab46ecb98b8c6",
+    "20261205120000_push_devices.sql": "13f6d804d16ea9ff395745767a6dcf0cfa10600e737a9e8ae18e3764a7217f7b",
+    "20261205130000_schedule_occurrence_periods.sql": "9e14ea9590b8b38bbbe3b3f93726398fd57b032d761481a0180e85e1e583afe3",
+    "20261205140000_staff_assignments.sql": "c421e737fcbb82fade1542c42df95a9e8733b5da7256affc51de38d22b2cd56a",
+    "20261205150000_product_activity.sql": "fdbed1f15e8c3287e4435b91b40d49d689e7fc06c4345fa21e675f4cf4011ab3",
+    "20261205160000_product_feedback.sql": "4685164796f21af696eb752262b3d752462a0c9c529cb224eb66c8279ce03511",
+    "20261205170000_group_drafts.sql": "bba380729342420eb9b33192a945b89e82bc3d42648e88793ca9151c39fefc77",
+    "20261205180000_staff_operations.sql": "3881a7deb77d4d4ddbb2086055751b6e47ce2264b69f25f894de554f6822d87b",
+    "20261205190000_knowledge_draft_revisions.sql": "7767b75ceed7e9f931e3633453c73f94962c9c070c381785d5f227d2609b0281"
+  },
   "applied": {
     "20261201090000_release_updates.sql": "1e3ffed7e84ae13ee18fcf50b3778245cf4e33272b47e770535195d0d457e773",
     "20261201100000_profile_avatars.sql": "be3377c398cf4d0792c01ee558107995c3afef8365a83db22b52fbb6b2ffee5c",
     "20261204100000_account_integrity.sql": "7f75d8e96fa6a481f495ab6deaa0d8f0e36998ba6578bf111f0ddaf27a5348e5"
   },
-  "deferred": [
-    "20261205100000_staff_console.sql",
-    "20261205110000_curator_workspace.sql",
-    "20261205120000_push_devices.sql",
-    "20261205130000_schedule_occurrence_periods.sql",
-    "20261205140000_staff_assignments.sql",
-    "20261205150000_product_activity.sql",
-    "20261205160000_product_feedback.sql",
-    "20261205170000_group_drafts.sql",
-    "20261205180000_staff_operations.sql",
-    "20261205190000_knowledge_draft_revisions.sql"
-  ]
+  "deferred": []
 }

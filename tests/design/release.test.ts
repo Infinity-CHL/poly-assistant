@@ -150,13 +150,27 @@ test('interrupted releases resume by revision and publish one notice after smoke
 
 test('migration policy only admits reviewed SQL for the production project', () => {
   const { staged, eligible, applied } = migrationPlan()
-  assert.deepEqual(eligible, [])
+  assert.deepEqual(eligible, [
+    '20261205100000_staff_console.sql',
+    '20261205110000_curator_workspace.sql',
+    '20261205120000_push_devices.sql',
+    '20261205130000_schedule_occurrence_periods.sql',
+    '20261205140000_staff_assignments.sql',
+    '20261205150000_product_activity.sql',
+    '20261205160000_product_feedback.sql',
+    '20261205170000_group_drafts.sql',
+    '20261205180000_staff_operations.sql',
+    '20261205190000_knowledge_draft_revisions.sql',
+  ])
   assert.deepEqual(applied, [
     '20261201090000_release_updates.sql',
     '20261201100000_profile_avatars.sql',
     '20261204100000_account_integrity.sql',
   ])
-  assert.deepEqual(staged.slice(-3), applied)
+  assert.deepEqual(staged.slice(-(applied.length + eligible.length)), [
+    ...applied,
+    ...eligible,
+  ])
   const output = (names: string[], project_ref = projectRef) =>
     JSON.stringify({
       dryRun: true,
@@ -166,6 +180,7 @@ test('migration policy only admits reviewed SQL for the production project', () 
       target: { project_ref, environment: 'production' },
     })
   assert.deepEqual(previewMigrations(output([]), eligible), [])
+  assert.deepEqual(previewMigrations(output(eligible), eligible), eligible)
   assert.deepEqual(
     previewMigrations(
       JSON.stringify({
@@ -194,9 +209,10 @@ test('migration policy only admits reviewed SQL for the production project', () 
 
 test('isolated release reconciles applied-only history before deployment or notification', async () => {
   const historical = '20261204100000_account_integrity.sql'
-  const { staged } = migrationPlan()
+  const { staged, eligible } = migrationPlan()
   for (const alreadyApplied of [true, false]) {
-    const history = new Set(staged)
+    const history = new Set(staged.filter((file) => !eligible.includes(file)))
+    let applications = 0
     if (!alreadyApplied) history.delete(historical)
     let dryRuns = 0
     const calls: string[] = []
@@ -226,7 +242,11 @@ test('isolated release reconciles applied-only history before deployment or noti
               target: { kind: 'db-url', host: poolerHost, port: 5432 },
             })
           },
-          () => assert.fail('The historical migration must never reach apply'),
+          () => {
+            applications++
+            assert.ok(history.has(historical))
+            for (const migration of approved) history.add(migration)
+          },
           approved,
           true,
         )
@@ -237,6 +257,7 @@ test('isolated release reconciles applied-only history before deployment or noti
       await runRelease(mock, () => undefined)
       assert.deepEqual(calls, operations)
       assert.equal(dryRuns, 2)
+      assert.equal(applications, eligible.length ? 1 : 0)
     } else {
       await assert.rejects(
         runRelease(mock, () => undefined),
@@ -244,6 +265,7 @@ test('isolated release reconciles applied-only history before deployment or noti
       )
       assert.deepEqual(calls, ['inspect', 'stageFrontend', 'migrate'])
       assert.equal(dryRuns, 1)
+      assert.equal(applications, 0)
     }
   }
 })
