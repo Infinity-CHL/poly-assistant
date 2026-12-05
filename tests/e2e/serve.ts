@@ -32,6 +32,11 @@ try {
         VITE_SUPABASE_URL: origin,
         VITE_ASSISTANT_API_URL: '',
         VITE_STAFF_CONSOLE_ENABLED: 'true',
+        VITE_WEB_PUSH_ENABLED: 'true',
+        VITE_WEB_PUSH_PUBLIC_KEY: Buffer.concat([
+          Buffer.from([4]),
+          Buffer.alloc(64),
+        ]).toString('base64url'),
         VITE_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_poly_fixture_only',
       },
       stdio: 'inherit',

@@ -1,3 +1,5 @@
+import { useAuth } from '@/features/auth'
+import { PushSettings } from '@/features/push-settings'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { useLocation } from 'react-router'
 import { AccessibilitySettings } from '@/widgets/accessibility-settings'
@@ -108,6 +110,7 @@ const themeNames = {
 } as const
 const enabled = (value: boolean) => (value ? 'Включено' : 'Выключено')
 export default function SettingsPage() {
+  const owner = useAuth().user?.id
   const { preferences, mode, setPreferences } = useTheme()
   const { hash, key } = useLocation()
   const section = hash.slice(1) as keyof typeof sectionTitles
@@ -152,6 +155,7 @@ export default function SettingsPage() {
               setPreferences({ notificationBadge })
             }
           />
+          {import.meta.env.VITE_WEB_PUSH_ENABLED === 'true' && owner && <PushSettings key={owner} owner={owner} />}
         </Card>
       ),
       installation: (

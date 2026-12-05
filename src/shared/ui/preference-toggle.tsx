@@ -9,7 +9,7 @@ export function PreferenceToggle({
   icon,
 }: {
   title: string
-  description: string
+  description?: string
   checked: boolean
   onChange: (checked: boolean) => void
   icon?: IconName
@@ -21,7 +21,7 @@ export function PreferenceToggle({
       role="switch"
       aria-checked={checked}
       aria-labelledby={id + '-title'}
-      aria-describedby={id + '-description'}
+      aria-describedby={description ? id + '-description' : undefined}
       onClick={() => onChange(!checked)}
       className="motion-item flex min-h-11 w-full min-w-0 cursor-pointer items-center gap-2 rounded-md p-2 text-left hover:bg-muted"
     >
@@ -32,12 +32,14 @@ export function PreferenceToggle({
         <span id={id + '-title'} className="block text-sm font-semibold">
           {title}
         </span>
-        <span
-          id={id + '-description'}
-          className="block text-xs text-muted-foreground"
-        >
-          {description}
-        </span>
+        {description && (
+          <span
+            id={id + '-description'}
+            className="block text-xs text-muted-foreground"
+          >
+            {description}
+          </span>
+        )}
       </span>
       <span aria-hidden="true" className="preference-track">
         <span />

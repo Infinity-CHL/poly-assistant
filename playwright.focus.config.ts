@@ -12,6 +12,7 @@ export default defineConfig({
     '**/schedule-2.0.spec.ts',
     '**/chat-layout.spec.ts',
     '**/staff-console.spec.ts',
+    '**/push-settings.spec.ts',
   ],
   outputDir: 'test-results/mobile-focus',
   reporter: 'list',

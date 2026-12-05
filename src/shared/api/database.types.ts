@@ -1144,6 +1144,12 @@ export type Database = {
       }
       get_curator_groups: { Args: never; Returns: { id: string; code: string }[] }
       get_curator_group_day: { Args: { p_group: string; p_day: string }; Returns: Json }
+      save_push_device: {
+        Args: { p_owner: string; p_endpoint: string; p_p256dh: string; p_auth_secret: string; p_topics: string[] }
+        Returns: undefined
+      }
+      get_push_topics: { Args: { p_endpoint: string }; Returns: string[] | null }
+      remove_push_device: { Args: { p_owner: string; p_endpoint: string }; Returns: undefined }
       refresh_student_notifications: { Args: never; Returns: number }
     }
     Enums: {

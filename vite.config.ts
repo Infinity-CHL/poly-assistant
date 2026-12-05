@@ -115,6 +115,9 @@ export default defineConfig(({ command, mode }) => {
             /\/[^/]+\.[^/]+$/,
           ],
           runtimeCaching: [],
+          ...(process.env.VITE_WEB_PUSH_ENABLED === 'true' || loadEnv(mode, process.cwd(), 'VITE_WEB_PUSH_ENABLED').VITE_WEB_PUSH_ENABLED === 'true'
+            ? { importScripts: ['/poly-push.js'] }
+            : {}),
         },
       }),
     ],

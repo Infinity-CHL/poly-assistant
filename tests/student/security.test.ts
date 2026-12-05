@@ -86,6 +86,9 @@ test('all migrations preserve RLS, RPC privileges and isolation of two students'
           'get_admin_dashboard',
           'get_curator_groups',
           'get_curator_group_day',
+          'save_push_device',
+          'get_push_topics',
+          'remove_push_device',
         ].includes(name),
         name,
       )
@@ -301,7 +304,50 @@ test('all migrations preserve RLS, RPC privileges and isolation of two students'
       )
       await assert.rejects(db.query(dashboard), /admin_access_required/)
     }
+    const endpoint = 'https://fcm.googleapis.com/fcm/send/fixture-device'
+    const savePush = 'select public.save_push_device($1,$2,$3,$4,$5)'
+    const pushArgs = [b, endpoint, 'A'.repeat(87), 'B'.repeat(22), ['tasks']]
+    await db.query(savePush, pushArgs)
+    await assert.rejects(
+      db.query(savePush, [a, ...pushArgs.slice(1)]),
+      /push_device_access_required/,
+    )
+    await assert.rejects(
+      db.query(savePush, [
+        b,
+        'https://not-supported.invalid/fcm/send/device',
+        ...pushArgs.slice(2),
+      ]),
+      /check constraint/,
+    )
+    await assert.rejects(
+      db.query('select * from app_private.push_devices'),
+      /permission denied/,
+    )
+    const getTopics = 'select public.get_push_topics($1) as topics'
+    const removePush = 'select public.remove_push_device($1,$2)'
+    assert.deepEqual((await db.query(getTopics, [endpoint])).rows, [
+      { topics: ['tasks'] },
+    ])
+    await db.query("select set_config('request.jwt.claim.sub',$1,false)", [a])
+    assert.deepEqual((await db.query(getTopics, [endpoint])).rows, [
+      { topics: null },
+    ])
+    await assert.rejects(
+      db.query(savePush, [a, ...pushArgs.slice(1)]),
+      /push_device_access_required/,
+    )
+    await db.query(removePush, [a, endpoint])
+    await db.query("select set_config('request.jwt.claim.sub',$1,false)", [b])
+    assert.deepEqual((await db.query(getTopics, [endpoint])).rows, [
+      { topics: ['tasks'] },
+    ])
+    await db.query(removePush, [b, endpoint])
+    assert.deepEqual((await db.query(getTopics, [endpoint])).rows, [
+      { topics: null },
+    ])
     await db.exec('reset role; set role anon')
+    await assert.rejects(db.query(getTopics, [endpoint]), /permission denied/)
     await assert.rejects(
       db.query('select * from public.get_curator_groups()'),
       /permission denied/,
