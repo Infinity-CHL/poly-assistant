@@ -14,6 +14,10 @@ import {
 export const router = createBrowserRouter([
   { path: routes.welcome, Component: lazy(() => import('@/pages/welcome')) },
   {
+    path: routes.international,
+    Component: lazy(() => import('@/pages/international')),
+  },
+  {
     Component: () =>
       createElement(AuthLayout, {
         beforeEntry: createElement(PreAuthInstallOffer),

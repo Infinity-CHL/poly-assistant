@@ -17,6 +17,7 @@
     "20261205190000_knowledge_draft_revisions.sql": "7767b75ceed7e9f931e3633453c73f94962c9c070c381785d5f227d2609b0281"
   },
   "deferred": [
-    "20261205192523_assistant_task_proposal_batch.sql"
+    "20261205192523_assistant_task_proposal_batch.sql",
+    "20261205201455_poly_pioneer.sql"
   ]
 }

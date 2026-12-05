@@ -1,3 +1,5 @@
+import type { common } from '@/shared/i18n/common'
+import { useTranslation } from 'react-i18next'
 import { useProductActivity } from '@/features/product-activity'
 import { isAccessError, isTemporaryQueryError } from '@/shared/api/query-errors'
 import { useQuery } from '@tanstack/react-query'
@@ -33,24 +35,24 @@ import { ProfileAvatar } from '@/entities/profile'
 import { LoadingState, OfflineState } from '@/shared/ui/states'
 
 const secondary: NavigationDestination[] = [
-  { to: routes.documents, label: 'Документы', icon: 'documents' },
-  { to: routes.navigation, label: 'Навигация', icon: 'navigation' },
-  { to: routes.notifications, label: 'Уведомления', icon: 'notifications' },
-  { to: routes.profile, label: 'Профиль', icon: 'profile' },
-  { to: routes.settings, label: 'Настройки', icon: 'settings' },
+  { to: routes.documents, label: 'documents', icon: 'documents' },
+  { to: routes.navigation, label: 'campuses', icon: 'navigation' },
+  { to: routes.notifications, label: 'notifications', icon: 'notifications' },
+  { to: routes.profile, label: 'profile', icon: 'profile' },
+  { to: routes.settings, label: 'settings', icon: 'settings' },
 ]
 const dynamicSchedule =
   import.meta.env.VITE_SCHEDULE_DYNAMIC_IMPORT_ENABLED === 'true'
 const backFrom = new Set<string>(secondary.map(({ to }) => to))
-const pageTitles: Record<string, string> = {
+const pageTitles: Record<string, keyof (typeof common)['ru']> = {
   ...Object.fromEntries(
     [...primaryDestinations, ...secondary].map(({ to, label }) => [to, label]),
   ),
-  [routes.schedule]: 'Расписание',
-  [routes.tasks]: 'Учебный план',
-  [routes.documents]: 'Документы и справки',
-  [routes.navigation]: 'Кампусы',
-  [routes.more]: 'Ещё',
+  [routes.schedule]: 'schedule',
+  [routes.tasks]: 'studyPlan',
+  [routes.documents]: 'documents',
+  [routes.navigation]: 'campuses',
+  [routes.more]: 'more',
 }
 
 function subscribeConnection(listener: () => void) {
@@ -63,6 +65,7 @@ function subscribeConnection(listener: () => void) {
 }
 
 function MenuLinks({ links }: { links: readonly NavigationDestination[] }) {
+  const { t } = useTranslation()
   return (
     <ul className="grid gap-1">
       {links.map(({ to, label, icon }) => (
@@ -90,7 +93,7 @@ function MenuLinks({ links }: { links: readonly NavigationDestination[] }) {
                     className="size-[22px]"
                   />
                 )}
-                <span>{label}</span>
+                <span>{t(label)}</span>
               </>
             )}
           </NavLink>
@@ -112,6 +115,7 @@ function RouteMotion({
 }
 
 export function AppLayout() {
+  const { t } = useTranslation()
   const { profile, user, session } = useAuth()
   const showBadge = useTheme().preferences.notificationBadge
   const inbox = useQuery({
@@ -213,8 +217,10 @@ export function AppLayout() {
     () => navigator.onLine,
   )
   const title = isAssistant
-    ? 'Ассистент'
-    : (pageTitles[path] ?? brand.displayName)
+    ? t('assistantTitle')
+    : pageTitles[path]
+      ? t(pageTitles[path])
+      : brand.displayName
   useEffect(() => {
     document.title = title + ' · ' + brand.displayName
   }, [title])
@@ -245,7 +251,7 @@ export function AppLayout() {
         >
           <BrandLogo />
         </Link>
-        <nav aria-label="Основная навигация" className="grid gap-6">
+        <nav aria-label={t('primaryNavigation')} className="grid gap-6">
           <MenuLinks links={primaryDestinations} />
           <MenuLinks links={[...secondary, moreDestination]} />
         </nav>
@@ -328,7 +334,7 @@ export function AppLayout() {
             ownerId={user?.id ?? ''}
             accessToken={session?.access_token}
           >
-            <Suspense fallback={<LoadingState label="Загружаем страницу…" />}>
+            <Suspense fallback={<LoadingState label={t('loadingPage')} />}>
               <RouteMotion path={motionPath} onRoute={revealRoute} />
               <Outlet />
             </Suspense>

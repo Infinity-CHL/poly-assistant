@@ -1,3 +1,4 @@
+import { i18n } from '@/shared/i18n'
 import { isAccessError, shouldRetryQuery } from '@/shared/api/query-errors'
 import { StrictMode, Suspense } from 'react'
 import { AuthProvider } from '@/features/auth'
@@ -20,11 +21,11 @@ const queryClient = new QueryClient({
     queries: {
       staleTime: 30_000,
       retry: shouldRetryQuery,
-      retryDelay: attempt => Math.min(1000 * 2 ** attempt, 2000),
+      retryDelay: (attempt) => Math.min(1000 * 2 ** attempt, 2000),
       refetchOnWindowFocus: false,
       retryOnMount: false,
-      refetchOnMount: query => !isAccessError(query.state.error),
-      refetchOnReconnect: query => !isAccessError(query.state.error),
+      refetchOnMount: (query) => !isAccessError(query.state.error),
+      refetchOnReconnect: (query) => !isAccessError(query.state.error),
     },
   },
 })
@@ -43,7 +44,7 @@ createRoot(root).render(
           <Suspense
             fallback={
               <main className="p-4">
-                <LoadingState label="Загружаем страницу…" />
+                <LoadingState label={i18n.t('loadingPage')} />
               </main>
             }
           >
