@@ -11,6 +11,7 @@ import {
 } from '@/features/auth'
 
 export const router = createBrowserRouter([
+  { path: routes.welcome, Component: lazy(() => import('@/pages/welcome')) },
   {
     Component: () =>
       createElement(AuthLayout, {
