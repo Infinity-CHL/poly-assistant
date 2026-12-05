@@ -150,7 +150,11 @@ test('interrupted releases resume by revision and publish one notice after smoke
 
 test('migration policy only admits reviewed SQL for the production project', () => {
   const { staged, eligible, applied } = migrationPlan()
-  assert.deepEqual(eligible, [
+  assert.deepEqual(eligible, [])
+  assert.deepEqual(applied, [
+    '20261201090000_release_updates.sql',
+    '20261201100000_profile_avatars.sql',
+    '20261204100000_account_integrity.sql',
     '20261205100000_staff_console.sql',
     '20261205110000_curator_workspace.sql',
     '20261205120000_push_devices.sql',
@@ -162,15 +166,8 @@ test('migration policy only admits reviewed SQL for the production project', () 
     '20261205180000_staff_operations.sql',
     '20261205190000_knowledge_draft_revisions.sql',
   ])
-  assert.deepEqual(applied, [
-    '20261201090000_release_updates.sql',
-    '20261201100000_profile_avatars.sql',
-    '20261204100000_account_integrity.sql',
-  ])
-  assert.deepEqual(staged.slice(-(applied.length + eligible.length)), [
-    ...applied,
-    ...eligible,
-  ])
+  assert.deepEqual(staged.slice(-applied.length), applied)
+  assert.ok(!staged.includes('20261205192523_assistant_task_proposal_batch.sql'))
   const output = (names: string[], project_ref = projectRef) =>
     JSON.stringify({
       dryRun: true,
@@ -180,7 +177,6 @@ test('migration policy only admits reviewed SQL for the production project', () 
       target: { project_ref, environment: 'production' },
     })
   assert.deepEqual(previewMigrations(output([]), eligible), [])
-  assert.deepEqual(previewMigrations(output(eligible), eligible), eligible)
   assert.deepEqual(
     previewMigrations(
       JSON.stringify({
@@ -202,7 +198,7 @@ test('migration policy only admits reviewed SQL for the production project', () 
     previewMigrations(output([applied[0]!, applied[0]!]), applied),
   )
   assert.throws(() =>
-    previewMigrations(output(['20261201110000_unreviewed.sql']), eligible),
+    previewMigrations(output(['20261205192523_assistant_task_proposal_batch.sql']), eligible),
   )
   assert.throws(() => previewMigrations(output([], 'wrong-project'), eligible))
 })
