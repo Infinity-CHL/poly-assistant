@@ -10,6 +10,7 @@ export default defineConfig({
     '**/bottom-navigation.spec.ts',
     '**/account-integrity.spec.ts',
     '**/schedule-2.0.spec.ts',
+    '**/chat-layout.spec.ts',
   ],
   outputDir: 'test-results/mobile-focus',
   reporter: 'list',

@@ -1,4 +1,7 @@
-import { maxAnswerLength } from '../../../shared/lib/chat-data.ts'
+import {
+  maxAnswerLength,
+  maxDailyAssistantRequests,
+} from '../../../shared/lib/chat-data.ts'
 import { readUuid } from '../../../shared/lib/data-validation.ts'
 import { assistantApiOrigin } from '../../../shared/config/assistant-api.ts'
 import { waitForAssistantHost } from './host-readiness.ts'
@@ -195,7 +198,7 @@ export async function loadAssistantQuota(
     typeof value.remaining !== 'number' ||
     !Number.isInteger(value.remaining) ||
     value.remaining < 0 ||
-    value.remaining > 100
+    value.remaining > maxDailyAssistantRequests
   )
     throw new AssistantRequestError('storage_unavailable')
   return value.remaining

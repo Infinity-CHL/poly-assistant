@@ -41,11 +41,14 @@ export function useChat(ownerId: string, accessToken: string | undefined) {
   const invalidChatRoute = rawChatId !== undefined && chatId === null
   const chatPath = pathname === routes.assistant || Boolean(chatId)
   const pathRef = useRef(pathname)
-  const [draft, setDraft] = useState('')
+  const [drafts, setDrafts] = useState(() => new Map<string | null, string>())
+  const draft = drafts.get(chatId) ?? ''
   const [live, setLive] = useState<LiveTurn | null>(null)
   const [waiting, setWaiting] = useState(false)
   const [stopping, setStopping] = useState(false)
-  useBlockAppUpdate(waiting || stopping || Boolean(draft.trim()))
+  useBlockAppUpdate(
+    waiting || stopping || [...drafts.values()].some((value) => value.trim()),
+  )
   const [notice, setNotice] = useState<string | null>(null)
   const [retry, setRetry] = useState<TurnRequest | null>(null)
   const active = useRef<{
@@ -103,6 +106,12 @@ export function useChat(ownerId: string, accessToken: string | undefined) {
     setRetry(null)
     const current: LiveTurn = { turn, text: '', status: 'pending' }
     setLive({ ...current })
+    let nextFrame = 0
+    function publish() {
+      cancelAnimationFrame(nextFrame)
+      nextFrame = 0
+      if (active.current === request) setLive({ ...current })
+    }
     try {
       for await (const event of streamAnswer(
         turn,
@@ -124,6 +133,8 @@ export function useChat(ownerId: string, accessToken: string | undefined) {
           void cache.invalidateQueries({ queryKey: historyKey })
         } else if (event.type === 'delta') {
           current.text += event.text
+          if (!nextFrame) nextFrame = requestAnimationFrame(publish)
+          continue
         } else {
           current.queued = false
           current.status = event.status
@@ -131,7 +142,7 @@ export function useChat(ownerId: string, accessToken: string | undefined) {
             setNotice('Запрос отменён.')
           current.metadata = event.metadata
         }
-        setLive({ ...current })
+        publish()
       }
     } catch (error) {
       if (active.current !== request) return
@@ -141,7 +152,7 @@ export function useChat(ownerId: string, accessToken: string | undefined) {
           : new AssistantRequestError('backend_unavailable')
       current.queued = false
       current.status = controller.signal.aborted ? 'interrupted' : 'error'
-      setLive({ ...current })
+      publish()
       setNotice(
         controller.signal.aborted ? 'Генерация остановлена.' : failure.message,
       )
@@ -160,6 +171,7 @@ export function useChat(ownerId: string, accessToken: string | undefined) {
       )
         setRetry(turn)
     } finally {
+      cancelAnimationFrame(nextFrame)
       if (active.current === request) {
         try {
           await Promise.all([
@@ -177,10 +189,20 @@ export function useChat(ownerId: string, accessToken: string | undefined) {
     }
   }
 
+  function updateDraft(id: string | null, value: string) {
+    setDrafts((previous) => {
+      if ((previous.get(id) ?? '') === value) return previous
+      const next = new Map(previous)
+      if (value) next.set(id, value)
+      else next.delete(id)
+      return next
+    })
+  }
+
   function send(input: string) {
     const text = readText(input, maxMessageLength)
     if (!text || invalidChatRoute || active.current) return
-    setDraft('')
+    if (input === draft) updateDraft(chatId, '')
     void submit({
       chatId: chatId ?? crypto.randomUUID(),
       newChat: !chatId,
@@ -226,7 +248,6 @@ export function useChat(ownerId: string, accessToken: string | undefined) {
     setLive(null)
     setRetry(null)
     setNotice(null)
-    setDraft('')
     void navigate(id ? routes.assistant + '/' + id : routes.assistant)
     if (previous) void invalidate(previous.turn.chatId)
   }
@@ -300,7 +321,7 @@ export function useChat(ownerId: string, accessToken: string | undefined) {
     stopping,
     notice: overlay ? notice : null,
     draft,
-    setDraft,
+    setDraft: (value: string) => updateDraft(chatId, value),
     send,
     cancel,
     switchChat,
@@ -344,6 +365,7 @@ export function useChat(ownerId: string, accessToken: string | undefined) {
     },
     remove: async (id: string) => {
       await deleteChat(ownerId, id)
+      updateDraft(id, '')
       if (id === chatId) switchChat()
       cache.removeQueries({
         queryKey: ['assistant-chat', ownerId, id],

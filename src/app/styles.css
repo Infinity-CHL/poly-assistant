@@ -1051,10 +1051,11 @@
 }
 
 .assistant-markdown {
+  font-size: 1rem;
   line-height: 1.65;
 }
 .assistant-markdown > * + * {
-  margin-block-start: 0.75rem;
+  margin-block-start: 0.85em;
 }
 .assistant-markdown :is(h1, h2, h3, h4, h5, h6) {
   font-size: 1rem;
@@ -1103,16 +1104,16 @@
   @apply rounded bg-muted px-1 text-sm;
 }
 .assistant-table table {
-  min-inline-size: 100%;
-  inline-size: max-content;
-  max-inline-size: 48rem;
+  inline-size: 100%;
 }
 .assistant-table th {
   @apply bg-muted text-left font-semibold;
 }
 .assistant-table :is(th, td) {
   @apply border-b border-border px-3 py-2 align-top;
+  min-inline-size: min(7rem, 24vw);
   max-inline-size: 22rem;
+  overflow-wrap: break-word;
 }
 .assistant-table tr:last-child td {
   border-bottom: 0;
