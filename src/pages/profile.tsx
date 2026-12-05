@@ -1,3 +1,4 @@
+import { AchievementCollection } from '@/widgets/achievement-collection'
 import {
   AvatarEditor,
   ProfileForm,
@@ -56,6 +57,9 @@ export default function ProfilePage() {
         <h2 className="mb-4 text-h3 font-semibold">Личные данные</h2>
         <ProfileForm key={auth.user?.id} />
       </Card>
+      {import.meta.env.VITE_PIONEER_ENABLED === 'true' && auth.user && (
+        <AchievementCollection key={auth.user.id} owner={auth.user.id} />
+      )}
     </div>
   )
 }

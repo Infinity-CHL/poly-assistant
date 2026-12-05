@@ -1,3 +1,4 @@
+import { PioneerStats } from '@/widgets/achievement-collection'
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useAuth } from '@/features/auth'
@@ -80,6 +81,9 @@ export default function AdminPage() {
             </Card>
           ))}
         </dl>
+      )}
+      {import.meta.env.VITE_PIONEER_ENABLED === 'true' && data && (
+        <PioneerStats owner={owner} />
       )}
       {!accessDenied && (
         <section aria-labelledby="accounts-heading" className="space-y-3">

@@ -14,6 +14,7 @@ export default defineConfig({
   use: {
     ...devices['Desktop Chrome'],
     baseURL: origin,
+    locale: 'ru-RU',
     actionTimeout: 8_000,
     navigationTimeout: 12_000,
     serviceWorkers: 'allow',

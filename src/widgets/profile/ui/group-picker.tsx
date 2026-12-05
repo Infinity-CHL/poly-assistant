@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import { useEffect, useId, useRef, useState } from 'react'
 import { matchesGroup } from '@/entities/schedule'
 import { Button, IconButton } from '@/shared/ui/button'
@@ -25,6 +26,7 @@ export function GroupPicker({
   retry: () => void
   errorId?: string
 }) {
+  const { t: localT } = useTranslation('auth')
   const id = useId()
   const trigger = useRef<HTMLButtonElement>(null)
   const searchInput = useRef<HTMLInputElement>(null)
@@ -55,7 +57,7 @@ export function GroupPicker({
   return (
     <div className="grid min-w-0 gap-1">
       <span id={id + '-label'} className="text-sm font-medium">
-        Учебная группа
+        {localT('academicGroup')}
       </span>
       <Button
         ref={trigger}
@@ -75,7 +77,8 @@ export function GroupPicker({
         }}
       >
         <span id={id + '-value'}>
-          {selected?.code ?? (loading ? 'Загружаем группы…' : 'Выбрать группу')}
+          {selected?.code ??
+            (loading ? localT('loadingGroups') : localT('chooseGroup'))}
         </span>
         <Icon name="down" className="text-muted-foreground" />
       </Button>
@@ -133,10 +136,10 @@ export function GroupPicker({
             }}
           >
             <h2 id={id + '-title'} className="text-h3 font-semibold">
-              Учебная группа
+              {localT('academicGroup')}
             </h2>
             <IconButton
-              aria-label="Закрыть выбор группы"
+              aria-label={localT('closeGroupPicker')}
               onClick={() => setOpen(false)}
             >
               <Icon name="close" />
@@ -145,14 +148,14 @@ export function GroupPicker({
           <SearchInput
             ref={searchInput}
             role="combobox"
-            aria-label="Поиск учебной группы"
+            aria-label={localT('searchGroups')}
             aria-expanded={open}
             aria-controls={id + '-list'}
             aria-autocomplete="list"
             aria-activedescendant={
               activeIndex === -1 ? undefined : id + '-option-' + active
             }
-            placeholder="Например, 261-322"
+            placeholder={localT('groupExample')}
             maxLength={40}
             value={search}
             onChange={(event) => {
@@ -185,7 +188,10 @@ export function GroupPicker({
             }}
           />
           {loading && !groups && (
-            <SkeletonStatus label="Загружаем группы…" className="grid gap-2">
+            <SkeletonStatus
+              label={localT('loadingGroups')}
+              className="grid gap-2"
+            >
               {Array.from({ length: 4 }, (_, index) => (
                 <Skeleton key={index} className="h-10" />
               ))}
@@ -193,23 +199,21 @@ export function GroupPicker({
           )}
           {failed && (
             <div className="flex flex-wrap items-center gap-2 text-sm">
-              <p role="alert">Справочник групп недоступен.</p>
+              <p role="alert">{localT('groupsUnavailable')}</p>
               <Button variant="ghost" onClick={retry}>
-                Повторить
+                {localT('retry')}
               </Button>
             </div>
           )}
           {!loading && !failed && !matches.length && (
             <p role="status" className="py-2 text-sm text-muted-foreground">
-              {search
-                ? 'Группы с таким номером не найдены.'
-                : 'В справочнике пока нет групп.'}
+              {search ? localT('noMatchingGroups') : localT('noGroups')}
             </p>
           )}
           <div
             id={id + '-list'}
             role="listbox"
-            aria-label="Номера групп"
+            aria-label={localT('groupNumbers')}
             className="min-h-0 overflow-y-auto overscroll-contain [max-height:min(20rem,calc(var(--picker-height,100dvh)-10rem))]"
           >
             {matches.map((group) => (

@@ -1,0 +1,71 @@
+@keyframes pioneer-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+@keyframes pioneer-reveal {
+  from {
+    opacity: 0.35;
+    transform: translateY(5px) scale(0.93);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes pioneer-gleam {
+  0%,
+  12% {
+    transform: translateX(-60px);
+    opacity: 0;
+  }
+  24%,
+  48% {
+    opacity: 0.8;
+  }
+  58%,
+  100% {
+    transform: translateX(133px);
+    opacity: 0;
+  }
+}
+
+@keyframes pioneer-stars {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  64% {
+    opacity: 0.68;
+  }
+}
+
+.pioneer-gleam {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion='off']) .pioneer-badge[data-animated] {
+    animation: pioneer-float 3.5s ease-in-out;
+  }
+
+  :root:not([data-motion='off']) .pioneer-badge[data-animated][data-recent] {
+    animation:
+      pioneer-reveal var(--motion-slow) var(--motion-enter),
+      pioneer-float 3.5s ease-in-out var(--motion-slow);
+  }
+
+  :root:not([data-motion='off']) .pioneer-badge[data-animated] .pioneer-gleam {
+    animation: pioneer-gleam 3s var(--motion-enter);
+  }
+
+  :root:not([data-motion='off']) .pioneer-badge[data-animated] .pioneer-stars {
+    animation: pioneer-stars 2.5s ease-in-out;
+  }
+}

@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import { Link, matchPath, useLocation } from 'react-router'
 import { routes } from '@/shared/config/routes'
 import { cn } from '@/shared/lib/utils'
@@ -15,6 +16,7 @@ const moreSections = [
 ]
 
 export function BottomNavigation({ className }: { className?: string }) {
+  const { t } = useTranslation()
   const { pathname } = useLocation()
   const active =
     destinations.find(({ to }) =>
@@ -30,7 +32,7 @@ export function BottomNavigation({ className }: { className?: string }) {
         'bottom-navigation border-t border-border bg-surface',
         className,
       )}
-      aria-label="Основная навигация"
+      aria-label={t('primaryNavigation')}
     >
       <ul className="grid grid-cols-5 gap-px">
         {destinations.map(({ to, label, icon }) => {
@@ -64,7 +66,7 @@ export function BottomNavigation({ className }: { className?: string }) {
                     )}
                   </span>
                 </span>
-                <span className="bottom-nav-label">{label}</span>
+                <span className="bottom-nav-label">{t(label)}</span>
               </Link>
             </li>
           )

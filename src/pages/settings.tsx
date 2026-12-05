@@ -1,3 +1,5 @@
+import { useTranslation } from 'react-i18next'
+import { LanguagePicker } from '@/shared/ui/language-picker'
 import { useAuth } from '@/features/auth'
 import { ProductFeedbackForm } from '@/features/product-feedback'
 import { PushSettings } from '@/features/push-settings'
@@ -111,6 +113,7 @@ const themeNames = {
 } as const
 const enabled = (value: boolean) => (value ? 'Включено' : 'Выключено')
 export default function SettingsPage() {
+  const { t } = useTranslation()
   const owner = useAuth().user?.id
   const { preferences, mode, setPreferences } = useTheme()
   const { hash, key } = useLocation()
@@ -128,6 +131,13 @@ export default function SettingsPage() {
       appearance: (
         <Card>
           <ThemeSwitcher />
+          <div className="mt-4 grid gap-2">
+            <h2 className="font-semibold">{t('language')}</h2>
+            <p className="text-sm text-muted-foreground">
+              {t('languageDescription')}
+            </p>
+            <LanguagePicker />
+          </div>
         </Card>
       ),
       accessibility: <AccessibilitySettings />,
@@ -156,7 +166,9 @@ export default function SettingsPage() {
               setPreferences({ notificationBadge })
             }
           />
-          {import.meta.env.VITE_WEB_PUSH_ENABLED === 'true' && owner && <PushSettings key={owner} owner={owner} />}
+          {import.meta.env.VITE_WEB_PUSH_ENABLED === 'true' && owner && (
+            <PushSettings key={owner} owner={owner} />
+          )}
         </Card>
       ),
       installation: (
@@ -184,8 +196,18 @@ export default function SettingsPage() {
               записывает аудиофайлы и не отправляет звук в GigaChat или
               Supabase.
             </p>
-            {import.meta.env.VITE_PRODUCT_MEASUREMENT_ENABLED === 'true' && <p>Статистика учитывает открытые разделы и длительность запросов чата в обобщённом виде. Содержимое сообщений в неё не входит.</p>}
-            {import.meta.env.VITE_PRODUCT_FEEDBACK_ENABLED === 'true' && <p>Отправленный отзыв видит команда проекта. Комментарий и оценка не публикуются автоматически.</p>}
+            {import.meta.env.VITE_PRODUCT_MEASUREMENT_ENABLED === 'true' && (
+              <p>
+                Статистика учитывает открытые разделы и длительность запросов
+                чата в обобщённом виде. Содержимое сообщений в неё не входит.
+              </p>
+            )}
+            {import.meta.env.VITE_PRODUCT_FEEDBACK_ENABLED === 'true' && (
+              <p>
+                Отправленный отзыв видит команда проекта. Комментарий и оценка
+                не публикуются автоматически.
+              </p>
+            )}
             <p>
               Озвучивание использует выбранный локальный русский голос
               устройства. Параметры оформления, воспроизведения и кнопок
@@ -209,7 +231,8 @@ export default function SettingsPage() {
       ),
       feedback: (
         <Card>
-          {import.meta.env.VITE_PRODUCT_FEEDBACK_ENABLED === 'true' && owner && <ProductFeedbackForm key={owner} />}
+          {import.meta.env.VITE_PRODUCT_FEEDBACK_ENABLED === 'true' &&
+            owner && <ProductFeedbackForm key={owner} />}
           <FeedbackSection />
         </Card>
       ),

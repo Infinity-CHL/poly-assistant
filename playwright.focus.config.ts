@@ -15,6 +15,7 @@ export default defineConfig({
     '**/staff-console.spec.ts',
     '**/push-settings.spec.ts',
     '**/welcome.spec.ts',
+    '**/international.spec.ts',
     '**/product-metrics-feedback.spec.ts',
   ],
   outputDir: 'test-results/mobile-focus',
