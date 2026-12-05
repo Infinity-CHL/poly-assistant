@@ -1,4 +1,5 @@
-import { appendFileSync } from 'node:fs'
+import { appendFileSync, readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { setTimeout as delay } from 'node:timers/promises'
 import { checkArtifacts } from './artifact-check.ts'
@@ -431,6 +432,22 @@ async function main() {
               marker,
               (dist) => {
                 checkArtifacts(dist, env)
+                const assets = join(dist, 'assets')
+                const files = readdirSync(assets).filter((name) =>
+                  name.endsWith('.js'),
+                )
+                if (!files.some((name) => /^admin-.*\.js$/.test(name))) {
+                  throw new Error('Production build is missing admin module')
+                }
+                if (
+                  !files.some((name) =>
+                    readFileSync(join(assets, name), 'utf8').includes(
+                      'achievement_awards',
+                    ),
+                  )
+                ) {
+                  throw new Error('Production build is missing Pioneer module')
+                }
               },
             )
           },

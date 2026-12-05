@@ -312,6 +312,12 @@ export default function SettingsPage() {
       <SettingsGroup title="Интерфейс">
         <SettingsRow
           to="#appearance"
+          title={t('language')}
+          icon="settings"
+          value="Русский / English (Beta)"
+        />
+        <SettingsRow
+          to="#appearance"
           title={sectionTitles.appearance}
           icon="sun"
           value={themeNames[mode]}

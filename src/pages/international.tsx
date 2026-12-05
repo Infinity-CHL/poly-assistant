@@ -1,4 +1,4 @@
-import { Link } from 'react-router'
+import { Link, useLocation } from 'react-router'
 import { LanguagePicker } from '@/shared/ui/language-picker'
 import { routes } from '@/shared/config/routes'
 import { useTranslation } from 'react-i18next'
@@ -19,12 +19,14 @@ const topics = [
 
 export default function InternationalPage() {
   const { t } = useTranslation(['international', 'common'])
+  const embedded = useLocation().pathname === routes.internationalApp
+  const Container = embedded ? 'section' : 'main'
   return (
-    <main className="mx-auto grid max-w-3xl gap-4 px-4 py-6">
+    <Container className="mx-auto grid max-w-3xl gap-4 px-4 py-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Link
           className="inline-flex min-h-11 items-center gap-2 text-accent-foreground"
-          to={routes.welcome}
+          to={embedded ? routes.more : routes.welcome}
         >
           <Icon name="left" />
           {t('back', { ns: 'common' })}
@@ -51,6 +53,6 @@ export default function InternationalPage() {
         </Card>
       ))}
       <p className="text-sm text-muted-foreground">{t('universityLanguage')}</p>
-    </main>
+    </Container>
   )
 }

@@ -83,6 +83,10 @@ export const router = createBrowserRouter([
       {
         Component: AppLayout,
         children: [
+          {
+            path: routes.internationalApp,
+            Component: lazy(() => import('@/pages/international')),
+          },
           { path: routes.home, Component: lazy(() => import('@/pages/home')) },
           {
             path: routes.assistant,

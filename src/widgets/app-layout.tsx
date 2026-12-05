@@ -43,7 +43,10 @@ const secondary: NavigationDestination[] = [
 ]
 const dynamicSchedule =
   import.meta.env.VITE_SCHEDULE_DYNAMIC_IMPORT_ENABLED === 'true'
-const backFrom = new Set<string>(secondary.map(({ to }) => to))
+const backFrom = new Set<string>([
+  ...secondary.map(({ to }) => to),
+  routes.internationalApp,
+])
 const pageTitles: Record<string, keyof (typeof common)['ru']> = {
   ...Object.fromEntries(
     [...primaryDestinations, ...secondary].map(({ to, label }) => [to, label]),
@@ -53,6 +56,7 @@ const pageTitles: Record<string, keyof (typeof common)['ru']> = {
   [routes.documents]: 'documents',
   [routes.navigation]: 'campuses',
   [routes.more]: 'more',
+  [routes.internationalApp]: 'support',
 }
 
 function subscribeConnection(listener: () => void) {
