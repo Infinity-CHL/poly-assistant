@@ -1156,6 +1156,9 @@ export type Database = {
       get_admin_assignment_log: { Args: never; Returns: { id: string; curator: string | null; group_code: string | null; assigned: boolean; happened_at: string }[] }
       record_product_activity: { Args: { p_surface: string }; Returns: undefined }
       get_admin_product_metrics: { Args: never; Returns: Json }
+      submit_product_feedback: { Args: { p_request: string; p_category: string; p_rating: number | null; p_comment: string | null }; Returns: undefined }
+      get_admin_feedback: { Args: never; Returns: Json }
+      review_product_feedback: { Args: { p_id: string }; Returns: undefined }
       refresh_student_notifications: { Args: never; Returns: number }
     }
     Enums: {

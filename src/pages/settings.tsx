@@ -1,4 +1,5 @@
 import { useAuth } from '@/features/auth'
+import { ProductFeedbackForm } from '@/features/product-feedback'
 import { PushSettings } from '@/features/push-settings'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { useLocation } from 'react-router'
@@ -206,6 +207,7 @@ export default function SettingsPage() {
       ),
       feedback: (
         <Card>
+          {import.meta.env.VITE_PRODUCT_FEEDBACK_ENABLED === 'true' && owner && <ProductFeedbackForm key={owner} />}
           <FeedbackSection />
         </Card>
       ),

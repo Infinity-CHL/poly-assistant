@@ -92,6 +92,9 @@ test('all migrations preserve RLS, RPC privileges and isolation of two students'
           'get_admin_assignment_log',
           'get_admin_product_metrics',
           'record_product_activity',
+          'submit_product_feedback',
+          'get_admin_feedback',
+          'review_product_feedback',
           'save_push_device',
           'get_push_topics',
           'remove_push_device',
@@ -265,15 +268,25 @@ test('all migrations preserve RLS, RPC privileges and isolation of two students'
     await db.query("select public.record_product_activity('schedule')")
     await db.query("select public.record_product_activity('schedule')")
     const metrics = 'select public.get_admin_product_metrics() as data'
-    await assert.rejects(db.query('select public.record_assistant_api_timing(123)'), /permission denied/)
+    await assert.rejects(
+      db.query('select public.record_assistant_api_timing(123)'),
+      /permission denied/,
+    )
     await db.exec('reset role; set role service_role')
-    await db.query('select public.record_assistant_api_timing(100), public.record_assistant_api_timing(200)')
+    await db.query(
+      'select public.record_assistant_api_timing(100), public.record_assistant_api_timing(200)',
+    )
     await db.exec('reset role; set role authenticated')
-    const aggregates = await db.query<{ data: Record<string, unknown> }>(metrics)
+    const aggregates = await db.query<{ data: Record<string, unknown> }>(
+      metrics,
+    )
     assert.equal(aggregates.rows[0]?.data.dailyActive, 1)
     assert.equal(aggregates.rows[0]?.data.apiAverageMs, 150)
     assert.equal(aggregates.rows[0]?.data.scheduleUsers, 1)
-    await assert.rejects(db.query("select public.record_product_activity('unknown')"), /invalid_product_surface/)
+    await assert.rejects(
+      db.query("select public.record_product_activity('unknown')"),
+      /invalid_product_surface/,
+    )
     await db.query(assignment, [requestId, b, groupA, true])
     await db.query(assignment, [requestId, b, groupA, true])
     await assert.rejects(
@@ -297,8 +310,57 @@ test('all migrations preserve RLS, RPC privileges and isolation of two students'
     )
     await assert.rejects(db.query(journal), /admin_access_required/)
     await assert.rejects(db.query(metrics), /admin_access_required/)
-    await assert.rejects(db.query('select * from app_private.product_activity'), /permission denied/)
+    const feedback = 'select public.submit_product_feedback($1,$2,$3,$4)'
+    const feedbackId = 'ab111111-1111-4111-8111-111111111111'
+    await db.query(feedback, [feedbackId, 'rating', 5, 'Тестовый отзыв'])
+    await db.query(feedback, [feedbackId, 'rating', 5, 'Тестовый отзыв'])
+    await assert.rejects(
+      db.query(feedback, [feedbackId, 'rating', 6, null]),
+      /invalid_feedback/,
+    )
+    for (const id of [
+      'ab222222-2222-4222-8222-222222222222',
+      'ab333333-3333-4333-8333-333333333333',
+    ])
+      await db.query(feedback, [id, 'idea', null, 'Тест'])
+    await assert.rejects(
+      db.query(feedback, [
+        'ab444444-4444-4444-8444-444444444444',
+        'bug',
+        null,
+        'Тест',
+      ]),
+      /feedback_daily_limit/,
+    )
+    const inbox = 'select public.get_admin_feedback() as data'
+    await assert.rejects(db.query(inbox), /admin_access_required/)
+    await assert.rejects(
+      db.query('select public.review_product_feedback($1)', [feedbackId]),
+      /admin_access_required/,
+    )
+    await assert.rejects(
+      db.query('select * from app_private.product_activity'),
+      /permission denied/,
+    )
     await db.query("select set_config('request.jwt.claim.sub',$1,false)", [a])
+    const received = await db.query<{
+      data: {
+        received: number
+        rated: number
+        items: Record<string, unknown>[]
+      }
+    }>(inbox)
+    assert.equal(received.rows[0]?.data.received, 3)
+    assert.equal(received.rows[0]?.data.rated, 1)
+    assert.ok(
+      received.rows[0]?.data.items.every((item) => !('owner_id' in item)),
+    )
+    await db.query('select public.review_product_feedback($1)', [feedbackId])
+    assert.ok(
+      (
+        await db.query<{ data: { items: Record<string, unknown>[] } }>(inbox)
+      ).rows[0]?.data.items.find((item) => item.id === feedbackId)?.reviewed_at,
+    )
     await db.query(assignment, [
       '88888888-8888-4888-8888-888888888888',
       b,

@@ -6,6 +6,7 @@ import {
   assignmentLogQuery,
   type StaffRole,
 } from '@/entities/staff'
+import { FeedbackInbox } from '@/widgets/staff/feedback-inbox'
 import { ProductMetrics } from '@/widgets/staff/product-metrics'
 import { CuratorAssignments } from '@/widgets/staff/curator-assignments'
 import { moscowDateLabel, moscowClock } from '@/shared/lib/student-date'
@@ -188,6 +189,7 @@ export default function AdminPage() {
         />
       )}
       {data && import.meta.env.VITE_PRODUCT_MEASUREMENT_ENABLED === 'true' && <ProductMetrics owner={owner} />}
+      {data && import.meta.env.VITE_PRODUCT_FEEDBACK_ENABLED === 'true' && <FeedbackInbox owner={owner} />}
       {data && (
         <section aria-labelledby="staff-actions" className="space-y-2">
           <h2 id="staff-actions" className="text-h2 font-semibold">
