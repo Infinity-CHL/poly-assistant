@@ -3,6 +3,7 @@ import { Link } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
 import { useAuth } from '@/features/auth'
 import { curatorGroupsQuery, curatorGroupDayQuery } from '@/entities/staff'
+import { GroupDrafts } from '@/widgets/staff/group-drafts'
 import { isAccessError } from '@/shared/api/query-errors'
 import { routes } from '@/shared/config/routes'
 import { moscowDay } from '@/shared/lib/student-date'
@@ -171,6 +172,9 @@ export default function CuratorPage() {
                 </p>
               ))}
           </section>
+          {import.meta.env.VITE_GROUP_DRAFTS_ENABLED === 'true' && (
+            <GroupDrafts key={active.id} owner={owner} group={active.id} />
+          )}
           {data && (
             <section aria-labelledby="curator-roster" className="space-y-3">
               <h2 id="curator-roster" className="text-h2 font-semibold">

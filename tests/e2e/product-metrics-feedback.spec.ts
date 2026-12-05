@@ -1,6 +1,9 @@
 import { test, expect } from './fixtures'
 import { firstId } from './data'
 
+// These isolated RPC fixtures intercept requests across reloads. PWA behavior has its own suite.
+test.use({ serviceWorkers: 'block' })
+
 test.beforeEach(() => {
   test.skip(
     process.env.QA_PRODUCT_FIXTURES !== 'true',
@@ -43,6 +46,59 @@ test('feedback sends only the voluntary form and shows an acknowledgement', asyn
   await form.getByRole('button', { name: 'Отправить отзыв' }).click()
   await expect(page.getByText('Спасибо, отзыв отправлен.')).toBeVisible()
   expect(submissions).toBe(1)
+})
+
+test('curator saves a group event draft with Moscow time', async ({
+  qa,
+  page,
+}) => {
+  await qa.useSession()
+  const group = '33333333-3333-4333-8333-333333333333'
+  const drafts: Record<string, unknown>[] = []
+  await page.route('**/rest/v1/rpc/get_curator_groups', (route) =>
+    route.fulfill({ json: [{ id: group, code: '261-322' }] }),
+  )
+  await page.route('**/rest/v1/rpc/get_curator_group_day', (route) =>
+    route.fulfill({
+      json: { covered: false, rosterSize: 0, students: [], lessons: [] },
+    }),
+  )
+  await page.route('**/rest/v1/rpc/get_group_drafts', (route) => {
+    expect(route.request().postDataJSON().p_group).toBe(group)
+    return route.fulfill({ json: drafts })
+  })
+  await page.route('**/rest/v1/rpc/save_group_draft', (route) => {
+    const input = route.request().postDataJSON()
+    expect(input.p_group).toBe(group)
+    expect(input.p_starts_at).toBe('2026-12-10T09:00:00.000Z')
+    drafts.push({
+      id: input.p_id,
+      title: input.p_title,
+      body: input.p_body,
+      kind: input.p_kind,
+      starts_at: input.p_starts_at,
+      revision: 1,
+    })
+    return route.fulfill({ status: 204 })
+  })
+  await page.setViewportSize({ width: 390, height: 900 })
+  await page.goto('/curator')
+  await page.getByRole('button', { name: 'Новый черновик' }).click()
+  await page.getByRole('button', { name: 'Мероприятие', exact: true }).click()
+  await page
+    .getByRole('textbox', { name: 'Заголовок' })
+    .fill('Событие тестовой группы')
+  await page.getByLabel('Начало по Москве').fill('2026-12-10T12:00')
+  await page
+    .getByRole('textbox', { name: 'Текст' })
+    .fill('Черновик местного сценария.')
+  await page.getByRole('button', { name: 'Сохранить черновик' }).click()
+  await expect(page.getByText('Черновик сохранён.')).toBeVisible()
+  expect(drafts).toHaveLength(1)
+  await page.reload()
+  await expect(
+    page.getByRole('heading', { name: 'Событие тестовой группы' }),
+  ).toBeVisible()
 })
 
 test('admin reads aggregates and marks a feedback item as reviewed', async ({

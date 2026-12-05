@@ -95,6 +95,8 @@ test('all migrations preserve RLS, RPC privileges and isolation of two students'
           'submit_product_feedback',
           'get_admin_feedback',
           'review_product_feedback',
+          'get_group_drafts',
+          'save_group_draft',
           'save_push_device',
           'get_push_topics',
           'remove_push_device',
@@ -218,6 +220,10 @@ test('all migrations preserve RLS, RPC privileges and isolation of two students'
     const dashboard =
       "select public.get_admin_dashboard('', 'student', 0) as data"
     await assert.rejects(db.query(dashboard), /admin_access_required/)
+    await assert.rejects(
+      db.query('select * from public.get_group_drafts($1)', [a]),
+      /group_staff_access_required/,
+    )
     await assert.rejects(
       db.query("insert into app_private.staff_roles values ($1,'admin')", [b]),
       /permission denied/,
@@ -389,6 +395,42 @@ test('all migrations preserve RLS, RPC privileges and isolation of two students'
     await db.exec('set role authenticated')
     const curatorDay =
       "select public.get_curator_group_day($1, date '2026-12-05') as data"
+    const groupDraft = 'select public.save_group_draft($1,$2,$3,$4,$5,$6,$7)'
+    const groupDrafts = 'select title,revision from public.get_group_drafts($1)'
+    const draftId = 'c1111111-1111-4111-8111-111111111111'
+    await db.query("select set_config('request.jwt.claim.sub',$1,false)", [a])
+    const inputs = [
+      groupA,
+      draftId,
+      0,
+      'event',
+      'Тестовое событие',
+      'Черновик',
+      '2026-12-10T09:00:00Z',
+    ]
+    await db.query(groupDraft, inputs)
+    await db.query(groupDraft, inputs)
+    assert.deepEqual((await db.query(groupDrafts, [groupA])).rows, [
+      { title: 'Тестовое событие', revision: 1 },
+    ])
+    await assert.rejects(
+      db.query(groupDraft, [
+        ...inputs.slice(0, 4),
+        'Другой текст',
+        ...inputs.slice(5),
+      ]),
+      /draft_changed/,
+    )
+    await db.query("select set_config('request.jwt.claim.sub',$1,false)", [b])
+    await assert.rejects(
+      db.query(groupDrafts, [groupA]),
+      /group_staff_access_required/,
+    )
+    await assert.rejects(
+      db.query(groupDraft, inputs),
+      /group_staff_access_required/,
+    )
+    assert.deepEqual((await db.query(groupDrafts, [groupB])).rows, [])
     for (const [owner, group, forbidden, code, name] of [
       [a, groupA, groupB, '261-322', 'Альфа'],
       [b, groupB, groupA, '262-611', 'Бета'],

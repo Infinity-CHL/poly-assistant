@@ -4,5 +4,6 @@ export {
   assignmentLogQuery,
   setCuratorAssignment,
 } from './api/assignments'
+export { groupDraftsQuery, saveGroupDraft, type GroupDraft } from './api/group-drafts'
 export { productMetricsQuery } from './api/product-metrics'
 export { curatorGroupsQuery, curatorGroupDayQuery } from './api/curator'

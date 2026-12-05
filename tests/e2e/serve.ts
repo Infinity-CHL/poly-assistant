@@ -32,6 +32,7 @@ try {
         VITE_SUPABASE_URL: origin,
         VITE_ASSISTANT_API_URL: '',
         VITE_STAFF_CONSOLE_ENABLED: 'true',
+        VITE_GROUP_DRAFTS_ENABLED: process.env.QA_PRODUCT_FIXTURES === 'true' ? 'true' : 'false',
         VITE_PRODUCT_MEASUREMENT_ENABLED: process.env.QA_PRODUCT_FIXTURES === 'true' ? 'true' : 'false',
         VITE_PRODUCT_FEEDBACK_ENABLED: process.env.QA_PRODUCT_FIXTURES === 'true' ? 'true' : 'false',
         VITE_WEB_PUSH_ENABLED: 'true',

@@ -6,6 +6,7 @@ import {
   assignmentLogQuery,
   type StaffRole,
 } from '@/entities/staff'
+import { AdminGroupDrafts } from '@/widgets/staff/admin-group-drafts'
 import { FeedbackInbox } from '@/widgets/staff/feedback-inbox'
 import { ProductMetrics } from '@/widgets/staff/product-metrics'
 import { CuratorAssignments } from '@/widgets/staff/curator-assignments'
@@ -188,8 +189,15 @@ export default function AdminPage() {
           onClose={() => setManaged(null)}
         />
       )}
-      {data && import.meta.env.VITE_PRODUCT_MEASUREMENT_ENABLED === 'true' && <ProductMetrics owner={owner} />}
-      {data && import.meta.env.VITE_PRODUCT_FEEDBACK_ENABLED === 'true' && <FeedbackInbox owner={owner} />}
+      {data && import.meta.env.VITE_PRODUCT_MEASUREMENT_ENABLED === 'true' && (
+        <ProductMetrics owner={owner} />
+      )}
+      {data && import.meta.env.VITE_GROUP_DRAFTS_ENABLED === 'true' && (
+        <AdminGroupDrafts owner={owner} />
+      )}
+      {data && import.meta.env.VITE_PRODUCT_FEEDBACK_ENABLED === 'true' && (
+        <FeedbackInbox owner={owner} />
+      )}
       {data && (
         <section aria-labelledby="staff-actions" className="space-y-2">
           <h2 id="staff-actions" className="text-h2 font-semibold">
