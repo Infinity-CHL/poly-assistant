@@ -1,8 +1,6 @@
 {
   "baselineThrough": "20261130130000",
-  "eligible": {
-    "20261205201455_poly_pioneer.sql": "e72a28ffdc285d3ef6f1812dcc0a18714ef4122ad1fff3235fe3f328cd1fe6bb"
-  },
+  "eligible": {},
   "applied": {
     "20261201090000_release_updates.sql": "1e3ffed7e84ae13ee18fcf50b3778245cf4e33272b47e770535195d0d457e773",
     "20261201100000_profile_avatars.sql": "be3377c398cf4d0792c01ee558107995c3afef8365a83db22b52fbb6b2ffee5c",
@@ -17,7 +15,8 @@
     "20261205170000_group_drafts.sql": "bba380729342420eb9b33192a945b89e82bc3d42648e88793ca9151c39fefc77",
     "20261205180000_staff_operations.sql": "3881a7deb77d4d4ddbb2086055751b6e47ce2264b69f25f894de554f6822d87b",
     "20261205190000_knowledge_draft_revisions.sql": "7767b75ceed7e9f931e3633453c73f94962c9c070c381785d5f227d2609b0281",
-    "20261205192523_assistant_task_proposal_batch.sql": "72120052c7f0b03f44c20b57dbdb47185697aa31710730516ecaee673517d8b0"
+    "20261205192523_assistant_task_proposal_batch.sql": "72120052c7f0b03f44c20b57dbdb47185697aa31710730516ecaee673517d8b0",
+    "20261205201455_poly_pioneer.sql": "e72a28ffdc285d3ef6f1812dcc0a18714ef4122ad1fff3235fe3f328cd1fe6bb"
   },
   "deferred": []
 }
