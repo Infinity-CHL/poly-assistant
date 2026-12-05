@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef } from 'react'
 import {
   VoiceInputButton,
   VoiceInputFeedback,
@@ -20,6 +20,7 @@ export function ChatComposer({
   disabled,
   notice,
   canRetry,
+  onListening,
   send,
   cancel,
   retry,
@@ -32,6 +33,7 @@ export function ChatComposer({
   disabled: boolean
   notice: string | null
   canRetry: boolean
+  onListening: (listening: boolean) => void
   send: (text: string) => void
   cancel: () => Promise<void>
   retry: () => void
@@ -46,6 +48,11 @@ export function ChatComposer({
   })
   const textarea = useRef<HTMLTextAreaElement>(null)
   const inputRow = useRef<HTMLDivElement>(null)
+  const listening = voice.state.phase === 'listening'
+  useEffect(() => {
+    onListening(listening)
+    return () => onListening(false)
+  }, [listening, onListening])
 
   useLayoutEffect(() => {
     const field = textarea.current

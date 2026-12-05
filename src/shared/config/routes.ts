@@ -1,5 +1,6 @@
 export const routes = {
   home: '/',
+  welcome: '/welcome',
   login: '/login',
   register: '/register',
   forgotPassword: '/forgot-password',

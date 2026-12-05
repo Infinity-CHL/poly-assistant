@@ -1,4 +1,4 @@
-import { queryErrorMessage } from '@/shared/api/query-errors'
+import { queryErrorMessage, readableQueryData } from '@/shared/api/query-errors'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   SpeechControls,
@@ -9,7 +9,11 @@ import { useTheme } from '@/shared/theme/theme-context'
 import { useAssistantChat } from '@/features/assistant-chat'
 import { Button, IconButton } from '@/shared/ui/button'
 import { Icon } from '@/shared/ui/icon'
-import { PolyPersona, type PersonaState } from '@/shared/ui/poly-persona'
+import {
+  PolyPersona,
+  type PersonaGaze,
+  type PersonaState,
+} from '@/shared/ui/poly-persona'
 import { useChatScroll } from '../model/use-chat-scroll'
 import { ChatComposer } from './chat-composer'
 import { ChatHistory } from './chat-history'
@@ -21,6 +25,8 @@ import { TaskActionCard } from './task-action-card'
 import type { TaskAction, TaskActionDecision } from '@/shared/lib/task-action'
 import { AssistantMarkdown } from './markdown'
 
+const listeningGaze: PersonaGaze = { direction: 'input', position: 0.5 }
+
 const suggested = [
   'Какие у меня завтра пары?',
   'Как получить справку об обучении?',
@@ -30,9 +36,11 @@ const suggested = [
 function PolyMessage({
   children,
   persona,
+  listening,
 }: {
   children?: ReactNode
   persona?: PersonaState
+  listening?: boolean
 }) {
   return (
     <div className="flex min-w-0 items-start gap-2 py-2 text-sm sm:gap-3">
@@ -42,10 +50,14 @@ function PolyMessage({
           size={38}
           motion="calm"
           settle
+          gaze={listening ? listeningGaze : undefined}
           className="shrink-0"
         />
       ) : (
-        <span aria-hidden="true" className="w-[38px] shrink-0" />
+        <span
+          aria-hidden="true"
+          className="hidden w-[38px] shrink-0 sm:block"
+        />
       )}
       {children && (
         <div className="min-w-0 flex-1">
@@ -65,6 +77,7 @@ function Answer({
   status,
   streaming,
   persona,
+  listening,
   regenerate,
   decideAction,
 }: {
@@ -75,6 +88,7 @@ function Answer({
   status: string
   streaming: boolean
   persona?: PersonaState
+  listening?: boolean
   regenerate?: () => void
   decideAction?: (
     actionId: string,
@@ -97,7 +111,7 @@ function Answer({
             : 'Готовлю ответ…'
           : ''
   return (
-    <PolyMessage persona={persona}>
+    <PolyMessage persona={persona} listening={listening}>
       {content && <AssistantMarkdown text={content} />}
       {metadata && (
         <>
@@ -142,7 +156,7 @@ function Answer({
           {regenerate && (
             <Button variant="ghost" onClick={regenerate}>
               <Icon name="history" />
-              Повторить ответ
+              Сгенерировать заново
             </Button>
           )}
           <span
@@ -181,9 +195,14 @@ export function AssistantView() {
     decideAction,
   } = useAssistantChat()
   const { preferences } = useTheme()
-  const speech = useAnswerSpeech(preferences.speechRate, chatId ?? '', preferences.speechVoice)
+  const speech = useAnswerSpeech(
+    preferences.speechRate,
+    chatId ?? '',
+    preferences.speechVoice,
+  )
   const { speak } = speech
   const observedGeneration = useRef(false)
+  const [listening, setListening] = useState(false)
   const [desktopHistory, setDesktopHistory] = useState(true)
   const [mobileHistory, setMobileHistory] = useState<{
     open: boolean
@@ -202,11 +221,9 @@ export function AssistantView() {
   } = useChatScroll(chatId)
   const empty = !chatId && messages.length === 0
   const loading = Boolean(chatId && selected.isPending && !messages.length)
-  const unavailable = Boolean(
-    chatId &&
-    (selected.isError ||
-      (!messages.length && selected.isSuccess && !selected.data)),
-  )
+  const hasTranscript = Boolean(readableQueryData(selected))
+  const notFound = Boolean(chatId && selected.isSuccess && !selected.data)
+  const unavailable = notFound || (selected.isError && !hasTranscript)
   const finalMessage = messages.at(-1)
   useEffect(() => {
     if (responseStatus === 'pending') {
@@ -317,14 +334,14 @@ export function AssistantView() {
                   Загружаем диалог…
                 </p>
               )}
-              {unavailable && (
+              {(notFound || selected.isError) && (
                 <div>
                   <p role="alert">
                     {selected.isError
                       ? queryErrorMessage(
                           selected.error,
                           'Не удалось загрузить диалог.',
-                          messages.length > 0,
+                          hasTranscript,
                         )
                       : 'Диалог не найден.'}
                   </p>
@@ -340,7 +357,13 @@ export function AssistantView() {
               )}
               {empty && (
                 <div className="grid justify-items-center gap-3 px-3 py-6 text-center sm:py-10">
-                  <PolyPersona star greet motion="calm" size={104} />
+                  <PolyPersona
+                    star
+                    greet
+                    motion="calm"
+                    size={104}
+                    gaze={listening ? listeningGaze : undefined}
+                  />
                   <h2 className="text-h2 font-semibold">О чём поговорим?</h2>
                   <ul className="flex flex-wrap justify-center gap-2">
                     {suggested.map((text) => (
@@ -371,6 +394,7 @@ export function AssistantView() {
                                 decideAction(message.id, actionId, decision)
                             : undefined
                         }
+                        listening={listening && message.id === finalMessage?.id}
                         status={message.status}
                         persona={
                           message.id === finalMessage?.id &&
@@ -440,6 +464,7 @@ export function AssistantView() {
           disabled={loading || unavailable}
           notice={notice}
           canRetry={canRetry}
+          onListening={setListening}
           send={send}
           cancel={cancel}
           retry={retry}

@@ -34,7 +34,7 @@ export function KnowledgeCards({ metadata }: { metadata: AssistantMetadata }) {
       {!!metadata.sources.length && (
         <ul
           aria-label="Официальные источники"
-          className="grid gap-1 border-t border-border pt-2 text-xs text-muted-foreground"
+          className="grid min-w-0 gap-2 rounded-lg bg-surface px-3 py-2 text-xs wrap-anywhere text-muted-foreground"
         >
           {metadata.sources.map((source) => (
             <li key={source.url + '#' + source.verifiedOn}>
@@ -48,11 +48,12 @@ export function KnowledgeCards({ metadata }: { metadata: AssistantMetadata }) {
               </a>
               {source.verifiedOn && (
                 <>
-                  {' '}
-                  · Проверено{' '}
-                  <time dateTime={source.verifiedOn}>
-                    {source.verifiedOn.split('-').reverse().join('.')}
-                  </time>
+                  <span className="block">
+                    Проверено{' '}
+                    <time dateTime={source.verifiedOn}>
+                      {source.verifiedOn.split('-').reverse().join('.')}
+                    </time>
+                  </span>
                 </>
               )}
             </li>

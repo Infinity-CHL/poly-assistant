@@ -1,5 +1,11 @@
 import { readAssistantAccess } from './access.ts'
 import { readModelRouting } from './model-routing.ts'
+import {
+  maxDailyAssistantRequests,
+  maxMessageLength,
+  maxSavedChats,
+  maxSavedMessages,
+} from '../../src/shared/lib/chat-data.ts'
 
 export interface GigaChatConfig {
   authorizationKey: string
@@ -87,7 +93,7 @@ export function loadAssistantConfig() {
     publishableKey,
     secretKey: secretKey?.startsWith('sb_secret_') ? secretKey : undefined,
     dailyLimits: {
-      owner: limit('ASSISTANT_DAILY_LIMIT', 100),
+      owner: limit('ASSISTANT_DAILY_LIMIT', maxDailyAssistantRequests),
       team: limit('ASSISTANT_TEAM_DAILY_LIMIT', 30),
       student: limit('ASSISTANT_STUDENT_DAILY_LIMIT', 10),
     },
@@ -97,9 +103,9 @@ export function loadAssistantConfig() {
     maxRequestBytes,
     queueSize: limit('ASSISTANT_QUEUE_SIZE', 8),
     queueWaitMs: limit('ASSISTANT_QUEUE_WAIT_MS', 45_000),
-    chatLimit: limit('ASSISTANT_CHAT_LIMIT', 50),
-    messageLimit: limit('ASSISTANT_MESSAGE_LIMIT', 200, 2),
-    messageChars: limit('ASSISTANT_MESSAGE_CHARS', 4000),
+    chatLimit: limit('ASSISTANT_CHAT_LIMIT', maxSavedChats),
+    messageLimit: limit('ASSISTANT_MESSAGE_LIMIT', maxSavedMessages, 2),
+    messageChars: limit('ASSISTANT_MESSAGE_CHARS', maxMessageLength),
     contextLimit: limit('ASSISTANT_CONTEXT_MESSAGES', 20),
     inputTokens,
     outputTokens,

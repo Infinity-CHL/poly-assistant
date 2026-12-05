@@ -1,4 +1,9 @@
-import { readChatSummaries, readTranscript } from '@/shared/lib/chat-data'
+import {
+  maxSavedChats,
+  maxSavedMessages,
+  readChatSummaries,
+  readTranscript,
+} from '@/shared/lib/chat-data'
 import { readText, readUuid } from '@/shared/lib/data-validation'
 import { requireSupabaseClient } from '@/shared/api/supabase'
 import { dataApiError } from '@/shared/api/query-errors'
@@ -10,7 +15,7 @@ export async function listChats(ownerId: string, signal: AbortSignal) {
     .eq('owner_id', ownerId)
     .order('updated_at', { ascending: false })
     .order('id')
-    .limit(50)
+    .limit(maxSavedChats)
     .abortSignal(signal)
   if (error) throw dataApiError(error, status)
   return readChatSummaries(data)
@@ -40,7 +45,7 @@ export async function loadChat(
     .eq('chat_id', id)
     .order('created_at', { ascending: false })
     .order('id', { ascending: false })
-    .limit(200)
+    .limit(maxSavedMessages)
     .abortSignal(signal)
   if (!query.error) return readTranscript(query.data).reverse()
   if (!['42703', 'PGRST204'].includes(query.error.code))
@@ -52,7 +57,7 @@ export async function loadChat(
     .eq('chat_id', id)
     .order('created_at', { ascending: false })
     .order('id', { ascending: false })
-    .limit(200)
+    .limit(maxSavedMessages)
     .abortSignal(signal)
   if (legacy.error) throw dataApiError(legacy.error, legacy.status)
   return readTranscript(legacy.data).reverse()

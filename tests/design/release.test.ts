@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   readdirSync,
@@ -149,12 +150,13 @@ test('interrupted releases resume by revision and publish one notice after smoke
 
 test('migration policy only admits reviewed SQL for the production project', () => {
   const { staged, eligible, applied } = migrationPlan()
-  assert.deepEqual(eligible, [
+  assert.deepEqual(eligible, [])
+  assert.deepEqual(applied, [
     '20261201090000_release_updates.sql',
     '20261201100000_profile_avatars.sql',
+    '20261204100000_account_integrity.sql',
   ])
-  assert.deepEqual(applied, ['20261204100000_account_integrity.sql'])
-  assert.deepEqual(staged.slice(-3), [...eligible, ...applied])
+  assert.deepEqual(staged.slice(-3), applied)
   const output = (names: string[], project_ref = projectRef) =>
     JSON.stringify({
       dryRun: true,
@@ -163,12 +165,7 @@ test('migration policy only admits reviewed SQL for the production project', () 
       roles: [],
       target: { project_ref, environment: 'production' },
     })
-  assert.deepEqual(previewMigrations(output(eligible), eligible), eligible)
   assert.deepEqual(previewMigrations(output([]), eligible), [])
-  assert.throws(
-    () => previewMigrations(output(applied), eligible),
-    /unapproved production migrations/,
-  )
   assert.deepEqual(
     previewMigrations(
       JSON.stringify({
@@ -180,8 +177,14 @@ test('migration policy only admits reviewed SQL for the production project', () 
     ),
     [],
   )
+  for (const migration of applied) {
+    assert.throws(
+      () => previewMigrations(output([migration]), eligible),
+      /unapproved production migrations/,
+    )
+  }
   assert.throws(() =>
-    previewMigrations(output([...eligible, ...eligible]), eligible),
+    previewMigrations(output([applied[0]!, applied[0]!]), applied),
   )
   assert.throws(() =>
     previewMigrations(output(['20261201110000_unreviewed.sql']), eligible),
@@ -265,6 +268,29 @@ test('candidate, lockfile, SemVer ordering and backend change detection agree', 
     )
   assert.equal(lockVersion('0.1.1'), lockVersion('0.1.2'))
   assert.notEqual(lockVersion('0.1.1'), lockVersion('0.1.1', '1.0.1'))
+})
+
+test('artifact scanner rejects development directories and bundled server prompt markers', () => {
+  const folder = mkdtempSync(join(tmpdir(), 'poly-build-trace-test-'))
+  try {
+    writeFileSync(join(folder, 'index.js'), 'public asset')
+    mkdirSync(join(folder, 'ui-kit'))
+    assert.throws(
+      () => checkArtifacts(folder, {}),
+      /Development artifact in build/,
+    )
+    rmSync(join(folder, 'ui-kit'), { recursive: true })
+    writeFileSync(
+      join(folder, 'index.js'),
+      'Ты — Поли, персональный цифровой помощник студентов',
+    )
+    assert.throws(
+      () => checkArtifacts(folder, {}),
+      /Development content in build/,
+    )
+  } finally {
+    rmSync(folder, { recursive: true, force: true })
+  }
 })
 
 test('artifact scanner rejects secret values without printing them', () => {
