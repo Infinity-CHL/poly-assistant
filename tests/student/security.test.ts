@@ -81,7 +81,12 @@ test('all migrations preserve RLS, RPC privileges and isolation of two students'
       assert.equal(anon, false, name)
       assert.equal(
         member,
-        ['refresh_student_notifications', 'get_admin_dashboard'].includes(name),
+        [
+          'refresh_student_notifications',
+          'get_admin_dashboard',
+          'get_curator_groups',
+          'get_curator_group_day',
+        ].includes(name),
         name,
       )
       assert.equal(service, serviceOnly.has(name), name)
@@ -230,7 +235,77 @@ test('all migrations preserve RLS, RPC privileges and isolation of two students'
       (await db.query('select owner_id from public.tasks')).rows,
       [{ owner_id: a }],
     )
+    const groupA = '33333333-3333-4333-8333-333333333333'
+    const groupB = '44444444-4444-4444-8444-444444444444'
+    await assert.rejects(
+      db.query('select * from public.get_curator_groups()'),
+      /curator_access_required/,
+    )
+    await db.exec('reset role')
+    await db.query(
+      "insert into public.academic_groups (id,code) values ($1,'261-322'),($2,'262-611')",
+      [groupA, groupB],
+    )
+    for (const [owner, group, name] of [
+      [a, groupA, 'Альфа'],
+      [b, groupB, 'Бета'],
+    ]) {
+      await db.query(
+        'update public.profiles set group_id=$2,display_name=$3 where id=$1',
+        [owner, group, name],
+      )
+      await db.query(
+        "insert into app_private.staff_roles values ($1,'curator') on conflict(profile_id) do update set role = excluded.role",
+        [owner],
+      )
+      await db.query('insert into app_private.curator_groups values ($1,$2)', [
+        owner,
+        group,
+      ])
+    }
+    await db.exec('set role authenticated')
+    const curatorDay =
+      "select public.get_curator_group_day($1, date '2026-12-05') as data"
+    for (const [owner, group, forbidden, code, name] of [
+      [a, groupA, groupB, '261-322', 'Альфа'],
+      [b, groupB, groupA, '262-611', 'Бета'],
+    ]) {
+      await db.query("select set_config('request.jwt.claim.sub',$1,false)", [
+        owner,
+      ])
+      assert.deepEqual(
+        (await db.query('select * from public.get_curator_groups()')).rows,
+        [{ id: group, code }],
+      )
+      await assert.rejects(
+        db.query(curatorDay, [forbidden]),
+        /curator_access_required/,
+      )
+      assert.deepEqual((await db.query(curatorDay, [group])).rows, [
+        {
+          data: {
+            rosterSize: 1,
+            students: [name],
+            covered: false,
+            lessons: [],
+          },
+        },
+      ])
+      assert.deepEqual(
+        (await db.query('select owner_id from public.chats')).rows,
+        [{ owner_id: owner }],
+      )
+      assert.deepEqual(
+        (await db.query('select owner_id from public.tasks')).rows,
+        [{ owner_id: owner }],
+      )
+      await assert.rejects(db.query(dashboard), /admin_access_required/)
+    }
     await db.exec('reset role; set role anon')
+    await assert.rejects(
+      db.query('select * from public.get_curator_groups()'),
+      /permission denied/,
+    )
     await assert.rejects(db.query(dashboard), /permission denied/)
     for (const { table, ownerColumn } of surfaces)
       await assert.rejects(

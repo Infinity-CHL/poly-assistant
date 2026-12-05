@@ -1142,6 +1142,8 @@ export type Database = {
         Args: { p_query: string; p_role: string; p_page: number }
         Returns: Json
       }
+      get_curator_groups: { Args: never; Returns: { id: string; code: string }[] }
+      get_curator_group_day: { Args: { p_group: string; p_day: string }; Returns: Json }
       refresh_student_notifications: { Args: never; Returns: number }
     }
     Enums: {

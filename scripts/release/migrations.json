@@ -7,5 +7,8 @@
   "applied": {
     "20261204100000_account_integrity.sql": "7f75d8e96fa6a481f495ab6deaa0d8f0e36998ba6578bf111f0ddaf27a5348e5"
   },
-  "deferred": ["20261205100000_staff_console.sql"]
+  "deferred": [
+    "20261205100000_staff_console.sql",
+    "20261205110000_curator_workspace.sql"
+  ]
 }

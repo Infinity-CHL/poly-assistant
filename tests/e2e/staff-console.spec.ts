@@ -17,6 +17,71 @@ test('a student cannot open the administration console', async ({
   )
 })
 
+test('a curator sees an assigned group, Moscow times and the minimal roster', async ({
+  qa,
+  page,
+}) => {
+  await qa.useSession()
+  await page.setViewportSize({ width: 390, height: 900 })
+  await page.clock.setFixedTime(new Date('2026-12-05T05:30:00Z'))
+  const group = '33333333-3333-4333-8333-333333333333'
+  await page.route('**/rest/v1/rpc/get_curator_groups', (route) =>
+    route.fulfill({ json: [{ id: group, code: '261-322' }] }),
+  )
+  await page.route('**/rest/v1/rpc/get_curator_group_day', (route) => {
+    const { p_group, p_day } = route.request().postDataJSON()
+    expect(p_group).toBe(group)
+    return route.fulfill({
+      json: {
+        covered: p_day === '2026-12-05',
+        rosterSize: 1,
+        students: ['Тестовый студент'],
+        lessons:
+          p_day === '2026-12-05'
+            ? [
+                {
+                  id: firstId,
+                  subject_name: 'Тестовое занятие',
+                  status: 'scheduled',
+                  lesson_type: 'Лекция',
+                  location_label: 'Аудитория 1',
+                  starts_at: '2026-12-05T06:00:00Z',
+                  ends_at: '2026-12-05T07:30:00Z',
+                },
+              ]
+            : [],
+      },
+    })
+  })
+  await page.goto('/curator')
+  await expect(page.getByRole('button', { name: '261-322' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+  await expect(page.getByText('Тестовое занятие')).toBeVisible()
+  await expect(page.getByText('09:00–10:30')).toBeVisible()
+  await expect(page.getByText('Тестовый студент')).toBeVisible()
+  if (process.env.STAFF_CAPTURE === 'true') {
+    const dir = 'docs/screenshots/staff-console'
+    await mkdir(dir, { recursive: true })
+    await page.screenshot({
+      path: dir + '/curator-light.png',
+      animations: 'disabled',
+    })
+  }
+  await expect
+    .poll(() =>
+      page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
+    )
+    .toBeLessThanOrEqual(1)
+  await page.getByRole('button', { name: 'Следующий день' }).click()
+  await expect(
+    page.getByText('На этот день данные пока не опубликованы.'),
+  ).toBeVisible()
+  await page.getByRole('button', { name: 'Сегодня' }).click()
+  await expect(page.getByText('Тестовое занятие')).toBeVisible()
+})
+
 for (const theme of ['light', 'dark']) {
   test(
     'the administration console loads and filters accounts in ' + theme,

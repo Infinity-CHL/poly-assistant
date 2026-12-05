@@ -67,6 +67,10 @@ export const router = createBrowserRouter([
                   path: routes.admin,
                   Component: lazy(() => import('@/pages/admin')),
                 },
+                {
+                  path: routes.curator,
+                  Component: lazy(() => import('@/pages/curator')),
+                },
               ],
             },
           ]
