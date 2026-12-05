@@ -150,7 +150,7 @@ test('interrupted releases resume by revision and publish one notice after smoke
 
 test('migration policy only admits reviewed SQL for the production project', () => {
   const { staged, eligible, applied } = migrationPlan()
-  assert.deepEqual(eligible, [])
+  assert.deepEqual(eligible, ['20261205201455_poly_pioneer.sql'])
   assert.deepEqual(applied, [
     '20261201090000_release_updates.sql',
     '20261201100000_profile_avatars.sql',
@@ -167,7 +167,10 @@ test('migration policy only admits reviewed SQL for the production project', () 
     '20261205190000_knowledge_draft_revisions.sql',
     '20261205192523_assistant_task_proposal_batch.sql',
   ])
-  assert.deepEqual(staged.slice(-applied.length), applied)
+  assert.deepEqual(staged.slice(-(applied.length + eligible.length)), [
+    ...applied,
+    ...eligible,
+  ])
   assert.ok(staged.includes('20261205192523_assistant_task_proposal_batch.sql'))
   const output = (names: string[], project_ref = projectRef) =>
     JSON.stringify({
@@ -199,7 +202,10 @@ test('migration policy only admits reviewed SQL for the production project', () 
     previewMigrations(output([applied[0]!, applied[0]!]), applied),
   )
   assert.throws(() =>
-    previewMigrations(output(['20261205192523_assistant_task_proposal_batch.sql']), eligible),
+    previewMigrations(
+      output(['20261205192523_assistant_task_proposal_batch.sql']),
+      eligible,
+    ),
   )
   assert.throws(() => previewMigrations(output([], 'wrong-project'), eligible))
 })

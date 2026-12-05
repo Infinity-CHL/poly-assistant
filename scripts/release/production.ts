@@ -419,6 +419,9 @@ async function main() {
                 VITE_STAFF_CONSOLE_ENABLED: String(
                   env.VITE_STAFF_CONSOLE_ENABLED === 'true',
                 ),
+                VITE_PIONEER_ENABLED: String(
+                  env.VITE_PIONEER_ENABLED === 'true',
+                ),
               },
               180_000,
             )
