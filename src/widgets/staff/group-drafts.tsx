@@ -67,7 +67,9 @@ export function GroupDrafts({
 
   return (
     <section aria-label="Групповые черновики" className="space-y-3">
-      <h2 className="text-h2 font-semibold">Групповые черновики</h2>
+      <h2 className="text-h2 font-semibold wrap-anywhere">
+        Групповые черновики
+      </h2>
       {isPending && <LoadingState />}
       {isError && <ErrorState message="Черновики группы недоступны." />}
       {saved && <p role="status">Черновик сохранён.</p>}

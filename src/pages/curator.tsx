@@ -77,7 +77,7 @@ export default function CuratorPage() {
             <h2
               id="curator-groups"
               tabIndex={-1}
-              className="text-h2 font-semibold"
+              className="text-h2 font-semibold wrap-anywhere"
             >
               Мои группы
             </h2>
@@ -113,7 +113,7 @@ export default function CuratorPage() {
             <h2
               id="curator-schedule"
               tabIndex={-1}
-              className="text-h2 font-semibold"
+              className="text-h2 font-semibold wrap-anywhere"
             >
               Расписание
             </h2>
@@ -177,7 +177,10 @@ export default function CuratorPage() {
           )}
           {data && (
             <section aria-labelledby="curator-roster" className="space-y-3">
-              <h2 id="curator-roster" className="text-h2 font-semibold">
+              <h2
+                id="curator-roster"
+                className="text-h2 font-semibold wrap-anywhere"
+              >
                 Студенты
               </h2>
               {data.students.length ? (

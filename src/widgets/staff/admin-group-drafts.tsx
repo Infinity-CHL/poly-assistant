@@ -17,7 +17,7 @@ export function AdminGroupDrafts({ owner }: { owner: string }) {
 
   return (
     <section aria-labelledby="admin-groups" className="space-y-3">
-      <h2 id="admin-groups" className="text-h2 font-semibold">
+      <h2 id="admin-groups" className="text-h2 font-semibold wrap-anywhere">
         Объявления и мероприятия
       </h2>
       {groups.isPending && <LoadingState />}

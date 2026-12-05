@@ -1,9 +1,53 @@
+import type { Page } from '@playwright/test'
 import { mkdir } from 'node:fs/promises'
 import { test, expect } from './fixtures'
 import { existingChat, firstId } from './data'
 import { preferencesKey } from '../../src/shared/theme/preferences'
 
 const widths = [320, 375, 390, 430, 768, 1024, 1440]
+
+test.use({ serviceWorkers: 'block' })
+
+async function verifyWidths(
+  page: Page,
+  screen: string,
+  values: readonly number[],
+) {
+  for (const width of values) {
+    await page.setViewportSize({ width, height: 900 })
+    await expect
+      .poll(
+        () =>
+          page.evaluate(
+            () =>
+              document.documentElement.scrollWidth -
+              document.documentElement.clientWidth,
+          ),
+        { message: screen + ' at ' + width },
+      )
+      .toBeLessThanOrEqual(1)
+      .catch(async (error: unknown) => {
+        const overflowing = await page.evaluate(() =>
+          Array.from(document.querySelectorAll('body *'))
+            .filter(
+              (node) =>
+                node.scrollWidth - node.clientWidth > 1 ||
+                node.getBoundingClientRect().right >
+                  document.documentElement.clientWidth + 1,
+            )
+            .slice(0, 14)
+            .map((node) => [
+              node.tagName,
+              node.className,
+              node.textContent?.trim().slice(0, 52),
+              node.scrollWidth,
+              node.clientWidth,
+            ]),
+        )
+        throw new Error(JSON.stringify(overflowing), { cause: error })
+      })
+  }
+}
 
 for (const theme of ['light', 'dark']) {
   test('product readiness visual matrix in ' + theme, async ({ qa, page }) => {
@@ -107,20 +151,12 @@ for (const theme of ['light', 'dark']) {
         })
         await page.getByRole('button', { name: 'Закрыть историю' }).click()
       }
-      for (const width of widths) {
-        await page.setViewportSize({ width, height: 900 })
-        await expect
-          .poll(
-            () =>
-              page.evaluate(
-                () =>
-                  document.documentElement.scrollWidth -
-                  document.documentElement.clientWidth,
-              ),
-            { message: file + ' at ' + width },
-          )
-          .toBeLessThanOrEqual(1)
-      }
+      await verifyWidths(page, file, widths)
+      await page.evaluate(() => {
+        document.documentElement.dataset.textScale = '200'
+        document.documentElement.dataset.contrast = 'high'
+      })
+      await verifyWidths(page, file + ' at 200%', [320, 1440])
     }
     await page.evaluate((key) => {
       localStorage.removeItem('sb-127-auth-token')
@@ -133,19 +169,6 @@ for (const theme of ['light', 'dark']) {
     await page.goto('/login')
     await expect(page.getByLabel('Email', { exact: true })).toBeVisible()
     await page.screenshot({ path: dir + '/login.png', animations: 'disabled' })
-    for (const width of widths) {
-      await page.setViewportSize({ width, height: 900 })
-      await expect
-        .poll(
-          () =>
-            page.evaluate(
-              () =>
-                document.documentElement.scrollWidth -
-                document.documentElement.clientWidth,
-            ),
-          { message: 'login at ' + width },
-        )
-        .toBeLessThanOrEqual(1)
-    }
+    await verifyWidths(page, 'login at 200%', widths)
   })
 }

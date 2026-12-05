@@ -14,7 +14,7 @@ export function ProductMetrics({ owner }: { owner: string }) {
     data?.counters.find(({ key }) => key === 'aiAnswers')?.value ?? 0
   return (
     <section aria-labelledby="product-metrics" className="space-y-2">
-      <h2 id="product-metrics" className="text-h2 font-semibold">
+      <h2 id="product-metrics" className="text-h2 font-semibold wrap-anywhere">
         Метрики использования
       </h2>
       <p className="text-sm text-muted-foreground">
@@ -33,7 +33,7 @@ export function ProductMetrics({ owner }: { owner: string }) {
             {data.counters.map(({ key, label, value }) => (
               <Card key={key} className="wrap-anywhere">
                 <dt>{label}</dt>
-                <dd className="text-h3 font-semibold">{value}</dd>
+                <dd className="text-h3 font-semibold wrap-anywhere">{value}</dd>
               </Card>
             ))}
           </dl>

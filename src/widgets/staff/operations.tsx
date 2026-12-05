@@ -14,7 +14,7 @@ export function StaffOperations({ owner }: { owner: string }) {
       className="rounded-xl border border-border bg-surface p-4"
       onToggle={(event) => setOpen(event.currentTarget.open)}
     >
-      <summary className="cursor-pointer rounded-md font-semibold">
+      <summary className="cursor-pointer rounded-md font-semibold wrap-anywhere">
         Данные и синхронизация
       </summary>
       {open && (
@@ -29,7 +29,7 @@ export function StaffOperations({ owner }: { owner: string }) {
           {data && (
             <>
               <Card className="space-y-2">
-                <h2 className="text-h3 font-semibold">
+                <h2 className="text-h3 font-semibold wrap-anywhere">
                   Последние попытки синхронизации
                 </h2>
                 {data.sync.length ? (
@@ -55,7 +55,7 @@ export function StaffOperations({ owner }: { owner: string }) {
                 )}
               </Card>
               <Card className="space-y-2">
-                <h2 className="text-h3 font-semibold">
+                <h2 className="text-h3 font-semibold wrap-anywhere">
                   Редакторские черновики
                 </h2>
                 {data.knowledge.length ? (
@@ -71,7 +71,9 @@ export function StaffOperations({ owner }: { owner: string }) {
                 )}
               </Card>
               <Card className="space-y-2">
-                <h2 className="text-h3 font-semibold">Модели ИИ за 30 дней</h2>
+                <h2 className="text-h3 font-semibold wrap-anywhere">
+                  Модели ИИ за 30 дней
+                </h2>
                 {data.usage.length ? (
                   <ul className="grid gap-1">
                     {data.usage.map((item) => (

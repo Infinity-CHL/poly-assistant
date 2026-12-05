@@ -76,14 +76,17 @@ export default function AdminPage() {
           ).map(([label, total]) => (
             <Card key={label} className="min-w-0 wrap-anywhere">
               <dt className="text-sm text-muted-foreground">{label}</dt>
-              <dd className="text-h2 font-semibold">{total}</dd>
+              <dd className="text-h2 font-semibold wrap-anywhere">{total}</dd>
             </Card>
           ))}
         </dl>
       )}
       {!accessDenied && (
         <section aria-labelledby="accounts-heading" className="space-y-3">
-          <h2 id="accounts-heading" className="text-h2 font-semibold">
+          <h2
+            id="accounts-heading"
+            className="text-h2 font-semibold wrap-anywhere"
+          >
             Пользователи
           </h2>
           <form
@@ -202,7 +205,10 @@ export default function AdminPage() {
       {data && <StaffOperations owner={owner} />}
       {data && (
         <section aria-labelledby="staff-actions" className="space-y-2">
-          <h2 id="staff-actions" className="text-h2 font-semibold">
+          <h2
+            id="staff-actions"
+            className="text-h2 font-semibold wrap-anywhere"
+          >
             Журнал назначений
           </h2>
           {log.isPending && <LoadingState />}

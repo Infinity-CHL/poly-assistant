@@ -138,7 +138,10 @@ export default function WelcomePage() {
           className="min-w-0 scroll-mt-4 space-y-4"
           aria-labelledby="features-heading"
         >
-          <h2 id="features-heading" className="text-h2 font-semibold">
+          <h2
+            id="features-heading"
+            className="text-h2 font-semibold wrap-anywhere"
+          >
             Возможности
           </h2>
           <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -159,7 +162,10 @@ export default function WelcomePage() {
         </section>
 
         <section aria-labelledby="preview-heading" className="space-y-4">
-          <h2 id="preview-heading" className="text-h2 font-semibold">
+          <h2
+            id="preview-heading"
+            className="text-h2 font-semibold wrap-anywhere"
+          >
             Поли на смартфоне
           </h2>
           <div className="grid min-w-0 grid-cols-1 justify-items-center gap-4 sm:grid-cols-2">
@@ -204,7 +210,10 @@ export default function WelcomePage() {
         >
           <Card className="flex flex-wrap items-center justify-between gap-3 bg-assistant-surface">
             <div className="min-w-0">
-              <h2 id="install-heading" className="text-h2 font-semibold">
+              <h2
+                id="install-heading"
+                className="text-h2 font-semibold wrap-anywhere"
+              >
                 Добавь Поли на главный экран
               </h2>
               <p className="mt-1 text-sm text-foreground">
@@ -221,7 +230,10 @@ export default function WelcomePage() {
           aria-labelledby="questions-heading"
           className="scroll-mt-4 space-y-3"
         >
-          <h2 id="questions-heading" className="text-h2 font-semibold">
+          <h2
+            id="questions-heading"
+            className="text-h2 font-semibold wrap-anywhere"
+          >
             Частые вопросы
           </h2>
           {[
@@ -255,7 +267,10 @@ export default function WelcomePage() {
           aria-labelledby="privacy-heading"
           className="scroll-mt-4 space-y-2"
         >
-          <h2 id="privacy-heading" className="text-h2 font-semibold">
+          <h2
+            id="privacy-heading"
+            className="text-h2 font-semibold wrap-anywhere"
+          >
             Конфиденциальность
           </h2>
           <p>

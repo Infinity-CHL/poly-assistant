@@ -15,7 +15,7 @@ export function FeedbackInbox({ owner }: { owner: string }) {
   })
   return (
     <section aria-labelledby="feedback-inbox" className="space-y-3">
-      <h2 id="feedback-inbox" className="text-h2 font-semibold">
+      <h2 id="feedback-inbox" className="text-h2 font-semibold wrap-anywhere">
         Обратная связь
       </h2>
       {isPending && <LoadingState />}
