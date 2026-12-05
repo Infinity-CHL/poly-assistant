@@ -221,6 +221,14 @@ async function rest(
 ) {
   const table = url.pathname.split('/')[3] ?? ''
   if (table === 'rpc') {
+    const rpc = url.pathname.split('/')[4]
+    if (
+      owner &&
+      (rpc === 'get_admin_curator_assignments' || rpc === 'get_curator_groups')
+    ) {
+      send(response, { code: '42501' }, 403)
+      return
+    }
     send(response, owner ? 0 : { code: 'unauthorized' }, owner ? 200 : 401)
     return
   }
