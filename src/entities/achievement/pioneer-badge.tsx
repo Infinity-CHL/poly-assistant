@@ -4,9 +4,11 @@ import './pioneer-badge.css'
 
 export function PioneerBadge({
   compact = false,
+  inline = false,
   recent = false,
 }: {
   compact?: boolean
+  inline?: boolean
   recent?: boolean
 }) {
   const id = useId()
@@ -18,8 +20,15 @@ export function PioneerBadge({
       viewBox="0 0 120 122"
       aria-hidden="true"
       focusable="false"
-      className={cn('pioneer-badge shrink-0', compact ? 'size-10' : 'size-24')}
-      data-animated={!compact || undefined}
+      className={cn(
+        'pioneer-badge shrink-0',
+        inline
+          ? 'inline-block size-[1em] align-[-.08em]'
+          : compact
+            ? 'size-10'
+            : 'size-24',
+      )}
+      data-animated={(!compact && !inline) || undefined}
       data-recent={recent || undefined}
     >
       <defs>

@@ -45,10 +45,10 @@ export function ReleaseHistory() {
     <section aria-label="История обновлений">
       <h2 className="mb-2 text-h3 font-semibold">История обновлений</h2>
       <p className="mb-2 text-sm">
-        Установлена {version}
+        Установленная версия: {version}
         {unavailable
           ? ' · Не удалось проверить обновления'
-          : ' · Последняя доступная ' + latest.version}
+          : ' · Последняя опубликованная: ' + latest.version}
       </p>
       <ul className="grid gap-2">
         {releases.map((release) => (

@@ -20,7 +20,7 @@ export function PioneerCongratulations({ owner }: { owner: string }) {
       client.setQueryData(options.queryKey, null)
     },
   })
-  const award = query.data
+  const award = query.isError ? null : query.data
   function dismiss() {
     if (!acknowledge.isPending) acknowledge.mutate()
   }

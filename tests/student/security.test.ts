@@ -106,6 +106,7 @@ test('all migrations preserve RLS, RPC privileges and isolation of two students'
           'remove_push_device',
           'pioneer_stats',
           'acknowledge_pioneer',
+          'select_profile_badge',
         ].includes(name),
         name,
       )

@@ -1,14 +1,17 @@
 import { useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import {
   achievementCollectionQuery,
+  profileBadgeQuery,
+  selectProfileBadge,
   PioneerBadge,
   pioneerCapacity,
   pioneerEdition,
   pioneerStatsQuery,
 } from '@/entities/achievement'
 import { useLanguage } from '@/shared/i18n'
+import { Button } from '@/shared/ui/button'
 import { Badge, Card } from '@/shared/ui/surfaces'
 import { ErrorState, LoadingState } from '@/shared/ui/states'
 
@@ -16,6 +19,13 @@ export function AchievementCollection({ owner }: { owner: string }) {
   const { t } = useTranslation('achievements')
   const { locale } = useLanguage()
   const query = useQuery(achievementCollectionQuery(owner))
+  const client = useQueryClient()
+  const selection = useQuery(profileBadgeQuery(owner))
+  const select = useMutation({
+    mutationFn: selectProfileBadge,
+    onSuccess: () =>
+      client.invalidateQueries({ queryKey: profileBadgeQuery(owner).queryKey }),
+  })
   const [openedAt] = useState(Date.now)
   const pioneer = query.data?.find(
     (award) => award.edition_id === pioneerEdition,
@@ -54,6 +64,30 @@ export function AchievementCollection({ owner }: { owner: string }) {
               })}
             </p>
             <p className="text-sm text-muted-foreground">{t('description')}</p>
+            {selection.isSuccess && (
+              <Button
+                variant="outline"
+                loading={select.isPending}
+                onClick={() =>
+                  select.mutate(
+                    selection.data?.edition_id === pioneerEdition
+                      ? null
+                      : pioneerEdition,
+                  )
+                }
+              >
+                {t(
+                  selection.data?.edition_id === pioneerEdition
+                    ? 'hideBadge'
+                    : 'showBadge',
+                )}
+              </Button>
+            )}
+            {select.isError && (
+              <p role="alert" className="text-sm text-destructive">
+                {t('badgeError')}
+              </p>
+            )}
           </div>
         </div>
       )}

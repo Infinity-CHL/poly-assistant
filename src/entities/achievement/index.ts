@@ -1,5 +1,7 @@
 export {
   achievementCollectionQuery,
+  profileBadgeQuery,
+  selectProfileBadge,
   pioneerCongratulationsQuery,
   acknowledgePioneer,
   pioneerCapacity,
@@ -7,3 +9,5 @@ export {
   pioneerStatsQuery,
 } from './api'
 export { PioneerBadge } from './pioneer-badge'
+
+export { ProfileBadge } from './profile-badge'

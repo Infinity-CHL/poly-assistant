@@ -57,15 +57,17 @@ test('Pioneer collection renders in both themes and reduced motion disables anim
   await qa.useSession()
   await page.route('**/rest/v1/achievement_awards?*', (route) =>
     route.fulfill({
-      json: route.request().url().includes('celebrated_at')
-        ? null
-        : [
-            {
-              edition_id: 'poly-pioneer-2026',
-              serial: 1,
-              awarded_at: new Date().toISOString(),
-            },
-          ],
+      json:
+        route.request().url().includes('celebrated_at') ||
+        route.request().url().includes('displayed')
+          ? null
+          : [
+              {
+                edition_id: 'poly-pioneer-2026',
+                serial: 1,
+                awarded_at: new Date().toISOString(),
+              },
+            ],
     }),
   )
   const dir = 'docs/screenshots/v0.4.0'
@@ -129,4 +131,48 @@ test('Pioneer congratulations acknowledges once and survives reload', async ({
   expect(acknowledged).toBe(true)
   await page.reload()
   await expect(dialog).not.toBeVisible()
+})
+
+test('owned profile badge can be displayed and hidden after reload', async ({
+  qa,
+  page,
+}) => {
+  test.skip(process.env.QA_PIONEER !== 'true', 'Pioneer preview required')
+  await qa.useSession()
+  let displayed = false
+  await page.route('**/rest/v1/achievement_awards?*', (route) => {
+    const url = route.request().url()
+    const award = {
+      edition_id: 'poly-pioneer-2026',
+      serial: 1,
+      awarded_at: new Date().toISOString(),
+    }
+    return route.fulfill({
+      json: url.includes('celebrated_at')
+        ? null
+        : url.includes('displayed')
+          ? displayed
+            ? award
+            : null
+          : [award],
+    })
+  })
+  await page.route('**/rest/v1/rpc/select_profile_badge', (route) => {
+    displayed = route.request().postDataJSON().p_edition !== null
+    return route.fulfill({ json: true })
+  })
+  await page.setViewportSize({ width: 320, height: 900 })
+  await page.goto('/profile')
+  await page.getByRole('button', { name: 'Показывать рядом с именем' }).click()
+  await expect(
+    page.getByRole('img', { name: 'Poly Pioneer № 001' }),
+  ).toBeVisible()
+  await page.reload()
+  await expect(
+    page.getByRole('img', { name: 'Poly Pioneer № 001' }),
+  ).toBeVisible()
+  await page.getByRole('button', { name: 'Скрыть значок' }).click()
+  await expect(
+    page.getByRole('img', { name: 'Poly Pioneer № 001' }),
+  ).toHaveCount(0)
 })
