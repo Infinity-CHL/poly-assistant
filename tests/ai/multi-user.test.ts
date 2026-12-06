@@ -264,6 +264,7 @@ test('PostgreSQL charges quotas atomically with the provider lease, rejects fore
       '20261128120000_assistant_metadata.sql',
       '20261130100000_multi_user_assistant.sql',
       '20261130110000_assistant_model_usage.sql',
+      '20261206133349_assistant_global_quota.sql',
     ]) {
       await db.exec(
         await readFile(
@@ -407,6 +408,33 @@ test('PostgreSQL charges quotas atomically with the provider lease, rejects fore
       { model: 'GigaChat-2', reserved_tokens: 100, actual_tokens: 112 },
       { model: 'GigaChat-2-Pro', reserved_tokens: 100, actual_tokens: 70 },
     ])
+
+    await db.exec('set role service_role')
+
+    const highQuotaTurn = newTurn()
+    const highQuotaAnswer = await begin(
+      owner,
+      highQuotaTurn,
+      100,
+      1000,
+      3100000,
+    )
+    assert.equal(highQuotaAnswer.run, true)
+    assert.equal(
+      await finish(owner, highQuotaTurn, highQuotaAnswer.answerId),
+      true,
+    )
+
+    await assert.rejects(
+      begin(owner, newTurn(), 101, 1000, 3100000),
+      /invalid_request/,
+    )
+
+    await assert.rejects(
+      begin(owner, newTurn(), 100, 1001, 3100000),
+      /invalid_request/,
+    )
+
     await db.exec('set role authenticated')
     await assert.rejects(
       recordModel(firstId, firstTurn, 'GigaChat-2-Pro'),
