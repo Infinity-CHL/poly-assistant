@@ -20,6 +20,7 @@ export type Database = {
           serial: number
           owner_id: string | null
           awarded_at: string
+          celebrated_at: string | null
         }
         Insert: never
         Update: never
@@ -1150,6 +1151,7 @@ export type Database = {
       }
     }
     Functions: {
+      acknowledge_poly_pioneer: { Args: never; Returns: boolean }
       get_pioneer_stats: { Args: never; Returns: Json }
       get_admin_dashboard: {
         Args: { p_query: string; p_role: string; p_page: number }

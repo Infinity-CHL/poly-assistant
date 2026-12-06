@@ -150,8 +150,7 @@ export function GroupScheduleImport({
     },
   })
 
-  if (!visible || !viewer || !groupId || !token || query.data === null)
-    return null
+  if (!visible || !viewer || !groupId || !token) return null
   const data = query.data
   const checking =
     query.isFetching ||
@@ -176,6 +175,24 @@ export function GroupScheduleImport({
       className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-border bg-surface px-3 py-2 text-sm text-muted-foreground"
     >
       <div role="status" className="min-w-0 flex-1">
+        {query.data === null && (
+          <p>
+            Автоматическая загрузка пока недоступна.{' '}
+            <a className="underline" href={universityLinks.schedule}>
+              Проверить расписание на сайте университета
+            </a>
+            .
+          </p>
+        )}
+        {data &&
+          scheduleImportModes.some((mode) =>
+            ['unavailable', 'missing', 'stale'].includes(data[mode].status),
+          ) && (
+            <p>
+              Отсутствие свежих данных не означает, что занятий нет. Проверь
+              официальное расписание.
+            </p>
+          )}
         {!query.data && query.isFetching && <p>Загружаем расписание группы…</p>}
         {query.isError && (
           <p>

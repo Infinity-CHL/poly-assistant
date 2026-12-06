@@ -63,3 +63,17 @@
 | Отложено | Persona 2.0 | В продукте сохраняется Persona 1.0. |
 
 Эти эпики запланированы отдельно от v0.3.1 Beta.
+
+### v0.4.3 Beta — Data Sync / Pioneer (development)
+
+- P0: read-only daily official archive health check and explicit unavailable/stale
+  schedule status. Regular archive currently fails freshness checks for groups
+  261-322 and 261-321; session archive passes structural validation for both.
+  Production import stays disabled until official freshness and completeness
+  are confirmed. Period backfill and notifications remain separately gated.
+- P0: knowledge source monitoring — existing review CLI is prepared; durable
+  operational journal and editorial review still need deployment.
+- P1: Pioneer congratulations — localized dialog, existing reduced-motion
+  badge animation, server-side acknowledgement scoped to the signed-in owner.
+  Already awarded members are eligible for the dialog. New acknowledgement
+  migration is deferred pending review; issuance itself is not changed.

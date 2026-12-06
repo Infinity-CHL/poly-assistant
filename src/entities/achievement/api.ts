@@ -44,3 +44,30 @@ export function pioneerStatsQuery(owner: string) {
     },
   })
 }
+
+export function pioneerCongratulationsQuery(owner: string) {
+  return queryOptions({
+    queryKey: ['pioneer-congratulations', owner],
+    retry: false,
+    refetchInterval: 60_000,
+    queryFn: async ({ signal }) => {
+      const { data, error } = await requireSupabaseClient()
+        .from('achievement_awards')
+        .select('serial')
+        .eq('owner_id', owner)
+        .eq('edition_id', pioneerEdition)
+        .is('celebrated_at', null)
+        .abortSignal(signal)
+        .maybeSingle()
+      if (error) throw error
+      return data
+    },
+  })
+}
+
+export async function acknowledgePioneer() {
+  const { data, error } = await requireSupabaseClient().rpc(
+    'acknowledge_poly_pioneer',
+  )
+  if (error || !data) throw error ?? new Error('Award unavailable')
+}
