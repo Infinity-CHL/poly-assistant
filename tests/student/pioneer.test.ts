@@ -27,6 +27,7 @@ test('Pioneer assigns the first 100 eligible accounts once and preserves private
       '20261204100000_account_integrity.sql',
       '20261205100000_staff_console.sql',
       '20261205201455_poly_pioneer.sql',
+      '20261206145439_pioneer_congratulations.sql',
     ]) {
       await db.exec(
         await readFile(
@@ -93,6 +94,33 @@ test('Pioneer assigns the first 100 eligible accounts once and preserves private
       (await db.query('select serial from public.achievement_awards')).rows,
       [{ serial: 1 }],
     )
+    assert.deepEqual(
+      (
+        await db.query(
+          'select public.acknowledge_poly_pioneer() as acknowledged',
+        )
+      ).rows,
+      [{ acknowledged: true }],
+    )
+    const first = (
+      await db.query<{ celebrated_at: string | null }>(
+        'select celebrated_at from public.achievement_awards',
+      )
+    ).rows
+    assert.ok(first[0]?.celebrated_at)
+    await db.query('select public.acknowledge_poly_pioneer()')
+    assert.deepEqual(
+      (
+        await db.query<{ celebrated_at: string | null }>(
+          'select celebrated_at from public.achievement_awards',
+        )
+      ).rows,
+      first,
+    )
+    await assert.rejects(
+      db.query('update public.achievement_awards set celebrated_at = null'),
+      { code: '42501' },
+    )
     await assert.rejects(db.query('delete from public.achievement_awards'), {
       code: '42501',
     })
@@ -113,7 +141,23 @@ test('Pioneer assigns the first 100 eligible accounts once and preserves private
       (await db.query('select serial from public.achievement_awards')).rows,
       [],
     )
+    assert.deepEqual(
+      (
+        await db.query(
+          'select public.acknowledge_poly_pioneer() as acknowledged',
+        )
+      ).rows,
+      [{ acknowledged: false }],
+    )
     await db.exec('reset role')
+    assert.deepEqual(
+      (
+        await db.query(
+          'select count(*)::int as count from public.achievement_awards where celebrated_at is not null',
+        )
+      ).rows,
+      [{ count: 1 }],
+    )
     await db.query('delete from auth.users where id = $1', [account(7)])
     assert.deepEqual((await issue()).rows, [{ count: 0 }])
     await db.query("insert into app_private.staff_roles values ($1, 'admin')", [
@@ -125,6 +169,9 @@ test('Pioneer assigns the first 100 eligible accounts once and preserves private
       [{ stats: { issued: 100, capacity: 100 } }],
     )
     await db.exec('reset role; set role anon')
+    await assert.rejects(db.query('select public.acknowledge_poly_pioneer()'), {
+      code: '42501',
+    })
     await assert.rejects(
       db.query('select serial from public.achievement_awards'),
       { code: '42501' },

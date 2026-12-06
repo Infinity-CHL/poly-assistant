@@ -20,5 +20,7 @@
     "20261205192523_assistant_task_proposal_batch.sql": "72120052c7f0b03f44c20b57dbdb47185697aa31710730516ecaee673517d8b0",
     "20261205201455_poly_pioneer.sql": "e72a28ffdc285d3ef6f1812dcc0a18714ef4122ad1fff3235fe3f328cd1fe6bb"
   },
-  "deferred": []
+  "deferred": [
+    "20261206145439_pioneer_congratulations.sql"
+  ]
 }

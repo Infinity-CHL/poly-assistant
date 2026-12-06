@@ -17,3 +17,16 @@ Workflow запланирован на `03:00 UTC` (06:00 МСК), имеет о
 Команда отдельно считает группы с успешной проверкой пар и экзаменов после одного и того же порога 06:00 МСК. Если подтверждённые обновления есть не у всех групп, runner выдаёт предупреждение GitHub Actions с агрегированными числами. Без свежей записи могут остаться группы без опубликованной сессии, в cooldown или с ошибкой источника. Проверяйте и успешность workflow, и результаты двух режимов в журнале. Успешный код выхода подтверждает обработку очереди, даже если источник вернул документированную ошибку. В журнале остаются отдельные попытки для пар и экзаменов. Системные ошибки очереди или выход за лимит пакетов завершают команду с ошибкой. Если группа отложена из-за активной lease или `Retry-After`, она остаётся доступной для следующего разрешённого прохода.
 
 При сбое выключите `SCHEDULE_DAILY_WORKFLOW_ENABLED`. Сохранённые срезы и записи истории останутся на месте. Не запускайте цикл Render и GitHub runner одновременно для поддержания свежести. Render Free приостанавливается без входящего трафика, а Render Cron имеет минимальную ежемесячную плату. [Render Free](https://render.com/docs/free) · [Render Cron](https://render.com/docs/cronjobs)
+
+### Read-only source health (v0.4.3 development)
+
+Run `node server/schedule/check-source.ts 261-322` with up to ten
+official group codes. The probe executes the same freshness and normalization
+checks as the importer; it never connects to the database. A blocked source
+returns a nonzero exit code and a per-group, per-mode reason. The
+`Official source health` workflow checks this daily at 05:15 MSK after
+merging to the default branch. It does not activate the 06:00 import.
+Do not enable writes until both freshness and completeness have been reviewed.
+The existing knowledge review CLI remains read-only with respect to published
+cards; its persistent review journal and approval workflow still need an
+operational deployment.

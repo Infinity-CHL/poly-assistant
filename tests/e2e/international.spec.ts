@@ -57,13 +57,15 @@ test('Pioneer collection renders in both themes and reduced motion disables anim
   await qa.useSession()
   await page.route('**/rest/v1/achievement_awards?*', (route) =>
     route.fulfill({
-      json: [
-        {
-          edition_id: 'poly-pioneer-2026',
-          serial: 1,
-          awarded_at: new Date().toISOString(),
-        },
-      ],
+      json: route.request().url().includes('celebrated_at')
+        ? null
+        : [
+            {
+              edition_id: 'poly-pioneer-2026',
+              serial: 1,
+              awarded_at: new Date().toISOString(),
+            },
+          ],
     }),
   )
   const dir = 'docs/screenshots/v0.4.0'
@@ -102,4 +104,29 @@ test('Pioneer collection renders in both themes and reduced motion disables anim
       })
     }
   }
+})
+
+test('Pioneer congratulations acknowledges once and survives reload', async ({
+  qa,
+  page,
+}) => {
+  test.skip(process.env.QA_PIONEER !== 'true', 'Pioneer preview required')
+  await qa.useSession()
+  let acknowledged = false
+  await page.route('**/rest/v1/achievement_awards?*', (route) =>
+    route.fulfill({ json: acknowledged ? null : { serial: 11 } }),
+  )
+  await page.route('**/rest/v1/rpc/acknowledge_poly_pioneer', (route) => {
+    acknowledged = true
+    return route.fulfill({ json: true })
+  })
+  await page.goto('/')
+  const dialog = page.getByRole('dialog', { name: 'Поздравляем!' })
+  await expect(dialog).toBeVisible()
+  await expect(dialog.getByText('Poly Pioneer · № 011 из 100')).toBeVisible()
+  await dialog.getByRole('button', { name: 'Здорово!' }).click()
+  await expect(dialog).not.toBeVisible()
+  expect(acknowledged).toBe(true)
+  await page.reload()
+  await expect(dialog).not.toBeVisible()
 })

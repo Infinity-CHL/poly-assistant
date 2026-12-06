@@ -1,5 +1,7 @@
 export {
   achievementCollectionQuery,
+  pioneerCongratulationsQuery,
+  acknowledgePioneer,
   pioneerCapacity,
   pioneerEdition,
   pioneerStatsQuery,

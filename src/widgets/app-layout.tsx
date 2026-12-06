@@ -14,6 +14,7 @@ import {
 } from 'react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router'
 import { useAuth } from '@/features/auth'
+import { PioneerCongratulations } from './pioneer-congratulations'
 import { GroupScheduleImport } from '@/features/schedule-import'
 import { AssistantChatProvider } from '@/features/assistant-chat'
 import { brand } from '@/shared/config/brand'
@@ -315,6 +316,9 @@ export function AppLayout() {
         className="app-main min-w-0 py-6 sm:py-8 lg:py-8"
       >
         <div ref={routeContent} className="mx-auto max-w-[69rem]">
+          {import.meta.env.VITE_PIONEER_ENABLED === 'true' && user?.id && (
+            <PioneerCongratulations key={user.id} owner={user.id} />
+          )}
           {dynamicSchedule && (
             <GroupScheduleImport
               viewer={user?.id}

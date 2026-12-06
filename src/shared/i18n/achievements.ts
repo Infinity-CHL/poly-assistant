@@ -1,6 +1,11 @@
 export const achievements = {
   ru: {
     collection: 'Коллекция',
+    congratulations: 'Поздравляем!',
+    pioneerWelcome:
+      'Ты в числе первых 100 участников Поли. Твой уникальный значок уже в коллекции!',
+    dismissCelebration: 'Здорово!',
+    celebrationError: 'Не удалось сохранить подтверждение. Попробуй ещё раз.',
     legendary: 'Легендарный',
     numbered: '№ {{serial}} из {{capacity}}',
     description: 'Коллекционный значок первых участников Поли.',
@@ -12,6 +17,11 @@ export const achievements = {
   },
   en: {
     collection: 'Collection',
+    congratulations: 'Congratulations!',
+    pioneerWelcome:
+      'You are one of the first 100 Poly members. Your unique badge is in your collection!',
+    dismissCelebration: 'Awesome!',
+    celebrationError: 'Could not save your acknowledgement. Please try again.',
     legendary: 'Legendary',
     numbered: 'No. {{serial}} of {{capacity}}',
     description: 'A collectible badge for Poly’s earliest members.',
