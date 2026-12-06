@@ -1,3 +1,4 @@
+import { useLanguage } from '@/shared/i18n'
 import { useRef } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { assistantApiOrigin } from '@/shared/config/assistant-api'
@@ -17,11 +18,12 @@ const statuses = new Set([
   'unavailable',
   'missing',
 ])
-const syncDate = new Intl.DateTimeFormat('ru-RU', {
-  timeZone: 'Europe/Moscow',
-  dateStyle: 'short',
-  timeStyle: 'short',
-})
+const syncDateFormat = (locale: string) =>
+  new Intl.DateTimeFormat(locale, {
+    timeZone: 'Europe/Moscow',
+    dateStyle: 'short',
+    timeStyle: 'short',
+  })
 const captions = { regular: 'Обычное расписание', session: 'Расписание сессии' }
 const messages = {
   loading: 'загружается',
@@ -41,6 +43,9 @@ function isModeStatus(value: unknown): value is ScheduleModeStatus {
     (!('syncedAt' in value) ||
       (typeof value.syncedAt === 'string' &&
         Number.isFinite(Date.parse(value.syncedAt)))) &&
+    (!('changedAt' in value) ||
+      (typeof value.changedAt === 'string' &&
+        Number.isFinite(Date.parse(value.changedAt)))) &&
     (!('sourceUnavailable' in value) ||
       typeof value.sourceUnavailable === 'boolean'),
   )
@@ -102,6 +107,8 @@ export function GroupScheduleImport({
   visible: boolean
   showSourceLinks?: boolean
 }) {
+  const { language, locale } = useLanguage()
+  const syncDate = syncDateFormat(locale)
   const scope = viewer + ':' + groupId
   const manual = useRef<string | null>(null)
   const key = ['schedule-import', viewer, groupId] as const
@@ -209,17 +216,28 @@ export function GroupScheduleImport({
         )}
         {data &&
           scheduleImportModes.map((mode) => {
-            const { status, syncedAt, sourceUnavailable } = data[mode]
+            const { status, syncedAt, changedAt, sourceUnavailable } =
+              data[mode]
             return (
               <p key={mode}>
                 {captions[mode]} · {messages[status]}
                 {sourceUnavailable && status !== 'unavailable'
                   ? ', источник недоступен'
                   : ''}
+                {changedAt && (
+                  <span>
+                    {' '}
+                    · {language === 'en' ? 'updated' : 'обновлено'}{' '}
+                    {syncDate.format(new Date(changedAt))}{' '}
+                    {language === 'en' ? 'MSK' : 'МСК'}
+                  </span>
+                )}
                 {syncedAt && (
                   <span>
                     {' '}
-                    · обновлено {syncDate.format(new Date(syncedAt))} МСК
+                    · {language === 'en' ? 'checked' : 'проверено'}{' '}
+                    {syncDate.format(new Date(syncedAt))}{' '}
+                    {language === 'en' ? 'MSK' : 'МСК'}
                   </span>
                 )}
                 {showSourceLinks &&

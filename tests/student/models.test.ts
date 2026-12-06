@@ -68,7 +68,11 @@ test('weekly coverage allows adjoining intervals and exposes a gap', () => {
   const last = slice('2026-11-25', '2026-12-01')
   assert.deepEqual(
     summarizeCoverage([last, first], '2026-11-23', '2026-11-30'),
-    { complete: true, oldestSync: first.last_synced_at },
+    {
+      complete: true,
+      oldestSync: first.last_synced_at,
+      latestChange: undefined,
+    },
   )
   assert.equal(
     summarizeCoverage(
@@ -93,4 +97,21 @@ test('dashboard deadlines include dated active tasks and exclude completed or un
     ]),
     [early, late],
   )
+})
+
+test('coverage keeps last change separate from last successful check', () => {
+  const result = summarizeCoverage(
+    [
+      {
+        period_start: '2026-12-01',
+        period_end: '2026-12-08',
+        last_synced_at: '2026-12-06T03:00:00Z',
+        last_changed_at: '2026-12-01T03:00:00Z',
+      },
+    ],
+    '2026-12-02',
+    '2026-12-03',
+  )
+  assert.equal(result.latestChange, '2026-12-01T03:00:00Z')
+  assert.equal(result.oldestSync, '2026-12-06T03:00:00Z')
 })

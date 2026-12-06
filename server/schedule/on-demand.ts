@@ -19,6 +19,7 @@ type Outcomes = Partial<Record<ScheduleMode, Outcome>>
 type Published = {
   mode: ScheduleMode
   synced_at: string
+  changed_at: string
   period_start: string
   period_end: string
 }
@@ -65,7 +66,7 @@ export function createOnDemandSchedule(
 
   async function snapshot(db: SqlConnection, groupId: string) {
     const result = await db.query<Published>(
-      `select distinct on (scope.mode) scope.mode, scope.last_synced_at::text as synced_at, scope.period_start::text, scope.period_end::text
+      `select distinct on (scope.mode) scope.mode, scope.last_synced_at::text as synced_at, scope.last_changed_at::text as changed_at, scope.period_start::text, scope.period_end::text
         from public.schedule_sync_scopes scope join public.data_sources d on d.id = scope.data_source_id
         where scope.group_id = $1 and not d.is_demo
         order by scope.mode, scope.period_end desc, scope.last_synced_at desc`,
@@ -100,11 +101,16 @@ export function createOnDemandSchedule(
     for (const mode of scheduleImportModes) {
       const row = rows.get(mode)
       state[mode] = waiting.includes(mode)
-        ? { status: 'loading', syncedAt: row?.synced_at }
+        ? {
+            status: 'loading',
+            syncedAt: row?.synced_at,
+            changedAt: row?.changed_at,
+          }
         : row
           ? {
               status: stale(row) ? 'stale' : 'available',
               syncedAt: row.synced_at,
+              changedAt: row.changed_at,
               sourceUnavailable: outcomes[mode] === 'unavailable',
             }
           : { status: outcomes[mode] ?? 'missing' }

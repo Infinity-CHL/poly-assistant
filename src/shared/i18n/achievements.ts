@@ -1,6 +1,9 @@
 export const achievements = {
   ru: {
     collection: 'Коллекция',
+    showBadge: 'Показывать рядом с именем',
+    hideBadge: 'Скрыть значок',
+    badgeError: 'Не удалось сохранить выбор значка.',
     congratulations: 'Поздравляем!',
     pioneerWelcome:
       'Ты в числе первых 100 участников Поли. Твой уникальный значок уже в коллекции!',
@@ -17,6 +20,9 @@ export const achievements = {
   },
   en: {
     collection: 'Collection',
+    showBadge: 'Show next to name',
+    hideBadge: 'Hide badge',
+    badgeError: 'Could not save your badge selection.',
     congratulations: 'Congratulations!',
     pioneerWelcome:
       'You are one of the first 100 Poly members. Your unique badge is in your collection!',

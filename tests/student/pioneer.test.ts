@@ -28,6 +28,7 @@ test('Pioneer assigns the first 100 eligible accounts once and preserves private
       '20261205100000_staff_console.sql',
       '20261205201455_poly_pioneer.sql',
       '20261206145439_pioneer_congratulations.sql',
+      '20261206162621_profile_badge_selection.sql',
     ]) {
       await db.exec(
         await readFile(
@@ -108,6 +109,43 @@ test('Pioneer assigns the first 100 eligible accounts once and preserves private
       )
     ).rows
     assert.ok(first[0]?.celebrated_at)
+    assert.deepEqual(
+      (
+        await db.query(
+          "select public.select_profile_badge('poly-pioneer-2026') as selected",
+        )
+      ).rows,
+      [{ selected: true }],
+    )
+    assert.deepEqual(
+      (await db.query('select displayed from public.achievement_awards')).rows,
+      [{ displayed: true }],
+    )
+    assert.deepEqual(
+      (
+        await db.query(
+          "select public.select_profile_badge('unowned') as selected",
+        )
+      ).rows,
+      [{ selected: false }],
+    )
+    assert.deepEqual(
+      (await db.query('select displayed from public.achievement_awards')).rows,
+      [{ displayed: true }],
+    )
+    assert.deepEqual(
+      (await db.query('select public.select_profile_badge(null) as selected'))
+        .rows,
+      [{ selected: true }],
+    )
+    assert.deepEqual(
+      (await db.query('select displayed from public.achievement_awards')).rows,
+      [{ displayed: false }],
+    )
+    await assert.rejects(
+      db.query('update public.achievement_awards set displayed = true'),
+      { code: '42501' },
+    )
     await db.query('select public.acknowledge_poly_pioneer()')
     assert.deepEqual(
       (
@@ -169,6 +207,9 @@ test('Pioneer assigns the first 100 eligible accounts once and preserves private
       [{ stats: { issued: 100, capacity: 100 } }],
     )
     await db.exec('reset role; set role anon')
+    await assert.rejects(db.query('select public.select_profile_badge(null)'), {
+      code: '42501',
+    })
     await assert.rejects(db.query('select public.acknowledge_poly_pioneer()'), {
       code: '42501',
     })

@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useRef, useState, useEffect } from 'react'
 import { useIsMutating, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useRegisterSW } from 'virtual:pwa-register/react'
 import { version } from '../../package.json'
@@ -6,6 +6,7 @@ import { useAuth } from '@/features/auth'
 import { useReleaseReceipts, useReleases } from '@/entities/release'
 import { compareReleaseVersions } from '@/shared/lib/release-version'
 import { updateBlocked, useAppUpdateBlocked } from '@/shared/lib/update-safety'
+import { activateWaitingWorker } from '@/shared/lib/pwa-activation'
 import { Button } from '@/shared/ui/button'
 import { MotionDialog } from '@/shared/ui/motion-dialog'
 import { ReleaseNotes } from '@/widgets/release-updates'
@@ -39,26 +40,30 @@ export function PwaUpdate() {
   const cache = useQueryClient()
   const [updating, setUpdating] = useState(false)
   const requested = useRef(false)
-  const timer = useRef<number | undefined>(undefined)
   const readyInOtherTab = useRef(false)
-  const {
-    needRefresh: [needRefresh],
-    updateServiceWorker,
-  } = useRegisterSW({
+  useRegisterSW({
     onNeedReload() {
-      if (!requested.current) {
-        readyInOtherTab.current = true
-        return
-      }
-      window.clearTimeout(timer.current)
-      requested.current = false
-      if (!updateBlocked() && !cache.isMutating()) window.location.reload()
-      else {
-        readyInOtherTab.current = true
-        setUpdating(false)
-      }
+      readyInOtherTab.current = true
     },
   })
+  useEffect(() => {
+    let previous = navigator.serviceWorker?.controller
+    const controllerChanged = () => {
+      const current = navigator.serviceWorker?.controller
+      if (previous && current && previous !== current)
+        readyInOtherTab.current = true
+      previous = current
+    }
+    navigator.serviceWorker?.addEventListener(
+      'controllerchange',
+      controllerChanged,
+    )
+    return () =>
+      navigator.serviceWorker?.removeEventListener(
+        'controllerchange',
+        controllerChanged,
+      )
+  }, [])
   const [later, setLater] = useState(loadPostponement)
   const [closedNotes, setClosedNotes] = useState('')
   const [error, setError] = useState('')
@@ -92,44 +97,39 @@ export function PwaUpdate() {
     later !== latest.version
 
   async function update() {
-    if (updateBlocked() || mutating || updating) return
+    if (updateBlocked() || cache.isMutating() || requested.current) return
+    requested.current = true
     setUpdating(true)
     setError('')
     try {
       const marker = await liveBuild()
       if (marker?.sha !== latest.sha || marker?.version !== latest.version)
         throw new Error('revision mismatch')
+      if (updateBlocked() || cache.isMutating()) return
+      const worker = navigator.serviceWorker
+      const registration = await worker?.getRegistration()
+      if (updateBlocked() || cache.isMutating()) return
+      if (registration && worker) {
+        await activateWaitingWorker(
+          worker,
+          registration,
+          AbortSignal.timeout(25_000),
+          readyInOtherTab.current,
+        )
+        readyInOtherTab.current = true
+      }
       if (updateBlocked() || cache.isMutating()) {
-        setUpdating(false)
+        setError('Обновление готово. Заверши текущие действия и нажми кнопку.')
         return
       }
-      const registration = await navigator.serviceWorker?.getRegistration()
-      if (updateBlocked() || cache.isMutating()) {
-        setUpdating(false)
-        return
-      }
-      if (!registration || readyInOtherTab.current) {
-        window.location.reload()
-        return
-      }
-      if (!registration.waiting || !needRefresh) {
-        await registration.update()
-        setUpdating(false)
-        setError('Обновление загружается. Попробуй через несколько секунд.')
-        return
-      }
-      requested.current = true
-      timer.current = window.setTimeout(() => {
-        requested.current = false
-        setUpdating(false)
-        setError('Не удалось завершить обновление. Попробуй ещё раз.')
-      }, 12_000)
-      await updateServiceWorker()
+      window.location.reload()
     } catch {
+      setError(
+        'Не удалось завершить обновление. Проверь соединение и попробуй ещё раз.',
+      )
+    } finally {
       requested.current = false
-      window.clearTimeout(timer.current)
       setUpdating(false)
-      setError('Не удалось обновить приложение. Попробуй ещё раз.')
     }
   }
 

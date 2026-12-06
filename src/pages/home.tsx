@@ -1,3 +1,4 @@
+import { ProfileBadge } from '@/entities/achievement'
 import type { ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
 import {
@@ -126,6 +127,7 @@ export default function HomePage() {
           <h1 className="text-display font-semibold tracking-tight wrap-anywhere">
             {greetStudent(now)}
             {name ? ', ' + name : ''}
+            <ProfileBadge owner={user?.id} />
           </h1>
           <div className="mt-3">
             <Badge tone="brand" className="max-w-full wrap-anywhere">

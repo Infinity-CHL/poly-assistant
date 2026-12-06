@@ -1,3 +1,4 @@
+import { ProfileBadge } from '@/entities/achievement'
 import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router'
@@ -65,7 +66,10 @@ export default function MorePage() {
         />
         <span className="min-w-0 flex-1">
           <span className="sr-only">Профиль</span>
-          <span className="block font-semibold wrap-anywhere">{name}</span>
+          <span className="block font-semibold wrap-anywhere">
+            {name}
+            <ProfileBadge owner={user?.id} />
+          </span>
           <span className="block text-sm text-muted-foreground wrap-anywhere">
             {groupLabel}
           </span>

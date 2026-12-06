@@ -1,3 +1,4 @@
+import { ProfileBadge } from '@/entities/achievement'
 import { AchievementCollection } from '@/widgets/achievement-collection'
 import {
   AvatarEditor,
@@ -31,6 +32,7 @@ export default function ProfilePage() {
           <h2 className="text-h2 font-semibold wrap-anywhere">
             {normalizeProfileName(auth.profile?.display_name ?? '') ??
               'Студент'}
+            <ProfileBadge owner={auth.user?.id} />
           </h2>
           <p className="mt-1 text-sm text-muted-foreground wrap-anywhere">
             {auth.user?.email}
