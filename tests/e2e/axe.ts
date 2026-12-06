@@ -3,6 +3,9 @@ import { expect, type Page } from '@playwright/test'
 
 export async function scanAccessibility(page: Page, scope?: string) {
   await page.evaluate(() => document.fonts.ready.then(() => undefined))
+  // Check the final visible dialog, not the intermediate opacity of its entrance.
+  if (scope === 'dialog[open]')
+    await expect(page.locator(scope)).toHaveCSS('opacity', '1')
   const axe = new AxeBuilder({ page }).withTags([
     'wcag2a',
     'wcag2aa',
