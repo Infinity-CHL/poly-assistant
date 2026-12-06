@@ -119,10 +119,13 @@ test('real worker update waits for the draft and active generation before reload
       .locator('[aria-live=polite]')
       .filter({ hasText: 'Доступно обновление приложения' }),
   ).toHaveCount(1)
+  await expect(
+    page.locator('[aria-labelledby="pioneer-congratulations-title"]'),
+  ).not.toBeVisible()
   await scanAccessibility(page)
   await draft.fill('Сохранить текущий черновик')
-  await expect(update).toBeDisabled()
   await expect(draft).toHaveValue('Сохранить текущий черновик')
+  await expect(update).toBeDisabled()
   await page.getByRole('button', { name: 'Отправить сообщение' }).click()
   await expect(page.getByText('Первая часть.', { exact: false })).toBeVisible()
   await expect(update).toBeDisabled()

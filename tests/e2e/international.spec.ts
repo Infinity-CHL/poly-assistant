@@ -176,3 +176,29 @@ test('owned profile badge can be displayed and hidden after reload', async ({
     page.getByRole('img', { name: 'Poly Pioneer № 001' }),
   ).toHaveCount(0)
 })
+
+test('invalid Pioneer award never blocks the app', async ({ qa, page }) => {
+  test.skip(process.env.QA_PIONEER !== 'true', 'Pioneer preview required')
+  await qa.useSession()
+  await page.route('**/rest/v1/achievement_awards?*', (route) =>
+    route.fulfill({
+      json: route.request().url().includes('celebrated_at')
+        ? { serial: 101 }
+        : [],
+    }),
+  )
+  const response = page.waitForResponse(
+    (response) =>
+      response.url().includes('achievement_awards') &&
+      response.url().includes('celebrated_at'),
+  )
+  await page.goto('/assistant')
+  await response
+  await expect(
+    page.locator('[aria-labelledby="pioneer-congratulations-title"]'),
+  ).not.toBeVisible()
+  const draft = page.locator('#assistant-message')
+  await draft.click()
+  await draft.fill('QA draft')
+  await expect(draft).toHaveValue('QA draft')
+})
