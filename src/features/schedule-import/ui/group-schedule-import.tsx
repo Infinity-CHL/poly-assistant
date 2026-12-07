@@ -172,7 +172,9 @@ export function GroupScheduleImport({
     Boolean(
       query.data &&
       scheduleImportModes.some(
-        (mode) => query.data?.[mode].status !== 'available',
+        (mode) =>
+          query.data?.[mode].status !== 'available' ||
+          query.data?.[mode].sourceUnavailable,
       ),
     )
 
@@ -192,8 +194,10 @@ export function GroupScheduleImport({
           </p>
         )}
         {data &&
-          scheduleImportModes.some((mode) =>
-            ['unavailable', 'missing', 'stale'].includes(data[mode].status),
+          scheduleImportModes.some(
+            (mode) =>
+              ['unavailable', 'missing', 'stale'].includes(data[mode].status) ||
+              data[mode].sourceUnavailable,
           ) && (
             <p>
               Отсутствие свежих данных не означает, что занятий нет. Проверь
@@ -260,7 +264,7 @@ export function GroupScheduleImport({
             )
           })}
       </div>
-      {retry && (
+      {(retry || data) && (
         <Button
           variant="outline"
           disabled={checking && !query.isError}
@@ -269,7 +273,7 @@ export function GroupScheduleImport({
             void query.refetch()
           }}
         >
-          Повторить загрузку
+          {retry ? 'Повторить загрузку' : 'Проверить обновления'}
         </Button>
       )}
     </aside>

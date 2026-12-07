@@ -281,7 +281,19 @@ test('group authorization, durable lease, last successful snapshot and changed p
       },
     ])
 
+    // An explicit check must actually read the source even with fresh data.
+    await db.exec(
+      'update app_private.schedule_import_jobs set next_attempt_at=clock_timestamp()',
+    )
+    calls.length = 0
     outage = true
+    const freshFailure = await ensure(owner, groupA, true)
+    assert.equal(freshFailure.regular.status, 'available')
+    assert.equal(freshFailure.regular.sourceUnavailable, true)
+    assert.deepEqual(calls, ['261-322:regular', '261-322:session'])
+    assert.equal(await calendar(), 4)
+    await ensure(peer, groupA, true)
+    assert.equal(calls.length, 2) // persisted group cooldown
     now += 8 * 86_400_000
     await db.exec(
       'update app_private.schedule_import_jobs set next_attempt_at=clock_timestamp()',

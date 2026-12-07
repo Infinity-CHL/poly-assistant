@@ -319,11 +319,14 @@ async function main() {
     if (
       direct.get('ASSISTANT_ACCESS_MODE') !== 'owner' ||
       !direct.get('ASSISTANT_OWNER_ID') ||
-      direct.get('SCHEDULE_DYNAMIC_IMPORT_ENABLED') !== 'false' ||
+      direct.get('SCHEDULE_DYNAMIC_IMPORT_ENABLED') !==
+        String(env.VITE_SCHEDULE_DYNAMIC_IMPORT_ENABLED === 'true') ||
+      (env.VITE_SCHEDULE_DYNAMIC_IMPORT_ENABLED === 'true' &&
+        !direct.get('SCHEDULE_DATABASE_URL')) ||
       direct.get('SCHEDULE_AUTO_SYNC_ENABLED') !== 'false'
     )
       throw new Error(
-        'Render must explicitly keep owner mode and both schedule imports disabled',
+        'Render must keep owner mode, match the approved dynamic import flag and keep its periodic cycle disabled',
       )
   }
 
@@ -419,6 +422,9 @@ async function main() {
                 VITE_ASSISTANT_API_URL: backend,
                 VITE_STAFF_CONSOLE_ENABLED: String(
                   env.VITE_STAFF_CONSOLE_ENABLED === 'true',
+                ),
+                VITE_SCHEDULE_DYNAMIC_IMPORT_ENABLED: String(
+                  env.VITE_SCHEDULE_DYNAMIC_IMPORT_ENABLED === 'true',
                 ),
                 VITE_PIONEER_ENABLED: String(
                   env.VITE_PIONEER_ENABLED === 'true',

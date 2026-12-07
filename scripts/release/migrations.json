@@ -1,8 +1,6 @@
 {
   "baselineThrough": "20261130130000",
-  "eligible": {
-    "20261206162621_profile_badge_selection.sql": "fb73386275b759f56c5a0692ba929e03816f33ea6b7d346f6979a5f1dfe0ff53"
-  },
+  "eligible": {},
   "applied": {
     "20261201090000_release_updates.sql": "1e3ffed7e84ae13ee18fcf50b3778245cf4e33272b47e770535195d0d457e773",
     "20261201100000_profile_avatars.sql": "be3377c398cf4d0792c01ee558107995c3afef8365a83db22b52fbb6b2ffee5c",
@@ -20,7 +18,8 @@
     "20261205192523_assistant_task_proposal_batch.sql": "72120052c7f0b03f44c20b57dbdb47185697aa31710730516ecaee673517d8b0",
     "20261205201455_poly_pioneer.sql": "e72a28ffdc285d3ef6f1812dcc0a18714ef4122ad1fff3235fe3f328cd1fe6bb",
     "20261206133349_assistant_global_quota.sql": "3605cdf379222cf6fd40b65e1f9898abb12fafe1c93a0f466086565d47538d19",
-    "20261206145439_pioneer_congratulations.sql": "6fdb1d613016fb7e112459147323f25327a2f317a4f77d77d8204ee9558a4155"
+    "20261206145439_pioneer_congratulations.sql": "6fdb1d613016fb7e112459147323f25327a2f317a4f77d77d8204ee9558a4155",
+    "20261206162621_profile_badge_selection.sql": "fb73386275b759f56c5a0692ba929e03816f33ea6b7d346f6979a5f1dfe0ff53"
   },
   "deferred": []
 }
