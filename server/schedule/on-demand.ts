@@ -133,7 +133,7 @@ export function createOnDemandSchedule(
       const wanted = scheduleImportModes.filter((mode) => {
         if ('before' in request) return periodicDue(mode, job)
         const published = rows.get(mode)
-        return !published || (request.refresh && stale(published))
+        return !published || request.refresh
       })
       if (!wanted.length || job?.active || running >= 2)
         return present(

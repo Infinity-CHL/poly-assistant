@@ -30,3 +30,9 @@ Do not enable writes until both freshness and completeness have been reviewed.
 The existing knowledge review CLI remains read-only with respect to published
 cards; its persistent review journal and approval workflow still need an
 operational deployment.
+
+## v0.4.5: управление динамической загрузкой
+
+Проверка 7 декабря 2026 года: архив обычных пар для 261-322, 243-322 и 262-611 отклонён как устаревший. Архив экзаменов прошёл структурную проверку для 261-322 и 262-611, но не содержит 243-322. Это не подтверждает полноту экзаменов. Не включать запись до согласования актуального источника и сверки расхождений.
+
+После отдельной приёмки: задать на Render SCHEDULE_DYNAMIC_IMPORT_ENABLED=true и защищённый SCHEDULE_DATABASE_URL с проверкой TLS. В GitHub создать repository variable SCHEDULE_DYNAMIC_IMPORT_ENABLED=true, передаваемую в публичную сборку; релиз проверяет совпадение флагов. При выключенной переменной сборка не обращается к импортёру. Render SCHEDULE_AUTO_SYNC_ENABLED остаётся false; плановый runner включается независимо по существующему чек-листу. При сбое выключить флаги, не удаляя опубликованные данные. Не использовать групповой endpoint с подменой браузерных заголовков.
