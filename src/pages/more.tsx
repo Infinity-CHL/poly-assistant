@@ -56,6 +56,7 @@ export default function MorePage() {
     <div className="mx-auto grid max-w-3xl gap-5">
       <Link
         to={routes.profile}
+        data-winter-cap
         className="flex min-h-20 min-w-0 items-center gap-3 rounded-xl border border-border bg-surface px-3 py-3 hover:bg-muted sm:px-4"
       >
         <ProfileAvatar

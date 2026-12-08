@@ -150,7 +150,10 @@ export default function NavigationPage() {
             </li>
           ))}
       </ul>
-      <section className="mt-6 rounded-xl bg-navigation-surface p-4 text-navigation-foreground sm:p-6">
+      <section
+        data-winter-cap
+        className="mt-6 rounded-xl bg-navigation-surface p-4 text-navigation-foreground sm:p-6"
+      >
         <h2 className="text-h3 font-semibold">Аудитории и контакты</h2>
         <div className="mt-2 flex flex-wrap gap-x-4">
           <a

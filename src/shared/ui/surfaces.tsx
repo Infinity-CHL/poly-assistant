@@ -4,6 +4,7 @@ import { cn } from '@/shared/lib/utils'
 export function Card({ className, ...props }: ComponentProps<'div'>) {
   return (
     <div
+      data-winter-cap
       className={cn(
         'min-w-0 rounded-xl border border-border bg-surface p-4 sm:p-6',
         className,

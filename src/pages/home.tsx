@@ -1,6 +1,5 @@
 import { useLanguage } from '@/shared/i18n'
 import { winterActive } from '@/shared/theme/winter-season'
-import { WinterSnow } from '@/shared/ui/winter-snow'
 import { ProfileBadge } from '@/entities/achievement'
 import type { ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
@@ -73,7 +72,7 @@ export default function HomePage() {
   const name = normalizeProfileName(profile?.display_name ?? '')
   const navigate = useNavigate()
   const { draft, setDraft } = useAssistantChat()
-  const { preferences, motionEnabled } = useTheme()
+  const { preferences } = useTheme()
   const { language } = useLanguage()
   const voiceEnabled = preferences.voice
   const voice = useVoiceInput({
@@ -154,9 +153,7 @@ export default function HomePage() {
               className="mt-2 text-sm font-medium text-accent-foreground"
               data-winter-greeting
             >
-              {language === 'en'
-                ? 'Happy holidays!'
-                : 'Счастливых праздников!'}
+              {language === 'en' ? 'Happy holidays!' : 'Счастливых праздников!'}
             </p>
           )}
         </div>
@@ -164,9 +161,6 @@ export default function HomePage() {
           className="relative isolate w-[min(5rem,26vw)] shrink-0 sm:w-28"
           data-winter-scene={winter || undefined}
         >
-          {winter && motionEnabled && !preferences.highContrast && (
-            <WinterSnow />
-          )}
           <PolyPersona
             star
             greet
@@ -177,7 +171,10 @@ export default function HomePage() {
           />
         </div>
       </header>
-      <section className="rounded-xl bg-assistant-surface px-4 py-6 sm:px-8 lg:px-10">
+      <section
+        data-winter-cap
+        className="rounded-xl bg-assistant-surface px-4 py-6 sm:px-8 lg:px-10"
+      >
         <div className="min-w-0 max-w-lg">
           <h2 className="text-h1 font-semibold tracking-tight">
             {brand.assistantName} рядом
@@ -432,6 +429,7 @@ export default function HomePage() {
             <li key={to} className="min-w-0">
               <Link
                 to={to}
+                data-winter-cap
                 className="flex min-h-18 items-center gap-3 rounded-lg border border-border bg-surface p-3 transition-colors hover:bg-muted sm:min-h-32 sm:flex-col sm:items-start"
               >
                 <span
@@ -483,6 +481,7 @@ function StatusLink({
   return (
     <Link
       to={to}
+      data-winter-cap
       className="grid min-h-16 gap-1 rounded-lg border border-border bg-surface px-3 py-2 hover:bg-muted"
     >
       <span className="text-sm text-muted-foreground">{title}</span>
