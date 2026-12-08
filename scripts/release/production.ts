@@ -2,6 +2,10 @@ import { appendFileSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { setTimeout as delay } from 'node:timers/promises'
+import {
+  productionAccessIssue,
+  readAssistantAccess,
+} from '../../server/ai/access.ts'
 import { checkArtifacts } from './artifact-check.ts'
 import {
   backendChanged,
@@ -316,9 +320,14 @@ async function main() {
         envVar.value,
       ]),
     )
+    const accessEnv = Object.fromEntries(direct)
+    const access = readAssistantAccess(accessEnv)
+    const owner = direct.get('ASSISTANT_OWNER_ID')
     if (
-      direct.get('ASSISTANT_ACCESS_MODE') !== 'owner' ||
-      !direct.get('ASSISTANT_OWNER_ID') ||
+      !direct.has('ASSISTANT_ACCESS_MODE') ||
+      (access.mode !== 'owner' && access.mode !== 'authenticated') ||
+      !owner ||
+      productionAccessIssue(access, owner, accessEnv) !== null ||
       direct.get('SCHEDULE_DYNAMIC_IMPORT_ENABLED') !==
         String(env.VITE_SCHEDULE_DYNAMIC_IMPORT_ENABLED === 'true') ||
       (env.VITE_SCHEDULE_DYNAMIC_IMPORT_ENABLED === 'true' &&
@@ -326,7 +335,7 @@ async function main() {
       direct.get('SCHEDULE_AUTO_SYNC_ENABLED') !== 'false'
     )
       throw new Error(
-        'Render must keep owner mode, match the approved dynamic import flag and keep its periodic cycle disabled',
+        'Render must use an explicitly enabled assistant access mode, match the approved dynamic import flag and keep its periodic cycle disabled',
       )
   }
 
