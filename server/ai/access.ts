@@ -36,9 +36,10 @@ export function productionAccessIssue(
 ) {
   if (
     access.mode === 'authenticated' &&
-    environment.ASSISTANT_FREEMIUM_PUBLIC_ACCESS_APPROVED !== 'true'
+    environment.ASSISTANT_FREEMIUM_PUBLIC_ACCESS_APPROVED !== 'true' &&
+    environment.ASSISTANT_SHARED_ACCESS_ENABLED !== 'true'
   )
-    return 'Публичный режим ассистента требует отдельного подтверждения условий GigaChat.'
+    return 'Общий режим ассистента требует явного включения оператором.'
   if (access.mode === 'allowlist') {
     const participantCount =
       access.allowed.size - Number(access.allowed.has(ownerId))

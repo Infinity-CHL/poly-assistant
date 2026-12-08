@@ -94,6 +94,22 @@ test('production pilot requires an independent approval and a bounded allowlist'
   })
   assert.ok(productionAccessIssue(authenticated, owner, pilot))
   assert.equal(productionAccessIssue(authenticated, owner, broad), null)
+  assert.equal(
+    productionAccessIssue(authenticated, owner, {
+      ASSISTANT_SHARED_ACCESS_ENABLED: 'true',
+    }),
+    null,
+  )
+  assert.ok(
+    productionAccessIssue(authenticated, owner, {
+      ASSISTANT_SHARED_ACCESS_ENABLED: 'false',
+    }),
+  )
+  assert.ok(
+    productionAccessIssue(allow([student]), owner, {
+      ASSISTANT_SHARED_ACCESS_ENABLED: 'true',
+    }),
+  )
 })
 
 test('queue caps waiting, removes disconnected and timed-out requests, and releases the next slot', async () => {
