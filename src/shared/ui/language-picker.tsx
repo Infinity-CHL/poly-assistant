@@ -86,7 +86,10 @@ function LanguageDropdown({ compact }: { compact: boolean }) {
         type="button"
         variant="outline"
         className={compact ? 'min-h-11 gap-1 px-2' : 'gap-2 px-3'}
-        aria-label={t('language') + ': ' + names[language]}
+        aria-label={
+          t('language') + ': ' + names[language] +
+          (compact ? ' (' + language.toUpperCase() + ')' : '')
+        }
         aria-expanded={open}
         aria-controls={open ? id : undefined}
         onClick={() => setOpen((value) => !value)}
