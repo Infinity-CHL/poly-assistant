@@ -67,7 +67,8 @@ export interface AssistantMetadata {
     subject?: string
     subjects?: string[]
     taskIds?: string[]
-    taskClarification?: 'date' | 'title' | 'target'
+    taskClarification?: 'date' | 'title' | 'target' | 'subject'
+    taskDraft?: { title: string; priority: 'low' | 'normal' | 'high'; dueAt: string | null; needsDate: boolean }
     documentIds?: string[]
   }
 }
@@ -200,6 +201,14 @@ export function readAssistantMetadata(
     Array.isArray(value)
       ? value.slice(0, size).flatMap((item) => short(item, limit) ?? [])
       : undefined
+  const draft = object(context.taskDraft)
+  const draftTitle = short(draft.title, 240)
+  const draftPriority = draft.priority
+  const taskDraft = draftTitle && (draftPriority === 'low' || draftPriority === 'normal' || draftPriority === 'high')
+    ? { title: draftTitle, priority: draftPriority,
+        dueAt: typeof draft.dueAt === 'string' && /^\d{4}-\d{2}-\d{2}T/.test(draft.dueAt) && Number.isFinite(Date.parse(draft.dueAt)) ? draft.dueAt : null,
+        needsDate: draft.needsDate !== false } as const
+    : undefined
   const taskActions =
     Array.isArray(data.taskActions) && data.taskActions.length <= 4
       ? data.taskActions.flatMap((item) => readTaskAction(item) ?? [])
@@ -228,10 +237,12 @@ export function readAssistantMetadata(
       subject: short(context.subject, 240),
       subjects: list(context.subjects, 240, 16),
       taskIds: list(context.taskIds, 80, 12),
+      taskDraft,
       taskClarification:
         context.taskClarification === 'date' ||
         context.taskClarification === 'title' ||
-        context.taskClarification === 'target'
+        context.taskClarification === 'target' ||
+        context.taskClarification === 'subject'
           ? context.taskClarification
           : undefined,
       documentIds: list(context.documentIds, 100, 2),

@@ -5,6 +5,8 @@ import { test } from 'node:test'
 import { PGlite } from '@electric-sql/pglite'
 import {
   taskCommand,
+  taskClarification,
+  matchTaskSubjects,
   createTaskActionProposer,
 } from '../../server/ai/student/task-actions.ts'
 import { readTaskActionRequest } from '../../server/ai/context.ts'
@@ -66,6 +68,36 @@ test('распознаёт команды над задачами и рассч�
   )
   assert.equal(taskCommand('Объясни, как удалить задачу'), undefined)
   assert.equal(taskCommand('Закажи справку'), undefined)
+})
+
+test('понимает разговорные задачи, динамические сокращения и уточнение срока', () => {
+  const cmd = taskCommand('добавь задачу мне нужно сделать лабу по орг')
+  assert.equal(cmd?.kind, 'create_task')
+  assert.equal(cmd?.patch.title, 'сделать лабу по орг')
+  assert.equal(cmd?.needsDate, true)
+  assert.equal(taskCommand('Надо сделать лабу по ОРГ')?.kind, 'create_task')
+  assert.equal(taskCommand('Нужно ли делать лабу?'), undefined)
+  assert.equal(taskCommand('Мне не нужно делать лабу'), undefined)
+  assert.equal(taskCommand('Не добавляй задачу'), undefined)
+  assert.equal(taskCommand('Добавь задачу мне не нужно делать лабу'), undefined)
+  assert.equal(taskCommand('Добавь задачу отчёт без срока')?.needsDate, false)
+  const subjects = ['Основы российской государственности', 'Теория вероятностей']
+  assert.deepEqual(matchTaskSubjects('орг', subjects), [subjects[0]])
+  assert.deepEqual(matchTaskSubjects('ORG', subjects), [subjects[0]])
+  assert.deepEqual(matchTaskSubjects('ТВ', subjects), [subjects[1]])
+  assert.deepEqual(matchTaskSubjects('ОРГ', [...subjects, 'Основы рациональной геометрии']), [subjects[0], 'Основы рациональной геометрии'])
+  assert.deepEqual(matchTaskSubjects('XYZ', subjects), [])
+  const metadata = readAssistantMetadata({
+    blocks: [], sources: [],
+    context: { taskClarification: 'date', taskDraft: {
+      title: 'сделать лабу — ' + subjects[0], priority: 'normal', dueAt: null, needsDate: true,
+    } },
+  })
+  const previous = { question: 'Уточни срок', answer: 'Когда?', metadata }
+  const clarified = taskClarification('без срока', previous)
+  assert.equal(clarified?.patch.title, 'сделать лабу — ' + subjects[0])
+  assert.equal(clarified?.patch.dueAt, null)
+  assert.equal(clarified?.needsDate, false)
 })
 
 test('предложение читает только задачи владельца и не выполняет запись', async (t) => {

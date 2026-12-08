@@ -28,6 +28,7 @@ import { winterActive } from '@/shared/theme/winter-season'
 import { useMinuteClock } from '@/shared/lib/use-minute-clock'
 import { WinterSnow } from '@/shared/ui/winter-snow'
 import { Icon } from '@/shared/ui/icon'
+import { LanguagePicker } from '@/shared/ui/language-picker'
 import { BottomNavigation } from '@/shared/ui/bottom-navigation'
 import {
   moreDestination,
@@ -256,13 +257,13 @@ export function AppLayout() {
         href="#main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-40 focus:rounded-md focus:bg-surface focus:p-3"
       >
-        К содержимому
+        {t('skip')}
       </a>
       <aside className="app-desktop-nav flex-col border-r border-border bg-surface p-4">
         <Link
           to={routes.home}
           className="mb-8 inline-flex w-fit rounded-md px-2"
-          aria-label={brand.displayName + ' — главная'}
+          aria-label={brand.displayName + ' — ' + t('home')}
         >
           <BrandLogo />
         </Link>
@@ -290,14 +291,15 @@ export function AppLayout() {
               {title}
             </HeaderTitle>
           </div>
-          <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-3">
+          <div className="relative ml-auto flex shrink-0 items-center gap-1 sm:gap-3">
+            <LanguagePicker dropdown compact />
             <Link
               to={routes.notifications}
               className="relative grid size-11 place-items-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
             >
               <Icon name="notifications" className="size-[22px]" />
               <span className="sr-only">
-                Уведомления{unread > 0 ? ', непрочитано ' : ''}
+                {t('notifications')}{unread > 0 ? ' (' + unread + ')' : ''}
               </span>
               {unread > 0 && (
                 <span className="absolute top-0 right-0 min-w-4 rounded-full bg-primary px-1 text-center text-[0.625rem] leading-4 font-semibold text-primary-foreground">
@@ -314,7 +316,7 @@ export function AppLayout() {
                 path={profile?.avatar_path}
                 name={normalizeProfileName(profile?.display_name ?? '')}
               />
-              <span className="sr-only">Профиль</span>
+              <span className="sr-only">{t('profile')}</span>
             </Link>
           </div>
         </div>

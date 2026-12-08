@@ -38,7 +38,7 @@ function AuthCard({
   return (
     <div className="grid w-full min-w-0 max-w-md gap-3">
       <div className="justify-self-end">
-        <LanguagePicker />
+        <LanguagePicker dropdown />
       </div>
       {showPersona && (
         <div>
