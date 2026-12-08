@@ -1,3 +1,6 @@
+import { useLanguage } from '@/shared/i18n'
+import { winterActive } from '@/shared/theme/winter-season'
+import { WinterSnow } from '@/shared/ui/winter-snow'
 import { ProfileBadge } from '@/entities/achievement'
 import type { ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
@@ -70,7 +73,9 @@ export default function HomePage() {
   const name = normalizeProfileName(profile?.display_name ?? '')
   const navigate = useNavigate()
   const { draft, setDraft } = useAssistantChat()
-  const voiceEnabled = useTheme().preferences.voice
+  const { preferences, motionEnabled } = useTheme()
+  const { language } = useLanguage()
+  const voiceEnabled = preferences.voice
   const voice = useVoiceInput({
     value: draft,
     onChange: setDraft,
@@ -94,6 +99,7 @@ export default function HomePage() {
   })
   const now = new Date(useMinuteClock())
   const day = moscowDay(now)
+  const winter = winterActive(now, preferences.winter)
   const selection = { groupId, subgroupId: profile?.subgroup_id ?? undefined }
   const todaysLessons = useQuery({
     ...scheduleQueries.day(id, selection, day),
@@ -143,14 +149,33 @@ export default function HomePage() {
               )}
             </Badge>
           </div>
+          {winter && (
+            <p
+              className="mt-2 text-sm font-medium text-accent-foreground"
+              data-winter-greeting
+            >
+              {language === 'en'
+                ? 'Happy holidays!'
+                : 'Счастливых праздников!'}
+            </p>
+          )}
         </div>
-        <PolyPersona
-          star
-          greet
-          motion="calm"
-          size={112}
-          className="w-[min(5rem,26vw)] shrink-0 sm:w-28"
-        />
+        <div
+          className="relative isolate w-[min(5rem,26vw)] shrink-0 sm:w-28"
+          data-winter-scene={winter || undefined}
+        >
+          {winter && motionEnabled && !preferences.highContrast && (
+            <WinterSnow />
+          )}
+          <PolyPersona
+            star
+            greet
+            motion="calm"
+            size={112}
+            winter={winter}
+            className="relative w-full"
+          />
+        </div>
       </header>
       <section className="rounded-xl bg-assistant-surface px-4 py-6 sm:px-8 lg:px-10">
         <div className="min-w-0 max-w-lg">

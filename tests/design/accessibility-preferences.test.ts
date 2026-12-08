@@ -26,6 +26,7 @@ test('accessibility settings retain allowed values and reject malformed stored o
   assert.deepEqual(parsePreferences(JSON.stringify(valid)), {
     ...accessibilityDefaults,
     notificationBadge: true,
+    winter: true,
     ...valid,
   })
   assert.deepEqual(
@@ -43,6 +44,7 @@ test('accessibility settings retain allowed values and reject malformed stored o
       ...accessibilityDefaults,
       voice: true,
       notificationBadge: true,
+      winter: true,
     },
   )
 })

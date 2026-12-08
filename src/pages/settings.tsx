@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next'
+import { useLanguage } from '@/shared/i18n'
 import { LanguagePicker } from '@/shared/ui/language-picker'
 import { useAuth } from '@/features/auth'
 import { ProductFeedbackForm } from '@/features/product-feedback'
@@ -114,6 +115,7 @@ const themeNames = {
 const enabled = (value: boolean) => (value ? 'Включено' : 'Выключено')
 export default function SettingsPage() {
   const { t } = useTranslation()
+  const { language } = useLanguage()
   const owner = useAuth().user?.id
   const { preferences, mode, setPreferences } = useTheme()
   const { hash, key } = useLocation()
@@ -131,6 +133,18 @@ export default function SettingsPage() {
       appearance: (
         <Card>
           <ThemeSwitcher />
+          <div className="mt-4 border-t border-border pt-3">
+            <PreferenceToggle
+              title="Poly Winter"
+              description={
+                language === 'en'
+                  ? 'Seasonal decorations from December 1 to January 8. Respects reduced motion.'
+                  : 'Зимнее оформление с 1 декабря по 8 января. Учитывает настройку уменьшения анимации.'
+              }
+              checked={preferences.winter}
+              onChange={(winter) => setPreferences({ winter })}
+            />
+          </div>
           <div className="mt-4 grid gap-2">
             <h2 className="font-semibold">{t('language')}</h2>
             <p className="text-sm text-muted-foreground">
