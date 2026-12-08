@@ -317,7 +317,10 @@ export function ScheduleView({
         ))}
       </div>
       {mode !== 'exams' && (
-        <div className="grid gap-1 rounded-xl border border-border bg-surface p-1 sm:px-2">
+        <div
+          data-winter-cap
+          className="grid gap-1 rounded-xl border border-border bg-surface p-1 sm:px-2"
+        >
           <div className="flex flex-wrap items-center justify-between gap-1">
             <div className="flex items-center">
               <IconButton

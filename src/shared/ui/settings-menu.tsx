@@ -18,7 +18,10 @@ export function SettingsGroup({
       >
         {title}
       </h2>
-      <ul className="divide-y divide-border rounded-xl bg-surface px-2">
+      <ul
+        data-winter-cap
+        className="divide-y divide-border rounded-xl bg-surface px-2"
+      >
         {children}
       </ul>
     </section>

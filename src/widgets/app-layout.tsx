@@ -24,6 +24,9 @@ import { normalizeProfileName } from '@/shared/lib/profile-name'
 import { BrandLogo } from '@/shared/ui/brand-logo'
 import { BackButton } from '@/shared/ui/back-button'
 import { useTheme } from '@/shared/theme/theme-context'
+import { winterActive } from '@/shared/theme/winter-season'
+import { useMinuteClock } from '@/shared/lib/use-minute-clock'
+import { WinterSnow } from '@/shared/ui/winter-snow'
 import { Icon } from '@/shared/ui/icon'
 import { BottomNavigation } from '@/shared/ui/bottom-navigation'
 import {
@@ -122,7 +125,11 @@ function RouteMotion({
 export function AppLayout() {
   const { t } = useTranslation()
   const { profile, user, session } = useAuth()
-  const showBadge = useTheme().preferences.notificationBadge
+  const { preferences, motionEnabled } = useTheme()
+  const showBadge = preferences.notificationBadge
+  const winter =
+    winterActive(new Date(useMinuteClock()), preferences.winter) &&
+    !preferences.highContrast
   const inbox = useQuery({
     ...inboxQuery(user?.id ?? ''),
     enabled: Boolean(user),
@@ -136,6 +143,9 @@ export function AppLayout() {
   const location = useLocation()
   useProductActivity(user?.id, location.pathname)
   const path = location.pathname.replace(/\/+$/, '') || routes.home
+  const winterSnow =
+    winter &&
+    (path === routes.home || path === routes.schedule || path === routes.more)
   const isAssistant =
     path === routes.assistant || path.startsWith(routes.assistant + '/')
   const layout = useRef<HTMLDivElement>(null)
@@ -313,6 +323,7 @@ export function AppLayout() {
         ref={main}
         id="main-content"
         tabIndex={-1}
+        data-winter-decor={winter || undefined}
         className="app-main min-w-0 py-6 sm:py-8 lg:py-8"
       >
         <div ref={routeContent} className="mx-auto max-w-[69rem]">
@@ -349,6 +360,7 @@ export function AppLayout() {
           </AssistantChatProvider>
         </div>
       </main>
+      {winterSnow && motionEnabled && <WinterSnow />}
       <BottomNavigation className="app-mobile-nav" />
     </div>
   )
