@@ -224,23 +224,29 @@ test('header language picker preserves route and persists language at 320px', as
   await page.goto('/assistant')
   const header = page.locator('header.app-header')
   await expect(
-    header.getByRole('button', { name: 'Язык: Русский (RU)', exact: true }),
+    header.getByRole('button', { name: 'RU', exact: true }),
   ).toBeVisible()
+  await expect(
+    header.getByRole('button', { name: 'RU', exact: true }),
+  ).toHaveAccessibleDescription('Язык: Русский')
   await scanAccessibility(page)
-  await header.getByRole('button', { name: 'Язык: Русский (RU)', exact: true }).click()
+  await header.getByRole('button', { name: 'RU', exact: true }).click()
   await header.getByRole('button', { name: 'English' }).click()
   await expect(page.locator('html')).toHaveAttribute('lang', 'en')
   await expect(page).toHaveURL(/\/assistant$/)
   await expect(
-    header.getByRole('button', { name: 'Language: English (EN)', exact: true }),
+    header.getByRole('button', { name: 'EN', exact: true }),
   ).toBeVisible()
+  await expect(
+    header.getByRole('button', { name: 'EN', exact: true }),
+  ).toHaveAccessibleDescription('Language: English')
   await scanAccessibility(page)
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(320)
   await page.reload()
   await expect(page.locator('html')).toHaveAttribute('lang', 'en')
-  await header.getByRole('button', { name: 'Language: English (EN)', exact: true }).click()
+  await header.getByRole('button', { name: 'EN', exact: true }).click()
   await header.getByRole('button', { name: 'Русский' }).click()
   await page.reload()
   await expect(page.locator('html')).toHaveAttribute('lang', 'ru')
