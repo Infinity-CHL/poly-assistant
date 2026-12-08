@@ -17,7 +17,7 @@ jobs:
   checks:
     name: checks
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
@@ -58,8 +58,21 @@ jobs:
           SHELLCHECK_OPTS: ''
         run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.7 -color
       - name: Install Chromium and WebKit for E2E
-        timeout-minutes: 5
-        run: npx playwright install --with-deps chromium webkit
+        timeout-minutes: 15
+        run: |
+          # Bypass the slow regional EC2 Ubuntu mirrors on ephemeral CI runners.
+          sudo sed -i -E 's#https?://[[:alnum:]-]+\.ec2\.archive\.ubuntu\.com/ubuntu/?#https://archive.ubuntu.com/ubuntu/#g' /etc/apt/apt-mirrors.txt
+          printf '%s\n' 'Acquire::http::Timeout "15";' 'Acquire::https::Timeout "15";' 'Acquire::Retries "1";' | sudo tee /etc/apt/apt.conf.d/99-poly-ci-network >/dev/null
+          for attempt in 1 2; do
+            if npx playwright install --with-deps chromium webkit; then
+              exit 0
+            fi
+            if [ "$attempt" -eq 1 ]; then
+              echo "::warning::Browser installation failed; retrying in 15 seconds"
+              sleep 15
+            fi
+          done
+          exit 1
       - name: Browser E2E with local services
         timeout-minutes: 8
         run: npm run test:e2e
