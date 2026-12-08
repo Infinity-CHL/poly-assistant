@@ -420,6 +420,7 @@ export function createAssistantServer(
               Boolean(
                 taskActions &&
                 (command ||
+                  query.length <= 260 ||
                   taskClarification(query) ||
                   needsSemanticTaskIntent(query, true) ||
                   hasMultipleTaskCommands(query)),

@@ -1,6 +1,8 @@
 export const common = {
   ru: {
     language: 'Язык',
+    languagesComingSoon: 'Другие языки',
+    comingSoon: 'Скоро',
     languageDescription: 'Язык интерфейса сохраняется в этом браузере.',
     home: 'Главная',
     pairs: 'Пары',
@@ -29,6 +31,8 @@ export const common = {
   },
   en: {
     language: 'Language',
+    languagesComingSoon: 'More languages',
+    comingSoon: 'Soon',
     languageDescription: 'Your interface language is saved in this browser.',
     home: 'Home',
     pairs: 'Classes',

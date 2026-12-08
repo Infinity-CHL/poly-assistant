@@ -105,7 +105,7 @@ async function loadDependencies() {
       ),
       taskActions:
         secretKey && process.env.ASSISTANT_TASK_ACTIONS_ENABLED === 'true'
-          ? createTaskActionProposer(config.supabaseUrl, config.publishableKey)
+          ? createTaskActionProposer(config.supabaseUrl, config.publishableKey, provider, config.routing.tools.id)
           : undefined,
       crossDomain: createCrossDomainTools(
         config.supabaseUrl,

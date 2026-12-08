@@ -14,14 +14,21 @@ test('language follows the device, survives reload and switching keeps the sign-
     page.getByRole('heading', { name: 'Registration' }),
   ).toBeVisible()
   await page.getByLabel('Name', { exact: true }).fill('Amélie O’Neill')
-  await page.getByRole('button', { name: 'Русский' }).click()
+  const picker = page.getByRole('button', { name: /^(Language|Язык):/ })
+  await picker.click()
+  await expect(page.getByText('More languages')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(picker).toHaveAttribute('aria-expanded', 'false')
+  await picker.click()
+  await page.getByRole('button', { name: 'Русский', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Регистрация' })).toBeVisible()
   await expect(page.getByLabel('Имя', { exact: true })).toHaveValue(
     'Amélie O’Neill',
   )
   await page.reload()
   await expect(page.locator('html')).toHaveAttribute('lang', 'ru')
-  await page.getByRole('button', { name: 'English' }).click()
+  await picker.click()
+  await page.getByRole('button', { name: 'English', exact: true }).click()
   await page.goto('/international')
   await expect(
     page.getByRole('heading', { name: 'International student support' }),
@@ -201,4 +208,35 @@ test('invalid Pioneer award never blocks the app', async ({ qa, page }) => {
   await draft.click()
   await draft.fill('QA draft')
   await expect(draft).toHaveValue('QA draft')
+})
+
+
+test('header language picker preserves route and persists language at 320px', async ({
+  qa,
+  page,
+}) => {
+  await qa.useSession()
+  await page.addInitScript(() => {
+    if (!localStorage.getItem('poly-assistant:language'))
+      localStorage.setItem('poly-assistant:language', 'ru')
+  })
+  await page.setViewportSize({ width: 320, height: 900 })
+  await page.goto('/assistant')
+  const header = page.locator('header.app-header')
+  await header.getByRole('button', { name: /Язык: Русский/ }).click()
+  await header.getByRole('button', { name: 'English' }).click()
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en')
+  await expect(page).toHaveURL(/\/assistant$/)
+  await expect(
+    header.getByRole('button', { name: /Language: English/ }),
+  ).toBeVisible()
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(320)
+  await page.reload()
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en')
+  await header.getByRole('button', { name: /Language: English/ }).click()
+  await header.getByRole('button', { name: 'Русский' }).click()
+  await page.reload()
+  await expect(page.locator('html')).toHaveAttribute('lang', 'ru')
 })
