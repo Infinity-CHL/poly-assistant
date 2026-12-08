@@ -43,6 +43,7 @@ test('browser preferences survive reload and reduced motion takes priority from 
     motion: false,
     voice: false,
     notificationBadge: false,
+    winter: false,
     ignored: 'value',
   })
   assert.deepEqual(parsePreferences(saved), {
@@ -50,12 +51,14 @@ test('browser preferences survive reload and reduced motion takes priority from 
     motion: false,
     voice: false,
     notificationBadge: false,
+    winter: false,
   })
   assert.deepEqual(parsePreferences('broken'), {
     ...accessibilityDefaults,
     motion: true,
     voice: true,
     notificationBadge: true,
+    winter: true,
   })
   for (const motion of [false, true]) {
     for (const reduced of [false, true]) {

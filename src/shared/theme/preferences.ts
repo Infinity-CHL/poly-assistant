@@ -36,6 +36,7 @@ const defaultPreferences = {
   ...accessibilityDefaults,
   voice: true,
   notificationBadge: true,
+  winter: true,
 }
 export type BrowserPreferences = typeof defaultPreferences
 
@@ -65,6 +66,7 @@ export function parsePreferences(value: string | null): BrowserPreferences {
           : accessibilityDefaults.speechVoice,
       voice: saved?.voice !== false,
       notificationBadge: saved?.notificationBadge !== false,
+      winter: saved?.winter !== false,
     }
   } catch {
     return defaultPreferences
