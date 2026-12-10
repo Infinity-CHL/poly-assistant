@@ -5,7 +5,7 @@
 - [Локальный запуск и проверки](development/getting-started.md)
 - [Архитектура](architecture.md)
 - [API](api.md), [база данных](database.md), [авторизация](authentication.md)
-- [Ассистент](ai-architecture.md), [расписание](schedule-integration.md), [база знаний](knowledge-base.md)
+- [Ассистент](ai-architecture.md), [голосовой ввод](voice-input.md), [расписание](schedule-integration.md), [база знаний](knowledge-base.md)
 
 ## Интерфейс и качество
 

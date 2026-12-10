@@ -21,6 +21,7 @@ import { Avatar, Badge, Card } from '@/shared/ui/surfaces'
 import { Skeleton, SkeletonStatus } from '@/shared/ui/skeleton'
 import { EmptyState, ErrorState, LoadingState } from '@/shared/ui/states'
 import { GroupPicker } from '@/widgets/profile/ui/group-picker'
+import { VoiceWave } from '@/shared/ui/voice-wave'
 import './showcase.css'
 
 const today = '2026-12-04'
@@ -75,6 +76,13 @@ function Showcase() {
         <h2 className="text-h2 font-semibold">Нижняя навигация</h2>
         <div className="mx-auto max-w-[430px]">
           <BottomNavigation />
+        </div>
+      </Card>
+      <Card className="space-y-3">
+        <h2 className="text-h2 font-semibold">Голосовой ввод</h2>
+        <div className="flex flex-wrap items-center gap-4">
+          <VoiceWave active /> <span>Слушаю</span>
+          <VoiceWave /> <span>Пауза</span>
         </div>
       </Card>
       <SettingsGroup title="Настройки">

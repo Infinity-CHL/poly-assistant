@@ -167,16 +167,18 @@ test('voice mock inserts recognized text without sending a chat request', async 
       onstart: (() => void) | null = null
       onend: (() => void) | null = null
       onresult: ((event: object) => void) | null = null
+      static count = 0
       start() {
+        const number = ++MockRecognition.count
         this.onstart?.()
         setTimeout(() => {
           this.onresult?.({
             resultIndex: 0,
             results: [
-              { isFinal: true, 0: { transcript: 'QA диктовка' }, length: 1 },
+              { isFinal: true, 0: { transcript: number === 1 ? 'QA диктовка' : 'после паузы' }, length: 1 },
             ],
           })
-          this.onend?.()
+          if (number === 1) this.onend?.()
         }, 20)
       }
       stop() {
@@ -194,7 +196,10 @@ test('voice mock inserts recognized text without sending a chat request', async 
   await page.goto('/assistant')
   await page.getByRole('button', { name: 'Голосовой ввод' }).click()
   await page.getByRole('button', { name: 'Начать диктовку' }).click()
-  await expect(chatInput(page)).toHaveValue('QA диктовка')
+  await expect(chatInput(page)).toHaveValue('QA диктовка после паузы')
+  await expect(send(page)).toBeDisabled()
+  await page.getByRole('button', { name: 'Остановить диктовку' }).click()
+  await expect(send(page)).toBeEnabled()
   expect((await qa.state()).assistantCalls).toBe(0)
 })
 

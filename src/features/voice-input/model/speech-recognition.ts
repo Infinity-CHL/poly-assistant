@@ -52,7 +52,7 @@ type SpeechError = keyof typeof speechErrors
 export type VoiceState =
   | {
       phase:
-        'idle' | 'intro' | 'requesting' | 'listening' | 'finishing' | 'done'
+        'idle' | 'intro' | 'requesting' | 'listening' | 'reconnecting' | 'finishing' | 'done'
     }
   | { phase: 'error'; error: SpeechError }
 
@@ -85,27 +85,39 @@ export function createVoiceSession(
   Recognition: RecognitionConstructor,
   onState: (state: VoiceState) => void,
   onTranscript: (transcript: string) => void,
+  locale = 'ru-RU',
 ): VoiceSession {
   let recognition: SpeechRecognizer | undefined
-  let phase: 'idle' | 'requesting' | 'listening' | 'finishing' = 'idle'
+  let phase: 'idle' | 'requesting' | 'listening' | 'reconnecting' | 'finishing' = 'idle'
   let timeout: ReturnType<typeof setTimeout> | undefined
+  let retry: ReturnType<typeof setTimeout> | undefined
   let transcript = ''
+  let committed = ''
   let finalTranscript = ''
+  let emptyRestarts = 0
+  let started = false
 
-  function release(hard: boolean) {
+  function publish(text: string) {
+    if (text === transcript) return
+    transcript = text
+    onTranscript(text)
+  }
+
+  function detach(hard: boolean) {
     clearTimeout(timeout)
     const current = recognition
     recognition = undefined
-    phase = 'idle'
     if (!current) return
     current.onstart = current.onresult = current.onerror = current.onend = null
     if (hard) {
-      try {
-        current.abort()
-      } catch {
-        /* The browser has already ended the session. */
-      }
+      try { current.abort() } catch { /* Already ended. */ }
     }
+  }
+
+  function release(hard: boolean) {
+    clearTimeout(retry)
+    detach(hard)
+    phase = 'idle'
   }
 
   function finish(state: VoiceState, hard = false) {
@@ -113,90 +125,110 @@ export function createVoiceSession(
     onState(state)
   }
 
-  function result() {
-    if (finalTranscript && finalTranscript !== transcript)
-      onTranscript(finalTranscript)
-    return transcript
-      ? ({ phase: 'done' } as const)
-      : ({ phase: 'error', error: 'no-speech' } as const)
+  function commit() {
+    if (finalTranscript) {
+      committed = [committed, finalTranscript].filter(Boolean).join(' ')
+      emptyRestarts = 0
+    }
+    finalTranscript = ''
+    publish(committed)
+  }
+
+  function complete(hard = false) {
+    commit()
+    finish(committed ? { phase: 'done' } : { phase: 'error', error: 'no-speech' }, hard)
+  }
+
+  function reconnect(hard = false) {
+    if (phase === 'finishing') { complete(hard); return }
+    if (!started) { finish({ phase: 'error', error: 'no-speech' }, hard); return }
+    if (!finalTranscript) emptyRestarts += 1
+    commit()
+    detach(hard)
+    // Avoid a tight restart loop on browsers that repeatedly end immediately.
+    if (emptyRestarts >= 12) {
+      finish({ phase: 'error', error: 'no-speech' })
+      return
+    }
+    phase = 'reconnecting'
+    onState({ phase })
+    retry = setTimeout(() => {
+      if (phase === 'reconnecting') open()
+    }, Math.min(250 * 2 ** Math.min(emptyRestarts, 3), 2_000))
+  }
+
+  function open() {
+    try {
+      const current = new Recognition()
+      recognition = current
+      current.lang = locale
+      current.interimResults = true
+      current.continuous = true
+      current.onstart = () => {
+        if (recognition !== current || (phase !== 'requesting' && phase !== 'reconnecting')) return
+        clearTimeout(timeout)
+        started = true
+        phase = 'listening'
+        onState({ phase })
+      }
+      current.onresult = (event) => {
+        if (recognition !== current) return
+        const results = Array.from(event.results)
+        const join = (items: SpeechResult[]) => items
+          .map((item) => item[0]?.transcript.trim() ?? '')
+          .filter(Boolean).join(' ')
+        finalTranscript = join(results.filter((item) => item.isFinal))
+        const interim = join(results.filter((item) => !item.isFinal))
+        publish([committed, finalTranscript, interim].filter(Boolean).join(' '))
+      }
+      current.onerror = ({ error }) => {
+        if (recognition !== current) return
+        if (error === 'no-speech' && started) { reconnect(true); return }
+        commit()
+        finish({ phase: 'error', error: speechError(error) }, true)
+      }
+      current.onend = () => {
+        if (recognition === current) reconnect()
+      }
+      timeout = setTimeout(() => {
+        if (recognition === current) {
+          commit()
+          finish({ phase: 'error', error: 'unavailable' }, true)
+        }
+      }, 30_000)
+      current.start()
+    } catch (error) {
+      const name = error instanceof Error ? error.name : ''
+      commit()
+      finish({ phase: 'error', error:
+        name === 'NotAllowedError' || name === 'SecurityError' ? 'not-allowed'
+          : name === 'NotFoundError' ? 'audio-capture' : 'unavailable',
+      }, true)
+    }
   }
 
   return {
     start() {
-      if (recognition) return
-      transcript = ''
-      finalTranscript = ''
-      try {
-        const current = new Recognition()
-        recognition = current
-        current.lang = 'ru-RU'
-        current.interimResults = true
-        current.continuous = false
-        current.onstart = () => {
-          if (recognition !== current || phase !== 'requesting') return
-          phase = 'listening'
-          onState({ phase })
-        }
-        current.onresult = (event) => {
-          if (recognition !== current) return
-          const results = Array.from(event.results)
-          const join = (items: SpeechResult[]) =>
-            items
-              .map((item) => item[0]?.transcript.trim() ?? '')
-              .filter(Boolean)
-              .join(' ')
-          finalTranscript = join(results.filter((item) => item.isFinal))
-          const interim = join(results.filter((item) => !item.isFinal))
-          const text = [finalTranscript, interim].filter(Boolean).join(' ')
-          if (text === transcript) return
-          transcript = text
-          onTranscript(text)
-        }
-        current.onerror = ({ error }) => {
-          if (recognition === current)
-            finish({ phase: 'error', error: speechError(error) }, true)
-        }
-        current.onend = () => {
-          if (recognition === current) finish(result())
-        }
-        phase = 'requesting'
-        onState({ phase })
-        current.start()
-      } catch (error) {
-        const name = error instanceof Error ? error.name : ''
-        finish(
-          {
-            phase: 'error',
-            error:
-              name === 'NotAllowedError' || name === 'SecurityError'
-                ? 'not-allowed'
-                : name === 'NotFoundError'
-                  ? 'audio-capture'
-                  : 'unavailable',
-          },
-          true,
-        )
-      }
+      if (phase !== 'idle') return
+      transcript = committed = finalTranscript = ''
+      emptyRestarts = 0
+      started = false
+      phase = 'requesting'
+      onState({ phase })
+      open()
     },
     stop() {
+      if (phase === 'idle' || phase === 'finishing') return
+      if (phase === 'requesting') { finish({ phase: 'idle' }, true); return }
+      if (phase === 'reconnecting') { complete(true); return }
       const current = recognition
-      if (!current || phase === 'finishing') return
-      if (phase === 'requesting') {
-        finish({ phase: 'idle' }, true)
-        return
-      }
+      if (!current) { complete(); return }
       phase = 'finishing'
       onState({ phase })
-      // Some implementations omit 'end' after stopping.
-      timeout = setTimeout(() => finish(result(), true), 2_500)
-      try {
-        current.stop()
-      } catch {
-        finish({ phase: 'error', error: 'aborted' }, true)
-      }
+      clearTimeout(timeout)
+      timeout = setTimeout(() => complete(true), 2_500)
+      try { current.stop() } catch { complete(true) }
     },
-    abort() {
-      release(true)
-    },
+    abort() { release(true) },
   }
 }
