@@ -1,6 +1,7 @@
 import { parseCalendarDate } from '../../src/shared/lib/moscow-date.ts'
 import { normalize } from './knowledge/retrieval.ts'
 import { scheduleIntent, type ScheduleIntent } from './schedule/intent.ts'
+import { isScheduleDateOnly } from './schedule/dates.ts'
 import type { LessonSelection } from './schedule/tools.ts'
 import type { PreviousTurn } from './store.ts'
 import type { StudentFollowUp } from './student/intelligence.ts'
@@ -18,8 +19,6 @@ type FollowUp =
   | { kind: 'document'; reference: DocumentReference }
 
 const scheduleTopics = new Set(['schedule', 'lesson', 'free_time'])
-const dateOnly =
-  /^(?:(?:на\s+)?(?:сегодня|завтра|послезавтра|вчера)|(?:в|во)\s+(?:понедельник|вторник|среду|четверг|пятницу|субботу|воскресенье)|(?:на\s+)?\d{4}-\d{2}-\d{2})$/u
 const lessonDetails =
   /^(?:(?:во сколько|когда|где)(?:\s+(?:она|оно|это занятие|эта пара|пара))?|кто (?:ее |его )?ведет|какая аудитория)$/u
 const bareOrdinal =
@@ -70,7 +69,7 @@ export function mayNeedPrevious(query: string) {
   const text = followText(query)
   return (
     /^а\s/iu.test(query.trim()) ||
-    dateOnly.test(text) ||
+    isScheduleDateOnly(text) ||
     freeTime.test(text) ||
     bareOrdinal.test(text) ||
     lessonDetails.test(text) ||
@@ -187,15 +186,15 @@ export function resolveFollowUp(
         intent: { name: 'get_free_time', args: bounds },
       }
     // A new date changes the range, while a request for details keeps the selected day or period.
-    if (dateOnly.test(text) || bareOrdinal.test(text)) {
+    if (isScheduleDateOnly(text) || bareOrdinal.test(text)) {
       const intent = scheduleIntent(
-        dateOnly.test(text) ? 'Расписание ' + text : query,
+        isScheduleDateOnly(text) ? 'Расписание ' + text : query,
         now,
         { ...context, topic },
       )
       if (intent) {
         if (
-          dateOnly.test(text) &&
+          isScheduleDateOnly(text) &&
           intent !== 'clarify' &&
           (context?.tool === 'get_exam_schedule' || topic === 'free_time')
         ) {
@@ -250,7 +249,7 @@ export function resolveFollowUp(
     }
   }
   if (
-    dateOnly.test(text) ||
+    isScheduleDateOnly(text) ||
     bareOrdinal.test(text) ||
     lessonDetails.test(text) ||
     documentDetails.test(text) ||

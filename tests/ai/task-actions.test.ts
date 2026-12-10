@@ -98,6 +98,12 @@ test('понимает разговорные задачи, динамическ
   assert.equal(clarified?.patch.title, 'сделать лабу — ' + subjects[0])
   assert.equal(clarified?.patch.dueAt, null)
   assert.equal(clarified?.needsDate, false)
+  const dated = taskClarification('до 2026-12-18', previous)
+  assert.equal(dated?.patch.title, 'сделать лабу — ' + subjects[0])
+  assert.equal(dated?.patch.dueAt, '2026-12-18T20:59:00.000Z')
+  assert.equal(dated?.needsDate, false)
+  assert.equal(taskClarification('до 2026-12-18', undefined), undefined)
+  assert.equal(taskCommand('Мне нужно сделать лабу по ОРГ')?.kind, 'create_task')
 })
 
 test('предложение читает только задачи владельца и не выполняет запись', async (t) => {

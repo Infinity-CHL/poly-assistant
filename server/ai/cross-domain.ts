@@ -1,6 +1,7 @@
 import { createClient } from '@supabase/supabase-js'
 import type { Database } from '../../src/shared/api/database.types.ts'
 import { addCalendarDays } from '../../src/shared/lib/moscow-date.ts'
+import { scheduleHref } from '../../src/shared/lib/schedule-link.ts'
 import {
   object,
   type AssistantBlock,
@@ -69,7 +70,7 @@ export function crossDomainPlan(query: string, now: Date) {
       text,
     )
   const campus = /где|аудитори|корпус|кампус|добраться|маршрут/u.test(text)
-  const next = /(?:следующ|ближайш).{0,18}(?:пар|заняти)/u.test(text)
+  const next = /(?:следующ|ближайш)\p{L}*\s+(?:(?:моя|мое|мои)\s+)?(?:пар[ауые]|заняти[ея])/u.test(text)
   const document = /справк|студенческ.{0,10}билет|дубликат.{0,12}диплом/u.test(
     text,
   )
@@ -162,6 +163,7 @@ function taskWindows(
   deadline: string | null,
   duration: number | undefined,
   now: Date,
+  date: string,
 ): AssistantBlock | undefined {
   if (!facts) return undefined
   const until = deadline ? Date.parse(deadline) : Infinity
@@ -193,7 +195,7 @@ function taskWindows(
         type: 'free_time',
         title: 'Окна между занятиями',
         items,
-        href: '/schedule',
+        href: scheduleHref(date),
       }
     : undefined
 }
@@ -445,7 +447,7 @@ export function createCrossDomainTools(
         const duration = known?.[1]
           ? Number(known[1]) * (known[2]?.startsWith('час') ? 60 : 1)
           : undefined
-        const window = taskWindows(facts, chosen?.due_at ?? null, duration, now)
+        const window = taskWindows(facts, chosen?.due_at ?? null, duration, now, args.start)
         if (facts) {
           const original = blocks.findIndex(
             (block) => block.type === 'free_time',

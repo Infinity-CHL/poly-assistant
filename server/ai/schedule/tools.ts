@@ -2,6 +2,7 @@ import type {
   AssistantBlock,
   AssistantMetadata,
 } from '../../../src/shared/lib/assistant-response.ts'
+import { scheduleHref } from '../../../src/shared/lib/schedule-link.ts'
 import {
   addCalendarDays,
   moscowInstant,
@@ -97,16 +98,26 @@ function reliableLessons(rows: ScheduleEntry[]) {
 function coverage(scopes: Scope[], start: string, end: string) {
   const daily: string[] = []
   const missingDays: string[] = []
+  const relevant = scopes.filter(
+    (scope) => scope.period_start < end && scope.period_end > start,
+  )
+  const byTime = (a: string, b: string) => Date.parse(a) - Date.parse(b)
   for (let day = start; day < end; day = addCalendarDays(day, 1)) {
-    const synced = scopes
+    const synced = relevant
       .filter((scope) => scope.period_start <= day && day < scope.period_end)
       .map(({ last_synced_at }) => last_synced_at)
-      .sort()
+      .filter((value): value is string => typeof value === 'string' && Number.isFinite(Date.parse(value)))
+      .sort(byTime)
       .at(-1)
     if (synced) daily.push(synced)
     else missingDays.push(day)
   }
-  return { missingDays, sync: daily.sort()[0] }
+  const changed = relevant
+    .map(({ last_changed_at }) => last_changed_at)
+    .filter((value): value is string => typeof value === 'string' && Number.isFinite(Date.parse(value)))
+    .sort(byTime)
+    .at(-1)
+  return { missingDays, sync: daily.sort(byTime)[0], changed }
 }
 
 function sourceHref(rows: ScheduleEntry[]) {
@@ -182,7 +193,7 @@ export async function runScheduleTool(
     scopes = coverageRows
   }
 
-  const { missingDays, sync } = coverage(scopes, start, end)
+  const { missingDays, sync, changed } = coverage(scopes, start, end)
   const available = reliableLessons(raw).filter(
     ({ row }) =>
       (!selection?.id || row.id === selection.id) &&
@@ -304,8 +315,9 @@ export async function runScheduleTool(
         text.slice(1) +
         ' Номер пары может отличаться у твоей подгруппы.'
   } else if (selection && !lessons.length) {
-    text =
-      'В актуальном расписании за этот период выбранное занятие не найдено.'
+    text = !sync
+      ? 'Расписание на этот период не импортировано. Проверить выбранное занятие нельзя.'
+      : 'В сохранённой части расписания выбранное занятие не найдено.'
   } else if (selection && referenced) {
     const row = referenced.row
     const detail =
@@ -365,7 +377,11 @@ export async function runScheduleTool(
       .at(-1)
   const stale = Boolean(saved && now.getTime() - Date.parse(saved) > maxAge)
   const note = [
-    missingDays.length && sync ? 'Часть периода не покрыта импортом.' : '',
+    missingDays.length
+      ? sync
+        ? 'Часть периода не покрыта импортом.'
+        : raw.length ? 'Покрытие импорта не подтверждено; сохранённые занятия могут быть неполными.' : ''
+      : '',
     unconfirmed
       ? student.subgroupId
         ? 'У некоторых занятий источник не указал подгруппу.'
@@ -373,10 +389,11 @@ export async function runScheduleTool(
       : '',
     saved
       ? (stale ? 'Данные могут быть устаревшими. ' : '') +
-        'Последнее обновление: ' +
+        (sync ? 'Последняя успешная проверка: ' : 'Дата сохранения записей: ') +
         stamp.format(new Date(saved)) +
         ' (Москва).'
       : '',
+    changed ? 'Последнее изменение: ' + stamp.format(new Date(changed)) + ' (Москва).' : '',
     items.length > 16 ||
     (lessons.length > 16 && !args.ordinal && name !== 'get_free_time')
       ? 'Полный список — в разделе «Пары».'
@@ -409,7 +426,7 @@ export async function runScheduleTool(
           ...label,
           title: label.title + ' · ' + student.group,
           items: items.slice(0, 16),
-          href: '/schedule',
+          href: scheduleHref(shownDate),
         },
       ],
       sources: saved
