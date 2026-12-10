@@ -3,13 +3,19 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useReleases } from '@/entities/release'
 import { ReleaseInbox } from '@/widgets/release-updates'
 import { useAuth } from '@/features/auth'
+import { tasksQuery } from '@/entities/task'
+import { taskDeadlineSummary } from '@/shared/lib/task-deadlines'
+import { taskViewHref } from '@/shared/lib/task-view-link'
+import { useMinuteClock } from '@/shared/lib/use-minute-clock'
 import {
   inboxKey,
   inboxQuery,
   markNotificationsRead,
+  readTaskReminder,
+  localizedTaskReminderBody,
 } from '@/entities/notification'
 import { queryErrorMessage, readableQueryData } from '@/shared/api/query-errors'
-import { Button } from '@/shared/ui/button'
+import { Button, ButtonLink } from '@/shared/ui/button'
 import { Icon } from '@/shared/ui/icon'
 import { Badge, Card } from '@/shared/ui/surfaces'
 import { Skeleton, SkeletonStatus } from '@/shared/ui/skeleton'
@@ -25,6 +31,11 @@ export default function NotificationsPage() {
   const client = useQueryClient()
   const inbox = useQuery({ ...inboxQuery(owner), enabled: Boolean(owner) })
   const data = readableQueryData(inbox)
+  const now = useMinuteClock()
+  const taskQuery = useQuery({ ...tasksQuery(owner), enabled: Boolean(owner) })
+  const deadlines = taskQuery.isSuccess && !taskQuery.isFetching
+    ? taskDeadlineSummary(taskQuery.data, now)
+    : undefined
   const published = useReleases().releases.filter((release) => release.sha !== null)
   const read = useMutation({
     mutationFn: (id: string | undefined) => markNotificationsRead(owner, id),
@@ -33,6 +44,17 @@ export default function NotificationsPage() {
   return (
     <>
       <ReleaseInbox owner={owner} releases={published} />
+      {deadlines && (deadlines.overdue > 0 || deadlines.soon > 0) && (
+        <Card className="mb-4 max-w-3xl">
+          <h2 className="text-h3 font-semibold">{t('taskReminderOverview')}</h2>
+          <p className="mt-1 text-sm text-muted-foreground wrap-anywhere">{t('taskReminderHint')}</p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            {deadlines.overdue > 0 && <ButtonLink variant="outline" to={taskViewHref('overdue')}>{t('taskGroupOverdue')} {deadlines.overdue}</ButtonLink>}
+            {deadlines.soon > 0 && <ButtonLink variant="outline" to={taskViewHref('soon')}>{t('taskDueSoon')} {deadlines.soon}</ButtonLink>}
+          </div>
+        </Card>
+      )}
+      {taskQuery.isError && <p className="mb-3 text-sm text-muted-foreground">{t('taskReminderUnavailable')}</p>}
       {Boolean(data?.unread) && (
         <div className="mb-6 flex justify-end">
           <Button
@@ -80,7 +102,7 @@ export default function NotificationsPage() {
           retry={() => void inbox.refetch()}
         />
       )}
-      {!inbox.isError && data && !data.items.length && !published.length && (
+      {!inbox.isError && data && !data.items.length && !published.length && !(deadlines?.overdue || deadlines?.soon) && (
         <EmptyState
           icon="notifications"
           title={t('notificationsEmpty')}
@@ -89,14 +111,16 @@ export default function NotificationsPage() {
       )}
       {data?.items.length ? (
         <ul className="grid max-w-3xl gap-3">
-          {data.items.map((item) => (
+          {data.items.map((item) => {
+            const reminder = readTaskReminder(item.dedupe_key)
+            return (
             <li key={item.id} className="motion-notice">
               <Card>
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <h2 className="min-w-0 wrap-anywhere text-h3 font-semibold">{item.title}</h2>
+                  <h2 className="min-w-0 wrap-anywhere text-h3 font-semibold">{reminder ? t(reminder.kind === 'late' ? 'taskReminderLateTitle' : 'taskReminderSoonTitle') : item.title}</h2>
                   {!item.read_at && <Badge tone="brand">{t('newNotification')}</Badge>}
                 </div>
-                <p className="mt-1 wrap-anywhere">{item.body}</p>
+                <p className="mt-1 wrap-anywhere">{reminder && language === 'en' ? localizedTaskReminderBody(item.body, reminder.deadline, 'en-GB') : item.body}</p>
                 <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
                   <time
                     dateTime={item.created_at}
@@ -104,6 +128,7 @@ export default function NotificationsPage() {
                   >
                     {formatDate.format(new Date(item.created_at))}
                   </time>
+                  {reminder && <ButtonLink variant="ghost" to={reminder.href}>{t('openStudyPlan')}</ButtonLink>}
                   {!item.read_at && (
                     <Button
                       variant="ghost"
@@ -116,7 +141,8 @@ export default function NotificationsPage() {
                 </div>
               </Card>
             </li>
-          ))}
+            )
+          })}
         </ul>
       ) : null}
     </>

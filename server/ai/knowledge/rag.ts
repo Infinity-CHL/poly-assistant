@@ -3,7 +3,10 @@ import type { Database } from '../../../src/shared/api/database.types.ts'
 import type { AssistantMetadata } from '../../../src/shared/lib/assistant-response.ts'
 import { createKnowledgeReader } from '../../../src/entities/knowledge/api/reader.ts'
 import {
+  enrollmentQuery,
   knowledgeQuery,
+  knowledgeReviewDue,
+  scanKnowledgeCatalog,
   normalize,
   rankKnowledge,
   verifiedDocument,
@@ -19,19 +22,28 @@ const topic =
 
 export function asksUniversityKnowledge(query: string) {
   const text = normalize(query)
-  return /\b(?:enrol(?:l)?ment certificate|proof of enrol(?:l)?ment|student id card|academic leave|student portal|university dormitory)\b/u.test(text) || topic.test(text) || /(?:подтвер|доказ).*(?:студент|обуч)/u.test(text)
+  return knowledgeQuery(query) !== query || /\b(?:enrol(?:l)?ment certificate|proof of enrol(?:l)?ment|student id card|academic leave|student portal|university dormitory)\b/u.test(text) || topic.test(text) || /(?:подтвер|доказ).*(?:студент|обуч)/u.test(text)
+}
+
+function reviewNotice(docs: ReturnType<typeof rankKnowledge>, language: 'ru' | 'en', now: Date) {
+  return docs.some((doc) => knowledgeReviewDue(doc.source.verifiedOn, now))
+    ? language === 'en'
+      ? 'Some guides have not been reviewed in the last 90 days. Check the official source for current details.'
+      : 'Некоторые инструкции не проверялись последние 90 дней. Уточни актуальные условия в официальном источнике.'
+    : ''
 }
 
 export function groundKnowledge(
   docs: ReturnType<typeof rankKnowledge>,
   language: 'ru' | 'en' = 'ru',
+  now = new Date(),
 ): KnowledgeGrounding | undefined {
   const best = docs.slice(0, 2)
   const first = best[0]
   if (!first) return undefined
 
   return {
-    text:
+    text: [
       language === 'en'
         ? best.length === 1
           ? 'I found a verified university guide. Open the card for the original instructions and official source.'
@@ -39,6 +51,8 @@ export function groundKnowledge(
         : best.length === 1
         ? first.summary + ' Подробности — в карточке.'
         : 'Нашлось несколько подходящих инструкций. Уточни, какая нужна.',
+      reviewNotice(best, language, now),
+    ].filter(Boolean).join('\n\n'),
     metadata: {
       blocks: best.map((document) => ({
         type: 'document',
@@ -85,6 +99,7 @@ function answerFromDocument(
       document.summary,
       body.length ? body.map((step) => '- ' + step).join('\n') : '',
       ...document.notes,
+      reviewNotice([document], language, new Date()),
     ]
       .filter(Boolean)
       .join('\n\n'),
@@ -108,17 +123,19 @@ export function createKnowledgeRetrieval(url: URL, publishableKey: string) {
       accessToken: async () => token,
       db: { retry: false },
     })
-    const reader = createKnowledgeReader(client, signal)
+    const readSignal = AbortSignal.any([signal, AbortSignal.timeout(6_000)])
+    const reader = createKnowledgeReader(client, readSignal)
     const rows = reference?.id
       ? [await reader.byId(reference.id)]
-      : await reader.list({ limit: 100 })
+      : await scanKnowledgeCatalog((offset, limit) => reader.list({ offset, limit }), readSignal)
+    readSignal.throwIfAborted()
     if (!reference) {
       const ranked = rankKnowledge(
         rows.filter((row) => row !== null),
         query,
       )
       const canonical =
-        knowledgeQuery(query) !== query &&
+        knowledgeQuery(query) === enrollmentQuery &&
         ranked.find((doc) => doc.id === 'enrollment-certificate')
       return canonical
         ? answerFromDocument(canonical, query, language)

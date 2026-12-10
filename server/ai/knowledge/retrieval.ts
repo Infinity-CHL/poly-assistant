@@ -3,10 +3,11 @@ import {
   verifiedHttps,
 } from '../../../src/shared/lib/assistant-response.ts'
 import type { Database } from '../../../src/shared/api/database.types.ts'
+import { validCalendarDate, validTimestamp } from '../../../src/shared/lib/data-validation.ts'
 
 type Document = Database['public']['Views']['knowledge_documents']['Row']
 const stop = new Set(
-  'как что где какой какие мне мой нужно можно для чтобы или это про если кто взять получить делать нужно сколько стоит университета университет'.split(
+  'как что где какой какие мне мой нужно можно для чтобы или это про если кто взять получить делать нужно сколько стоит университета университет the what where when which how can could would should does about with from have need get find please for and your you student'.split(
     ' ',
   ),
 )
@@ -28,16 +29,35 @@ function terms(value: string) {
   ]
 }
 
+export const enrollmentQuery = 'справка об обучении статус обучающегося'
+
+// Search aliases point to topics in the verified catalog. They do not
+// translate or generate the official instructions themselves.
+const englishAliases: readonly [RegExp, string][] = [
+  [/\b(?:enrol(?:l)?ment certificate|proof of enrol(?:l)?ment)\b/u, enrollmentQuery],
+  [/\b(?:return|resume|end|finish).{0,30}academic leave\b/u, 'выход из академического отпуска'],
+  [/\bacademic leave\b/u, 'заявление академический отпуск'],
+  [/\b(?:dormitory|dorm|student housing)\b.{0,30}\b(?:cost|fee|rent|payment|price)s?\b|\b(?:cost|fee|rent|payment|price)s?\b.{0,30}\b(?:dormitory|dorm|student housing)\b/u, 'стоимость проживания в общежитии оплата'],
+  [/\b(?:apply|application|move in|check in)\b.{0,35}\b(?:dormitory|dorm|student housing)\b|\b(?:dormitory|dorm|student housing)\b.{0,35}\b(?:apply|application|move in|check in)\b/u, 'заявление на общежитие заселение'],
+  [/\b(?:student portal|student account)\b.{0,35}\b(?:password|recover|reset)\b|\b(?:password|recover|reset)\b.{0,35}\b(?:student portal|student account)\b/u, 'восстановление доступа личный кабинет пароль'],
+  [/\bstudent portal\b/u, 'доступ в личный кабинет'],
+  [/\b(?:digital student id|student id card)\b/u, 'электронный студенческий билет'],
+  [/\bacademic tutor\b/u, 'академический тьютор'],
+  [/\b(?:exam retakes?|retake (?:an? )?exam)\b/u, 'информация о пересдачах аттестация'],
+  [/\b(?:technical support|help desk)\b/u, 'заявка в техподдержку ошибка'],
+]
+
 export function knowledgeQuery(value: string) {
   const plain = normalize(value)
-  if (/\b(?:enrol(?:l)?ment certificate|proof of enrol(?:l)?ment)\b/u.test(plain)) return 'справка об обучении статус обучающегося'
+  const alias = englishAliases.find(([pattern]) => pattern.test(plain))
+  if (alias) return alias[1]
   if (
     !/прослушан|дисциплин|социальн|вызов/u.test(plain) &&
     /справк.*(?:учеб|обуч|работ|университет)|(?:подтвер|доказ).*(?:студент|обуч)/u.test(
       plain,
     )
   )
-    return 'справка об обучении статус обучающегося'
+    return enrollmentQuery
   return value
 }
 
@@ -66,8 +86,8 @@ export function verifiedDocument(row: Document) {
   if (
     !row.id ||
     !row.title ||
-    !row.verified_on ||
-    !row.published_at ||
+    !validCalendarDate(row.verified_on) ||
+    !validTimestamp(row.published_at) ||
     !row.source_id ||
     !row.source_title ||
     !url
@@ -84,6 +104,34 @@ export function verifiedDocument(row: Document) {
   }
 }
 
+export async function scanKnowledgeCatalog<T>(
+  read: (offset: number, limit: number) => Promise<readonly T[]>,
+  signal: AbortSignal,
+): Promise<T[]> {
+  const rows: T[] = []
+  const pageSize = 100
+  const maxRows = 500
+  for (let offset = 0; offset < maxRows; offset += pageSize) {
+    signal.throwIfAborted()
+    const page = await read(offset, pageSize)
+    signal.throwIfAborted()
+    if (page.length > pageSize) throw new RangeError('Invalid knowledge page')
+    rows.push(...page)
+    if (page.length < pageSize) return rows
+  }
+  signal.throwIfAborted()
+  const extra = await read(maxRows, 1)
+  signal.throwIfAborted()
+  if (extra.length) throw new RangeError('Knowledge catalog exceeds scan budget')
+  return rows
+}
+
+export function knowledgeReviewDue(verifiedOn: string, now: Date, reviewDays = 90) {
+  if (!validCalendarDate(verifiedOn) || !Number.isFinite(now.getTime())) return true
+  // Review age is an editorial signal, not proof that the source has changed.
+  return now.getTime() - Date.parse(verifiedOn + 'T00:00:00Z') >= reviewDays * 86_400_000
+}
+
 export function rankKnowledge(
   rows: readonly Document[],
   query: string,
@@ -95,32 +143,28 @@ export function rankKnowledge(
     .flatMap((row) => {
       const document = verifiedDocument(row)
       if (!document) return []
-      const names = terms(
-        [
-          row.title,
-          row.question,
-          row.category,
-          ...(row.keywords ?? []),
-          ...(row.alternative_questions ?? []),
-        ].join(' '),
-      )
-      const body = normalize(
-        [document.summary, ...document.steps, ...document.notes].join(' '),
-      )
-      const hits = wanted.filter((word) =>
-        names.some(
-          (name) =>
-            name === word ||
-            (word.length >= 5 && name.startsWith(word.slice(0, -2))),
-        ),
-      )
-      const score =
-        hits.length * 4 +
-        wanted.filter(
-          (word) => word.length >= 5 && body.includes(word.slice(0, -2)),
-        ).length +
-        (fullTextIds.has(document.id) ? 4 : 0)
-      return score >= 4 ? [{ document, score }] : []
+      const primary = terms([row.title, row.question].join(' '))
+      const aliases = terms([
+        ...(row.keywords ?? []), ...(row.alternative_questions ?? []),
+      ].join(' '))
+      const body = terms([document.summary, ...document.steps, ...document.notes].join(' '))
+      const weight = (word: string, names: string[], exact: number, prefix: number) => {
+        if (names.includes(word)) return exact
+        return word.length >= 5 && names.some((name) => name.startsWith(word.slice(0, -2))) ? prefix : 0
+      }
+      let hits = 0
+      let score = 0
+      for (const word of wanted) {
+        const evidence = Math.max(weight(word, primary, 7, 4), weight(word, aliases, 5, 3))
+        if (evidence) hits++
+        score += evidence + weight(word, body, 1, 1)
+      }
+      // A category label or full-text hit alone is insufficient to identify
+      // a guide. Avoid presenting a generic category as an answer.
+      if (!hits) return []
+      if (wanted.length >= 3 && hits === 1 && score < 9) return []
+      if (fullTextIds.has(document.id)) score += 2
+      return [{ document, score }]
     })
     .sort(
       (a, b) => b.score - a.score || a.document.id.localeCompare(b.document.id),

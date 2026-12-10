@@ -10,7 +10,7 @@ import { SearchInput, Select } from '@/shared/ui/fields'
 import { Icon } from '@/shared/ui/icon'
 
 const statuses = { all: 'taskAll', active: 'taskCountActive', completed: 'taskGroupDone' } as const
-const deadlines = { all: 'taskAllDeadlines', overdue: 'taskGroupOverdue', today: 'taskToday', tomorrow: 'taskTomorrow', upcoming: 'taskUpcoming', undated: 'taskUndated' } as const
+const deadlines = { all: 'taskAllDeadlines', overdue: 'taskGroupOverdue', soon: 'taskDueSoon', today: 'taskToday', tomorrow: 'taskTomorrow', upcoming: 'taskUpcoming', undated: 'taskUndated' } as const
 const priorities = { low: 'taskLow', normal: 'taskNormal', high: 'taskHigh' } as const
 
 export function TaskFilters({

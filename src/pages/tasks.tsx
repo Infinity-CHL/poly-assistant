@@ -1,4 +1,6 @@
 import { useTranslation } from 'react-i18next'
+import { useSearchParams } from 'react-router'
+import { readTaskView, type TaskView } from '@/shared/lib/task-view-link'
 import { useLanguage } from '@/shared/i18n'
 import { useBlockAppUpdate } from '@/shared/lib/update-safety'
 import { useId, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
@@ -7,6 +9,7 @@ import { useAuth } from '@/features/auth'
 import { inboxKey } from '@/entities/notification'
 import {
   defaultStudyPlanFilters,
+  filtersForTaskView,
   makeStudyPlan,
   refreshTasks,
   taskApi,
@@ -15,6 +18,7 @@ import {
   type StudentTask,
   type TaskDraft,
   type TaskPriority,
+  type StudyPlanFilters,
 } from '@/entities/task'
 import { StudyCalendar } from '@/features/study-calendar'
 import { TaskFilters } from '@/widgets/study-plan'
@@ -271,7 +275,27 @@ export default function TasksPage() {
     : undefined
   const cache = useQueryClient()
   const query = useQuery({ ...tasksQuery(owner), enabled: Boolean(owner) })
-  const [filters, setFilters] = useState(defaultStudyPlanFilters)
+  const [params, setParams] = useSearchParams()
+  const view = readTaskView(params.get('view'))
+  const [customFilters, setCustomFilters] = useState(defaultStudyPlanFilters)
+  const filters = view ? filtersForTaskView(view) : customFilters
+  function selectView(next?: TaskView) {
+    setCustomFilters(defaultStudyPlanFilters)
+    setParams((current) => {
+      const updated = new URLSearchParams(current)
+      if (next) updated.set('view', next)
+      else updated.delete('view')
+      return updated
+    }, { replace: true })
+  }
+  function setFilters(next: StudyPlanFilters) {
+    setCustomFilters(next)
+    if (params.has('view')) setParams((current) => {
+      const updated = new URLSearchParams(current)
+      updated.delete('view')
+      return updated
+    }, { replace: true })
+  }
   const [edit, setEdit] = useState<StudentTask | 'new' | null>(null)
   const [remove, setRemove] = useState<StudentTask | null>(null)
   const now = useMinuteClock()
@@ -326,7 +350,7 @@ export default function TasksPage() {
       setCheckingCreate(false)
     }
   }
-  const { counts, groups } = makeStudyPlan(tasks ?? [], filters, now)
+  const { counts, deadlines, groups } = makeStudyPlan(tasks ?? [], filters, now)
   const filtered =
     filters.status !== 'all' ||
     filters.deadline !== 'all' ||
@@ -433,6 +457,28 @@ export default function TasksPage() {
             ))}
           </dl>
         )
+      )}
+      {tasks && (
+        <div role="group" aria-label={t('taskQuickViews')} className="mb-3 flex max-w-3xl flex-wrap gap-1">
+          {([
+            [undefined, 'taskAll', tasks.length],
+            ['active', 'taskCountActive', counts.active],
+            ['soon', 'taskDueSoon', deadlines.soon],
+            ['overdue', 'taskGroupOverdue', counts.overdue],
+            ['undated', 'taskUndated', deadlines.undated],
+            ['completed', 'taskGroupDone', counts.completed],
+          ] as const).map(([preset, label, count]) => {
+            const selected = filtersForTaskView(preset)
+            const pressed = filters.status === selected.status && filters.deadline === selected.deadline &&
+              filters.priority === 'all' && !filters.search.trim()
+            return (
+              <Button key={label} variant={pressed ? 'secondary' : 'outline'}
+                aria-pressed={pressed} onClick={() => selectView(preset)}>
+                {t(label)} <span className="tabular-nums">{count}</span>
+              </Button>
+            )
+          })}
+        </div>
       )}
       <TaskFilters value={filters} onChange={setFilters} />
       {query.isPending && (

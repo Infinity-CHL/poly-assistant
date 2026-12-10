@@ -2,6 +2,7 @@ import { ScheduleError } from '../schedule/contract.ts'
 import type { createOnDemandSchedule } from '../schedule/on-demand.ts'
 import { assistantRole, type AssistantAccess } from './access.ts'
 import { createAssistantQueue } from './queue.ts'
+import { observeAssistantRequest, type ReportRequest } from './observability.ts'
 import { withProviderTurn, type ProviderAccounting } from './provider-turn.ts'
 import { uuidPattern } from '../../src/shared/lib/task-action.ts'
 import { once } from 'node:events'
@@ -151,6 +152,7 @@ export function createAssistantServer(
     verifyUser: AssistantDependencies['verifyUser']
     ensure: ReturnType<typeof createOnDemandSchedule>['ensure']
   },
+  reportRequest?: ReportRequest,
 ) {
   let draining = false
   let pendingVerifications = 0
@@ -162,6 +164,14 @@ export function createAssistantServer(
 
   async function handle(request: IncomingMessage, response: ServerResponse) {
     const requestStarted = performance.now()
+    const observation = request.method === 'POST'
+      ? observeAssistantRequest(request.url, reportRequest)
+      : undefined
+    if (observation) {
+      response.setHeader('X-Request-ID', observation.requestId)
+      response.once('finish', () => observation.finish(response.statusCode))
+      response.once('close', () => observation.finish(response.statusCode, !response.writableFinished))
+    }
     response.setHeader('Cache-Control', 'no-store')
     response.setHeader(
       'Content-Security-Policy',
@@ -180,6 +190,7 @@ export function createAssistantServer(
       if (!response.writableFinished) disconnect.abort()
     })
     function emit(event: ChatEvent) {
+      if (event.type === 'end') observation?.end(event.status, event.code)
       if (!response.destroyed)
         return response.write('data: ' + JSON.stringify(event) + '\n\n')
       return false
@@ -212,6 +223,7 @@ export function createAssistantServer(
         if (!allowedOrigins.has(origin)) throw new ChatError('forbidden')
         response.setHeader('Access-Control-Allow-Origin', origin)
         response.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, POST')
+        if (observation) response.setHeader('Access-Control-Expose-Headers', 'X-Request-ID')
         response.setHeader(
           'Access-Control-Allow-Headers',
           'Authorization, Content-Type',
@@ -652,6 +664,7 @@ export function createAssistantServer(
               : undefined
         }
         if (status !== 'completed') metadata = undefined
+        observation?.usage(accounting.actualTokens)
         await deps.store.finish(
           owner,
           turn,
@@ -677,6 +690,7 @@ export function createAssistantServer(
     } catch (error) {
       if (response.destroyed) return
       const code = errorCode(error)
+      observation?.end(cancellation.signal.aborted ? 'interrupted' : 'error', code)
       if (response.headersSent) {
         emit(
           cancellation.signal.aborted

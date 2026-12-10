@@ -3,6 +3,7 @@ import { readTaskAction, type TaskAction, type TaskActionKind, type TaskProposal
 import { validTimestamp } from './data-validation.ts'
 import { isTaskPriority, readTaskTitle } from './task-values.ts'
 import { isScheduleHref } from './schedule-link.ts'
+import { isTaskViewHref } from './task-view-link.ts'
 
 export type BlockKind =
   'schedule' | 'lesson' | 'tasks' | 'document' | 'campus' | 'free_time'
@@ -176,7 +177,8 @@ export function readAssistantMetadata(
       href:
         typeof href === 'string'
           ? routes.has(href) ||
-            (['schedule', 'lesson', 'free_time'].includes(type) && isScheduleHref(href))
+            (['schedule', 'lesson', 'free_time'].includes(type) && isScheduleHref(href)) ||
+            (type === 'tasks' && isTaskViewHref(href))
             ? href
             : verifiedHttps(href)
           : undefined,

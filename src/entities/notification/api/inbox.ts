@@ -24,7 +24,7 @@ export function inboxQuery(owner: string) {
       const [recent, unread] = await Promise.all([
         client
           .from('notifications')
-          .select('id,title,body,read_at,created_at')
+          .select('id,title,body,read_at,created_at,dedupe_key')
           .eq('owner_id', owner)
           .order('created_at', { ascending: false })
           .order('id')

@@ -1,4 +1,5 @@
 import type { Tables } from '@/shared/api/database.types'
+import { taskDeadlinePhase } from '../../../shared/lib/task-deadlines.ts'
 
 export type StudentTask = Tables<'tasks'>
 export type TaskFilter = 'all' | 'active' | 'completed' | 'overdue'
@@ -14,11 +15,7 @@ export function isOverdue(
   task: Pick<StudentTask, 'status' | 'due_at'>,
   now: number,
 ) {
-  return (
-    task.status === 'pending' &&
-    task.due_at !== null &&
-    Date.parse(task.due_at) <= now
-  )
+  return taskDeadlinePhase(task, now) === 'overdue'
 }
 
 export function matchesTaskFilter(
@@ -44,7 +41,7 @@ export function nearestDeadlines<
   return tasks
     .filter(
       (task): task is T & { due_at: string } =>
-        task.status === 'pending' && task.due_at !== null,
+        task.status === 'pending' && task.due_at !== null && Number.isFinite(Date.parse(task.due_at)),
     )
     .sort((a, b) => Date.parse(a.due_at) - Date.parse(b.due_at))
     .slice(0, limit)
