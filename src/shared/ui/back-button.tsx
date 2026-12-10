@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef } from 'react'
+import { useTranslation } from 'react-i18next'
 import {
   useLocation,
   useNavigate,
@@ -9,6 +10,7 @@ import { IconButton } from './button'
 import { Icon } from './icon'
 
 export function BackButton({ fallback }: { fallback?: To }) {
+  const { t } = useTranslation()
   const { key } = useLocation()
   const navigation = useNavigationType()
   const navigate = useNavigate()
@@ -33,8 +35,8 @@ export function BackButton({ fallback }: { fallback?: To }) {
 
   return (
     <IconButton
-      aria-label="Назад"
-      title="Назад"
+      aria-label={t('back')}
+      title={t('back')}
       onClick={() => {
         if (leaving.current === key) return
         leaving.current = key

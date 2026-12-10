@@ -144,11 +144,17 @@ test('инструменты отличают импорт, пустой ден�
     now,
   )
   assert.match(next.text, /Ближайшее.*09:00.*А-201/)
-  assert.equal(
-    readAssistantMetadata(JSON.parse(JSON.stringify(next.metadata)))?.blocks[0]
-      ?.type,
-    'lesson',
-  )
+  assert.match(next.text, /Последняя успешная проверка:/)
+  assert.match(next.text, /Последнее изменение:/)
+  const restored = readAssistantMetadata(JSON.parse(JSON.stringify(next.metadata)))
+  assert.equal(restored?.blocks[0]?.type, 'lesson')
+  assert.equal(restored?.blocks[0]?.href, '/schedule?date=2026-11-30')
+  assert.equal(free.metadata?.blocks[0]?.href, '/schedule?date=2026-11-30')
+  const unsafe = readAssistantMetadata({
+    blocks: [{ type: 'schedule', title: 'Пары', href: '/schedule?date=2026-11-31' }],
+    sources: [], context: {},
+  })
+  assert.equal(unsafe?.blocks[0]?.href, undefined)
   const missing = await runScheduleTool(
     { ...reader, between: async () => [], coverageRange: async () => [] },
     'get_schedule',

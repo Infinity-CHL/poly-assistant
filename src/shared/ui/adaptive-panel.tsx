@@ -1,10 +1,12 @@
 import {
   useId,
+  useLayoutEffect,
   useRef,
   type PointerEvent,
   type ReactNode,
   type RefObject,
 } from 'react'
+import { useTranslation } from 'react-i18next'
 import { IconButton } from './button'
 import { Icon } from './icon'
 import { MotionDialog } from './motion-dialog'
@@ -38,10 +40,16 @@ export function AdaptivePanel({
   anchor?: RefObject<HTMLElement | null>
   id?: string
 }) {
+  const { t } = useTranslation()
   const titleId = useId()
   const touch = useRef<{ id: number; x: number; y: number }>(null)
   const backdrop = useRef<number | null>(null)
   const position = usePanelPosition(open, anchor, 460)
+  const wasOpen = useRef(false)
+  useLayoutEffect(() => {
+    if (!open && wasOpen.current) anchor?.current?.focus({ preventScroll: true })
+    wasOpen.current = open
+  }, [open, anchor])
 
   return (
     <MotionDialog
@@ -100,7 +108,7 @@ export function AdaptivePanel({
         <h2 id={titleId} className="text-h3 font-semibold wrap-anywhere">
           {title}
         </h2>
-        <IconButton aria-label="Закрыть" onClick={onClose}>
+        <IconButton aria-label={t('close')} onClick={onClose}>
           <Icon name="close" />
         </IconButton>
       </div>

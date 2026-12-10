@@ -1,9 +1,9 @@
 import {
   addCalendarDays,
-  isoWeekday,
   parseCalendarDate,
 } from '../../../src/shared/lib/moscow-date.ts'
 import type { AssistantMetadata } from '../../../src/shared/lib/assistant-response.ts'
+import { isScheduleDateOnly, resolveSchedulePeriod } from './dates.ts'
 
 export type ScheduleTool =
   'get_schedule' | 'get_next_lesson' | 'get_exam_schedule' | 'get_free_time'
@@ -24,20 +24,6 @@ const day = new Intl.DateTimeFormat('sv-SE', {
 })
 export const moscowDate = (now: Date) => day.format(now)
 
-const months = [
-  'января',
-  'февраля',
-  'марта',
-  'апреля',
-  'мая',
-  'июня',
-  'июля',
-  'августа',
-  'сентября',
-  'октября',
-  'ноября',
-  'декабря',
-]
 const ordinals = [
   'перв',
   'втор',
@@ -49,27 +35,15 @@ const ordinals = [
   'восьм',
 ]
 
-function namedDate(text: string, today: string) {
-  const iso = /\b\d{4}-\d{2}-\d{2}\b/.exec(text)?.[0]
-  if (iso) return iso
-  const dotted = /\b(\d{1,2})\.(\d{2})(?:\.(\d{4}))?\b/.exec(text)
-  const named =
-    /(?:^|\s)(\d{1,2})\s+(января|февраля|марта|апреля|мая|июня|июля|августа|сентября|октября|ноября|декабря)(?:\s+(\d{4}))?/u.exec(
-      text,
-    )
-  const match = dotted ?? named
-  if (!match?.[1] || !match[2]) return undefined
-  const month = dotted
-    ? match[2]
-    : String(months.indexOf(match[2]) + 1).padStart(2, '0')
-  return (
-    (match[3] ?? today.slice(0, 4)) +
-    '-' +
-    month +
-    '-' +
-    match[1].padStart(2, '0')
-  )
-}
+const ordinalExpression = String.raw`((?:перв|втор|четверт|пят|шест|седьм|восьм)(?:ая|ую|ой|ое|ый|ого|ому|ом|ые|ых)|трет(?:ья|ью|ьей|ий|ьего|ьему|ьем|ье)|[1-8](?:-я|-ой)?)`
+const ordinalLesson = new RegExp(
+  String.raw`(?:^|\s)${ordinalExpression}\s+пар(?:а|у|е|ы|ой)?(?!\p{L})`,
+  'u',
+)
+const ordinalOnly = new RegExp(
+  String.raw`(?:^|\s)${ordinalExpression}[?!.\s]*$`,
+  'u',
+)
 
 export function scheduleIntent(
   query: string,
@@ -81,14 +55,8 @@ export function scheduleIntent(
     previous?.date &&
     /^(?:а\s+)?(?:во сколько|когда|где|кто ведет|аудитория)\s/u.test(text)
   const ordinalWord =
-    (/(?:^|\s)(перв\p{L}*|втор\p{L}*|трет\p{L}*|четверт\p{L}*|пят\p{L}*|шест\p{L}*|седьм\p{L}*|восьм\p{L}*|[1-8](?:-я|-ой)?)\s+пар/u.exec(
-      text,
-    ) ??
-      (contextualOrdinal
-        ? /(?:^|\s)(перв\p{L}*|втор\p{L}*|трет\p{L}*|четверт\p{L}*|пят\p{L}*|шест\p{L}*|седьм\p{L}*|восьм\p{L}*|[1-8](?:-я|-ой)?)[?!.\s]*$/u.exec(
-            text,
-          )
-        : null))?.[1]
+    (ordinalLesson.exec(text) ??
+      (contextualOrdinal ? ordinalOnly.exec(text) : null))?.[1]
   const ordinal = ordinalWord
     ? /^\d/.test(ordinalWord)
       ? Number(ordinalWord[0])
@@ -102,11 +70,12 @@ export function scheduleIntent(
     /экзамен|(?:экзаменационн.{0,8})?сесси[яию]/u.test(text) &&
     !/подготов|совет|стратег|как сда/u.test(text)
   const next = /(?:ближайш|следующ).{0,15}(?:пар[ауые]|заняти[ея])/u.test(text)
+  const today = moscowDate(now)
+  const period = resolveSchedulePeriod(text, today)
   const plainSchedule =
-    /расписани|(?:^|\s)пар[ауые](?=$|\s|\p{P})|заняти[яе]|что у меня.{0,12}(?:сегодня|завтра|послезавтра)/u.test(
-      text,
-    )
-  const follow = /^(?:а\s+)?(?:сегодня|завтра|послезавтра)[?!.\s]*$/u.test(text)
+    /расписани|(?:^|\s)пар(?:[ауые]|ой)?(?=$|\s|\p{P})|заняти[яей]/u.test(text) ||
+    (Boolean(period) && /что у меня/u.test(text))
+  const follow = isScheduleDateOnly(text)
   const scheduleTopics = ['schedule', 'lesson', 'free_time']
   const scheduleFollow =
     follow && previous?.topic && scheduleTopics.includes(previous.topic)
@@ -123,87 +92,39 @@ export function scheduleIntent(
   // This task reads the student's confirmed selection only.
   if (/\b\d{3}-\d{3}\b|друг(?:ая|ой|ую)\s+групп/u.test(text)) return 'clarify'
 
-  const today = moscowDate(now)
-  const explicit = namedDate(text, today)
-  const relative = text.includes('послезавтра')
-    ? addCalendarDays(today, 2)
-    : text.includes('завтра')
-      ? addCalendarDays(today, 1)
-      : text.includes('вчера')
-        ? addCalendarDays(today, -1)
-        : text.includes('сегодня')
-          ? today
-          : undefined
-  const week = /недел/u.test(text)
+  if (period === 'clarify') return 'clarify'
   if (
     ordinal &&
-    !explicit &&
-    !relative &&
-    (week ||
-      (previous?.periodEnd &&
+    (period
+      ? period.end !== addCalendarDays(period.start, 1)
+      : previous?.periodEnd &&
         previous.date &&
-        previous.periodEnd !== addCalendarDays(previous.date, 1)))
+        previous.periodEnd !== addCalendarDays(previous.date, 1))
   )
     return 'clarify'
-  const dayPattern =
-    /(?:в|во)\s+(понедельник|вторник|среду|четверг|пятницу|субботу|воскресенье)/u
-  const weekday = dayPattern.exec(text)?.[1]
-  const dayIndex = weekday
-    ? [
-        'понедельник',
-        'вторник',
-        'среду',
-        'четверг',
-        'пятницу',
-        'субботу',
-        'воскресенье',
-      ].indexOf(weekday) + 1
-    : 0
-  if (
-    ordinal &&
-    !explicit &&
-    !relative &&
-    !dayIndex &&
-    !previous?.date &&
-    /^а\s/u.test(text)
-  )
+  if (ordinal && !period && !previous?.date && /^а\s/u.test(text))
     return 'clarify'
-  let start =
-    explicit ??
-    relative ??
-    (ordinal ? previous?.date : undefined) ??
-    (dayIndex
-      ? addCalendarDays(today, (dayIndex - isoWeekday(today) + 7) % 7)
-      : today)
+  const start = period?.start ?? (ordinal ? previous?.date : undefined) ?? today
   try {
     parseCalendarDate(start)
   } catch {
     return 'clarify'
   }
-  if (week)
-    start = addCalendarDays(
-      start,
-      1 -
-        isoWeekday(start) +
-        (/следующ/u.test(text) ? 7 : /прошл/u.test(text) ? -7 : 0),
-    )
   const name =
     free || (scheduleFollow && previous?.topic === 'free_time')
       ? 'get_free_time'
       : exam || (scheduleFollow && previous?.tool === 'get_exam_schedule')
         ? 'get_exam_schedule'
-        : next && !ordinal
+        : next && !ordinal && !period
           ? 'get_next_lesson'
           : 'get_schedule'
-  const end = addCalendarDays(
+  const end = period?.end ?? addCalendarDays(
     start,
-    name === 'get_exam_schedule' && !explicit && !relative && !week && !ordinal
+    name === 'get_exam_schedule' && !ordinal
       ? 120
-      : week
+      : name === 'get_next_lesson'
         ? 7
-        : name === 'get_next_lesson'
-          ? 7
-          : 1,
+        : 1,
   )
   return {
     name,

@@ -93,6 +93,24 @@ test('вторая пара наследует день, а послезавтр
   )
 })
 
+test('weekday follow-ups keep the exam/free-time mode and never inherit the old day', () => {
+  const now = new Date('2026-12-10T12:00:00Z')
+  assert(mayNeedPrevious('А следующая среда?'))
+  assert.deepEqual(resolveFollowUp('А следующая среда?', previous(schedule), now), {
+    kind: 'schedule',
+    intent: { name: 'get_schedule', args: { start: '2026-12-16', end: '2026-12-17' } },
+  })
+  assert.deepEqual(resolveFollowUp('А в эту пятницу?', previous({ ...schedule, tool: 'get_exam_schedule' }), now), {
+    kind: 'schedule',
+    intent: { name: 'get_exam_schedule', args: { start: '2026-12-11', end: '2026-12-12' } },
+  })
+  assert.deepEqual(resolveFollowUp('А следующая среда?', previous({ ...schedule, topic: 'free_time' }), now), {
+    kind: 'schedule',
+    intent: { name: 'get_free_time', args: { start: '2026-12-16', end: '2026-12-17' } },
+  })
+  assert.equal(resolveFollowUp('А следующая среда?', undefined, now)?.kind, 'clarify')
+})
+
 test('ссылка на корпус использует сохранённый код, список корпусов требует уточнения', () => {
   assert.deepEqual(
     resolveFollowUp(

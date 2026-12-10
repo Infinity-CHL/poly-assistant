@@ -7,11 +7,13 @@ import {
   assignmentLogQuery,
   type StaffRole,
 } from '@/entities/staff'
-import { AdminGroupDrafts } from '@/widgets/staff/admin-group-drafts'
-import { FeedbackInbox } from '@/widgets/staff/feedback-inbox'
-import { StaffOperations } from '@/widgets/staff/operations'
-import { ProductMetrics } from '@/widgets/staff/product-metrics'
-import { CuratorAssignments } from '@/widgets/staff/curator-assignments'
+import {
+  AdminGroupDrafts,
+  FeedbackInbox,
+  StaffOperations,
+  ProductMetrics,
+  CuratorAssignments,
+} from '@/widgets/staff'
 import { moscowDateLabel, moscowClock } from '@/shared/lib/student-date'
 import { isAccessError } from '@/shared/api/query-errors'
 import { Button } from '@/shared/ui/button'

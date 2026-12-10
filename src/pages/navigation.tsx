@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
@@ -21,6 +22,7 @@ const mapLink =
   'inline-flex min-h-11 items-center gap-1 rounded-md text-sm font-semibold text-accent-foreground underline underline-offset-4'
 
 export default function NavigationPage() {
+  const { t, i18n } = useTranslation()
   const [params] = useSearchParams()
   const campusCode = readText(params.get('campus'), 32)
   const [search, setSearch] = useState(
@@ -44,24 +46,24 @@ export default function NavigationPage() {
   )
   return (
     <>
-      <PageHeader title="Учебные корпуса" />
+      <PageHeader title={t('campusHeading')} />
       <label className="mb-4 grid max-w-md gap-1">
-        Корпус, адрес или аудитория
+        {t('campusSearch')}
         <SearchInput
           value={search}
           maxLength={200}
           onChange={(e) => setSearch(e.target.value)}
-          placeholder="Например, Павла Корчагина"
+          placeholder={t('campusExample')}
         />
       </label>
       {campusCode && !search.trim() && (
         <Link to="/navigation" className={mapLink}>
-          Все корпуса
+          {t('campusAll')}
         </Link>
       )}
       {directory.isPending && (
         <SkeletonStatus
-          label="Загружаем справочник…"
+          label={t('campusLoading')}
           className="grid gap-3 sm:grid-cols-2"
         >
           {Array.from(
@@ -91,8 +93,9 @@ export default function NavigationPage() {
         <ErrorState
           message={queryErrorMessage(
             directory.error,
-            'Не удалось обновить справочник. Доступны подтверждённые адреса.',
+            t('campusError'),
             Boolean(catalog),
+            i18n.resolvedLanguage === 'en' ? 'en' : 'ru',
           )}
           retry={() => void directory.refetch()}
         />
@@ -100,8 +103,8 @@ export default function NavigationPage() {
       {!directory.isPending && !results.length && (
         <EmptyState
           icon="navigation"
-          title="Совпадений нет"
-          description="Проверь адрес или попробуй поиск аудитории в «Полине»."
+          title={t('campusEmpty')}
+          description={t('campusEmptyHint')}
         />
       )}
       <ul className="grid gap-3 sm:grid-cols-2">
@@ -136,13 +139,13 @@ export default function NavigationPage() {
                     ))}
                 <div className="mt-2 flex flex-wrap gap-x-4">
                   <a className={mapLink} href={campusLocation(campus.address)}>
-                    На карте <Icon name="external" className="size-4" />
+                    {t('mapAction')} <Icon name="external" className="size-4" />
                   </a>
                   <a
                     className={mapLink}
                     href={campusLocation(campus.address, true)}
                   >
-                    Построить маршрут{' '}
+                    {t('routeAction')}{' '}
                     <Icon name="external" className="size-4" />
                   </a>
                 </div>
@@ -154,19 +157,19 @@ export default function NavigationPage() {
         data-winter-cap
         className="mt-6 rounded-xl bg-navigation-surface p-4 text-navigation-foreground sm:p-6"
       >
-        <h2 className="text-h3 font-semibold">Аудитории и контакты</h2>
+        <h2 className="text-h3 font-semibold">{t('campusContacts')}</h2>
         <div className="mt-2 flex flex-wrap gap-x-4">
           <a
             href={universityLinks.campusMap}
             className="inline-flex min-h-11 items-center gap-1 font-semibold underline"
           >
-            Навигатор «Полина» <Icon name="external" className="size-4" />
+            {t('campusFinder')} <Icon name="external" className="size-4" />
           </a>
           <a
             href={universityLinks.campusAddresses}
             className="inline-flex min-h-11 items-center font-semibold underline"
           >
-            Контакты университета
+            {t('universityContacts')}
           </a>
           <a
             href="tel:+74952230523"

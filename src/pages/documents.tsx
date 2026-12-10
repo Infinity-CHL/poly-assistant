@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import type { common } from '@/shared/i18n/common'
 import { useQuery } from '@tanstack/react-query'
 import { knowledgeQueries } from '@/entities/knowledge'
 import { queryErrorMessage, readableQueryData } from '@/shared/api/query-errors'
@@ -10,15 +12,15 @@ import { Badge, Card } from '@/shared/ui/surfaces'
 import { Skeleton, SkeletonStatus } from '@/shared/ui/skeleton'
 import { EmptyState, ErrorState } from '@/shared/ui/states'
 
-const categories: Record<string, string> = {
-  academic: 'Учебный процесс',
-  documents: 'Справки и документы',
-  dormitory: 'Общежития',
-  navigation: 'Навигация',
-  technical_support: 'Техническая поддержка',
-  university_services: 'Услуги университета',
-  regulations: 'Правила',
-  faq: 'Частые вопросы',
+const categories: Record<string, keyof typeof common.ru> = {
+  academic: 'catAcademic',
+  documents: 'catDocuments',
+  dormitory: 'catDormitory',
+  navigation: 'catNavigation',
+  technical_support: 'catTechnical',
+  university_services: 'catServices',
+  regulations: 'catRegulations',
+  faq: 'catFaq',
 }
 
 function safeSource(value: string | null) {
@@ -26,6 +28,8 @@ function safeSource(value: string | null) {
 }
 
 export default function DocumentsPage() {
+  const { t, i18n } = useTranslation()
+  const language = i18n.resolvedLanguage === 'en' ? 'en' : 'ru'
   const [search, setSearch] = useState('')
   const [term, setTerm] = useState('')
   const [category, setCategory] = useState('')
@@ -41,7 +45,7 @@ export default function DocumentsPage() {
   return (
     <>
       <p className="mb-6 max-w-prose text-muted-foreground wrap-anywhere">
-        Проверенные инструкции Московского Политеха со ссылками на источники.
+        {t('knowledgeIntro')}
       </p>
       <Card className="mb-4">
         <form
@@ -52,36 +56,36 @@ export default function DocumentsPage() {
           }}
         >
           <label className="grid min-w-0 gap-1 text-sm font-medium">
-            Поиск
+            {t('knowledgeSearch')}
             <SearchInput
               value={search}
               onChange={(event) => {
                 setSearch(event.target.value)
                 if (!event.target.value) setTerm('')
               }}
-              placeholder="Например, справка об обучении"
+              placeholder={t('knowledgePlaceholder')}
               maxLength={120}
             />
           </label>
           <label className="grid min-w-0 gap-1 text-sm font-medium">
-            Категория
+            {t('knowledgeCategory')}
             <Select
               value={category}
               onChange={(event) => setCategory(event.target.value)}
             >
-              <option value="">Все категории</option>
+              <option value="">{t('knowledgeAll')}</option>
               {Object.entries(categories).map(([key, label]) => (
                 <option key={key} value={key}>
-                  {label}
+                  {t(label)}
                 </option>
               ))}
             </Select>
           </label>
-          <Button type="submit">Найти</Button>
+          <Button type="submit">{t('knowledgeFind')}</Button>
         </form>
       </Card>
       {query.isPending && (
-        <SkeletonStatus label="Загружаем карточки…">
+        <SkeletonStatus label={t('knowledgeLoading')}>
           <Skeleton className="mb-3 h-5 w-32" />
           <div className="grid gap-2">
             {[0, 1, 2, 3].map((index) => (
@@ -102,15 +106,20 @@ export default function DocumentsPage() {
       )}
       {query.isError && (
         <ErrorState
-          message={queryErrorMessage(query.error, 'Не удалось загрузить базу знаний.', Boolean(documents?.length))}
+          message={queryErrorMessage(
+            query.error,
+            t('knowledgeError'),
+            Boolean(documents?.length),
+            language,
+          )}
           retry={() => void query.refetch()}
         />
       )}
       {!query.isError && documents && !documents.length && (
         <EmptyState
           icon="documents"
-          title="Карточки не найдены"
-          description="Попробуй другой запрос или выбери все категории."
+          title={t('knowledgeEmpty')}
+          description={t('knowledgeEmptyHint')}
         />
       )}
       {Boolean(documents?.length) && (
@@ -118,7 +127,7 @@ export default function DocumentsPage() {
           className="mb-3 text-sm text-muted-foreground tabular-nums"
           role="status"
         >
-          Найдено карточек — {documents?.length}
+          {t('knowledgeCount', { count: documents?.length ?? 0 })}
         </p>
       )}
       <ul className="grid gap-2">
@@ -137,6 +146,7 @@ export default function DocumentsPage() {
             ? record.notes.filter((note) => typeof note === 'string')
             : []
           const source = safeSource(item.source_url)
+          const categoryLabel = item.category && categories[item.category]
           return (
             <li
               key={item.id}
@@ -155,7 +165,7 @@ export default function DocumentsPage() {
                   <span className="min-w-0 grow wrap-anywhere">
                     {item.category && (
                       <Badge className="mb-1 bg-documents-surface text-documents-foreground">
-                        {categories[item.category] ?? item.category}
+                        {categoryLabel ? t(categoryLabel) : item.category}
                       </Badge>
                     )}
                     <span className="block font-semibold">{item.title}</span>
@@ -188,13 +198,13 @@ export default function DocumentsPage() {
                         target="_blank"
                         rel="noreferrer"
                       >
-                        {item.source_title ?? 'Источник'}{' '}
+                        {item.source_title ?? t('knowledgeSource')}{' '}
                         <Icon name="external" className="size-4" />
                       </a>
                     )}
                     {item.verified_on && (
                       <p className="text-muted-foreground tabular-nums">
-                        Проверено{' '}
+                        {t('knowledgeVerified')}{' '}
                         <time dateTime={item.verified_on}>
                           {item.verified_on.split('-').reverse().join('.')}
                         </time>

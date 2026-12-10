@@ -1,8 +1,7 @@
 import { createElement, lazy } from 'react'
-import { createBrowserRouter } from 'react-router'
+import { RouteTitle } from './route-title'
+import { createBrowserRouter, type RouteObject } from 'react-router'
 import { routes } from '@/shared/config/routes'
-import { AppLayout } from '@/widgets/app-layout'
-import { StaffLayout } from '@/widgets/staff-layout'
 import { PreAuthInstallOffer } from '@/features/pwa-install'
 import {
   AuthLayout,
@@ -11,7 +10,14 @@ import {
   PublicOnlyRoute,
 } from '@/features/auth'
 
-export const router = createBrowserRouter([
+const AppLayout = lazy(() =>
+  import('@/widgets/app-layout').then(({ AppLayout }) => ({ default: AppLayout })),
+)
+const StaffLayout = lazy(() =>
+  import('@/widgets/staff-layout').then(({ StaffLayout }) => ({ default: StaffLayout })),
+)
+
+const children: RouteObject[] = [
   { path: routes.welcome, Component: lazy(() => import('@/pages/welcome')) },
   {
     path: routes.international,
@@ -129,4 +135,6 @@ export const router = createBrowserRouter([
       },
     ],
   },
-])
+]
+
+export const router = createBrowserRouter([{ Component: RouteTitle, children }])

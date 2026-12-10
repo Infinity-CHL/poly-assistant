@@ -7,7 +7,6 @@ import { inboxQuery } from '@/entities/notification'
 import {
   Suspense,
   useCallback,
-  useEffect,
   useLayoutEffect,
   useRef,
   useSyncExternalStore,
@@ -29,6 +28,7 @@ import { useMinuteClock } from '@/shared/lib/use-minute-clock'
 import { WinterSnow } from '@/shared/ui/winter-snow'
 import { Icon } from '@/shared/ui/icon'
 import { LanguagePicker } from '@/shared/ui/language-picker'
+import { ThemePicker } from '@/shared/ui/theme-switcher'
 import { BottomNavigation } from '@/shared/ui/bottom-navigation'
 import {
   moreDestination,
@@ -237,9 +237,6 @@ export function AppLayout() {
     : pageTitles[path]
       ? t(pageTitles[path])
       : brand.displayName
-  useEffect(() => {
-    document.title = title + ' · ' + brand.displayName
-  }, [title])
   const hasContentHeading =
     path === routes.home ||
     path === routes.tasks ||
@@ -276,8 +273,8 @@ export function AppLayout() {
         </p>
       </aside>
       <header className="app-header border-b border-border bg-surface">
-        <div className="mx-auto flex min-h-16 max-w-[69rem] items-center justify-between gap-3">
-          <div className="flex min-w-0 items-center gap-1 sm:gap-2">
+        <div className="mx-auto flex min-h-16 max-w-[69rem] flex-wrap items-center justify-between gap-x-2 gap-y-1 py-1">
+          <div data-header-leading className="flex min-w-0 flex-1 basis-20 items-center gap-1 sm:gap-2">
             <BackButton
               fallback={
                 path === routes.settings && location.hash
@@ -291,8 +288,9 @@ export function AppLayout() {
               {title}
             </HeaderTitle>
           </div>
-          <div className="relative ml-auto flex shrink-0 items-center gap-1 sm:gap-3">
+          <div data-header-actions className="relative ml-auto flex max-w-full flex-wrap items-center justify-end gap-1 sm:gap-3">
             <LanguagePicker dropdown compact />
+            <ThemePicker />
             <Link
               to={routes.notifications}
               className="relative grid size-11 place-items-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"

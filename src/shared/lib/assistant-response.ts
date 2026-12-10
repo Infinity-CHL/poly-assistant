@@ -1,5 +1,6 @@
 import { yandexMapsLink } from './yandex-maps.ts'
 import { readTaskAction, type TaskAction } from './task-action.ts'
+import { isScheduleHref } from './schedule-link.ts'
 
 export type BlockKind =
   'schedule' | 'lesson' | 'tasks' | 'document' | 'campus' | 'free_time'
@@ -171,7 +172,8 @@ export function readAssistantMetadata(
         : {}),
       href:
         typeof href === 'string'
-          ? routes.has(href)
+          ? routes.has(href) ||
+            (['schedule', 'lesson', 'free_time'].includes(type) && isScheduleHref(href))
             ? href
             : verifiedHttps(href)
           : undefined,

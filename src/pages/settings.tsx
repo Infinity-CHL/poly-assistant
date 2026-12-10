@@ -108,9 +108,9 @@ const sectionTitles = {
 } as const
 
 const themeNames = {
-  light: 'Светлая',
-  dark: 'Тёмная',
-  system: 'Системная',
+  light: 'themeLight',
+  dark: 'themeDark',
+  system: 'themeSystem',
 } as const
 const enabled = (value: boolean) => (value ? 'Включено' : 'Выключено')
 export default function SettingsPage() {
@@ -334,7 +334,7 @@ export default function SettingsPage() {
           to="#appearance"
           title={sectionTitles.appearance}
           icon="sun"
-          value={themeNames[mode]}
+          value={t(themeNames[mode])}
         />
         <SettingsRow
           to="#accessibility"

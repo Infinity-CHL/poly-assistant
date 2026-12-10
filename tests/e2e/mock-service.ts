@@ -517,7 +517,11 @@ async function assistant(
     if (response.destroyed || response.writableEnded) return
     const end = status === 'completed' ? 'Учебный mock-ответ.' : ''
     if (end) emit({ type: 'delta', text: end })
-    const extra = phase ? metadata(phase) : undefined
+    const extra = phase ? metadata(phase) : text === 'QA расписание на 30 ноября' ? {
+      blocks: [{ type: 'schedule', title: 'Расписание · 261-322', href: '/schedule?date=2026-11-30' }],
+      sources: [],
+      context: { topic: 'schedule', date: '2026-11-30', periodEnd: '2026-12-01' },
+    } : undefined
     const now = new Date().toISOString()
     mock.tables.chat_messages?.push(
       {

@@ -1,3 +1,4 @@
+import '@/shared/i18n'
 import { MemoryRouter } from 'react-router'
 import { SettingsGroup, SettingsRow } from '@/shared/ui/settings-menu'
 import { BottomNavigation } from '@/shared/ui/bottom-navigation'

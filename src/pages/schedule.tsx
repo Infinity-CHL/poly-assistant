@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router'
 import { useAuth } from '@/features/auth'
 import { validCalendarDate } from '@/shared/lib/data-validation'
@@ -5,6 +6,7 @@ import { EmptyState } from '@/shared/ui/states'
 import { ScheduleView } from '@/widgets/schedule'
 
 export default function SchedulePage() {
+  const { t } = useTranslation()
   const { user, profile } = useAuth()
   const [params] = useSearchParams()
   const date = params.get('date')
@@ -24,8 +26,8 @@ export default function SchedulePage() {
       ) : (
         <EmptyState
           icon="schedule"
-          title="Выбери учебную группу"
-          description="Пары появятся после настройки профиля."
+          title={t('chooseGroup')}
+          description={t('chooseGroupHint')}
         />
       )}
     </>

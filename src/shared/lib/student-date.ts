@@ -26,12 +26,19 @@ export function moscowDay(date = new Date()) {
   return dayKey.format(date)
 }
 
-export function moscowDateLabel(date: Date) {
-  return dateLabel.format(date)
+const englishDateLabel = new Intl.DateTimeFormat('en-GB', { timeZone: moscow, weekday: 'long', day: 'numeric', month: 'long' })
+
+export function moscowDateLabel(date: Date, language: 'ru' | 'en' = 'ru') {
+  return (language === 'en' ? englishDateLabel : dateLabel).format(date)
 }
 
-export function greetStudent(date: Date) {
+export function greetStudent(date: Date, language: 'ru' | 'en' = 'ru') {
   const time = Number(hour.format(date))
+  if (language === 'en') {
+    if (time < 12) return 'Good morning'
+    if (time < 18) return 'Good afternoon'
+    return 'Good evening'
+  }
   if (time < 6) return 'Доброй ночи'
   if (time < 12) return 'Доброе утро'
   if (time < 18) return 'Добрый день'

@@ -14,6 +14,7 @@ import { getSupabaseClient } from '@/shared/api/supabase'
 import { Button } from '@/shared/ui/button'
 import { Input, Select } from '@/shared/ui/fields'
 import { Skeleton, SkeletonStatus } from '@/shared/ui/skeleton'
+import { FormNotice } from '@/shared/ui/states'
 import { GroupPicker } from './group-picker'
 import { useProfileSubgroups } from '../model/use-profile-subgroups'
 
@@ -153,23 +154,6 @@ export function ProfileForm() {
       noValidate
       onSubmit={(event) => void save(event)}
     >
-      {error && (
-        <p
-          id={errorId}
-          role="alert"
-          className="rounded-md bg-destructive-surface p-3 text-destructive"
-        >
-          {error}
-        </p>
-      )}
-      {saved && (
-        <p
-          role="status"
-          className="motion-notice rounded-md bg-success-surface p-3 text-success"
-        >
-          {localT('profileSaved')}
-        </p>
-      )}
       <fieldset disabled={saving} className="grid min-w-0 gap-3">
         <label className="grid gap-1">
           {localT('displayName')}
@@ -275,14 +259,18 @@ export function ProfileForm() {
             {localT('subgroupMissing')}
           </p>
         )}
+        {error && <FormNotice tone="error" id={errorId}>{error}</FormNotice>}
         <Button
           type="submit"
+          className="mt-2 w-full"
+          loading={saving}
           disabled={
             groups.isPending || (Boolean(subgroup) && subgroups.isPending)
           }
         >
           {saving ? localT('saving') : localT('saveProfile')}
         </Button>
+        {saved && <FormNotice tone="success">{localT('profileSaved')}</FormNotice>}
       </fieldset>
     </form>
   )
