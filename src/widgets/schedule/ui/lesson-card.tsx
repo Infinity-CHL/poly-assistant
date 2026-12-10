@@ -1,3 +1,5 @@
+import { useTranslation } from 'react-i18next'
+import { useLanguage } from '@/shared/i18n'
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { lessonPeriodLabels, type ScheduleEntry } from '@/entities/schedule'
@@ -19,7 +21,7 @@ type LessonProps = {
   subgroupNames: Map<string, string>
 }
 
-function details({ lesson, campuses, rooms, subgroupNames }: LessonProps) {
+function details({ lesson, campuses, rooms, subgroupNames }: LessonProps, language: 'ru' | 'en') {
   const teachers = Array.isArray(lesson.teachers)
     ? lesson.teachers.flatMap((item) =>
         item &&
@@ -61,7 +63,7 @@ function details({ lesson, campuses, rooms, subgroupNames }: LessonProps) {
   })
   return {
     teacher: [...new Set(teachers)].join(', ') || lesson.teacher_name,
-    periods: lessonPeriodLabels(lesson.source_periods, lesson.starts_at),
+    periods: lessonPeriodLabels(lesson.source_periods, lesson.starts_at, language),
     locations,
     subgroups:
       lesson.subgroup_ids?.flatMap((id) => subgroupNames.get(id) ?? []) ?? [],
@@ -69,12 +71,13 @@ function details({ lesson, campuses, rooms, subgroupNames }: LessonProps) {
 }
 
 function LessonTime({ lesson }: { lesson: ScheduleEntry }) {
+  const { t } = useTranslation('releaseUi')
   return (
     <span className="min-w-0 text-sm font-semibold text-schedule-foreground tabular-nums">
       {lesson.starts_at ? (
         <time dateTime={lesson.starts_at}>{moscowClock(lesson.starts_at)}</time>
       ) : (
-        'Время не указано'
+        t('lessonTimeUnavailable')
       )}
       {lesson.ends_at && (
         <>
@@ -94,8 +97,10 @@ export function LessonCard({
   timing?: 'Сейчас' | 'Ближайшее'
   onOpen: () => void
 }) {
+  const { t } = useTranslation('releaseUi')
+  const { language } = useLanguage()
   const { lesson } = props
-  const { teacher, locations, subgroups, periods } = details(props)
+  const { teacher, locations, subgroups, periods } = details(props, language)
   const type = lesson.lesson_type?.toLocaleLowerCase('ru') ?? ''
   const color =
     lesson.status === 'cancelled'
@@ -127,16 +132,16 @@ export function LessonCard({
         )}
         {timing && (
           <Badge tone={timing === 'Сейчас' ? 'success' : 'brand'}>
-            {timing}
+            {t(timing === 'Сейчас' ? 'lessonNow' : 'lessonNext')}
           </Badge>
         )}
         {lesson.status === 'cancelled' && (
-          <Badge tone="destructive">Отменено</Badge>
+          <Badge tone="destructive">{t('lessonCancelled')}</Badge>
         )}
       </span>
       <span className="flex min-w-0 items-center gap-2">
         <span className="min-w-0 flex-1 font-semibold leading-snug wrap-anywhere">
-          {lesson.subject_name ?? 'Занятие'}
+          {lesson.subject_name ?? t('lesson')}
         </span>
         <Icon name="right" className="size-4 text-muted-foreground" />
       </span>
@@ -154,13 +159,13 @@ export function LessonCard({
       )}
       {periods.length > 0 && (
         <span className="text-xs text-muted-foreground wrap-anywhere">
-          <span className="sr-only">Период проведения занятий </span>
+          <span className="sr-only">{t('lessonPeriod')}{' '}</span>
           {periods.join(' · ')}
         </span>
       )}
       {subgroups.length > 0 && (
         <span className="text-xs font-medium text-muted-foreground wrap-anywhere">
-          Подгруппы {subgroups.join(', ')}
+          {t('lessonSubgroups')}{' '}{subgroups.join(', ')}
         </span>
       )}
     </Button>
@@ -172,9 +177,11 @@ export function LessonDetails({
   onClose,
   ...props
 }: LessonProps & { open: boolean; onClose: () => void }) {
-  const [notice, setNotice] = useState('')
+  const { t } = useTranslation('releaseUi')
+  const { language, locale } = useLanguage()
+  const [notice, setNotice] = useState<'copied' | 'copyError' | ''>('')
   const { lesson } = props
-  const { teacher, locations, subgroups, periods } = details(props)
+  const { teacher, locations, subgroups, periods } = details(props, language)
   const minutes = Math.round(
     (Date.parse(lesson.ends_at ?? '') - Date.parse(lesson.starts_at ?? '')) /
       60_000,
@@ -188,7 +195,7 @@ export function LessonDetails({
     <AdaptivePanel
       open={open}
       onClose={onClose}
-      title={lesson.subject_name ?? 'Занятие'}
+      title={lesson.subject_name ?? t('lesson')}
     >
       <div className="mt-2 grid gap-3 text-sm wrap-anywhere">
         <div className="flex flex-wrap items-center gap-2">
@@ -196,22 +203,22 @@ export function LessonDetails({
             <Badge tone="info">{lesson.lesson_type}</Badge>
           )}
           {lesson.status === 'cancelled' && (
-            <Badge tone="destructive">Отменено</Badge>
+            <Badge tone="destructive">{t('lessonCancelled')}</Badge>
           )}
           {lesson.starts_at && (
             <span className="first-letter:uppercase">
-              {moscowDateLabel(new Date(lesson.starts_at))}
+              {moscowDateLabel(new Date(lesson.starts_at), language)}
             </span>
           )}
           <LessonTime lesson={lesson} />
           {minutes > 0 && (
-            <span className="text-muted-foreground">{minutes} мин</span>
+            <span className="text-muted-foreground">{new Intl.NumberFormat(locale).format(minutes)} {t('lessonMinutes')}</span>
           )}
         </div>
         {teacher && <p>{teacher}</p>}
         {periods.length > 0 && (
           <dl>
-            <dt className="text-muted-foreground">Период проведения занятий</dt>
+            <dt className="text-muted-foreground">{t('lessonPeriod')}</dt>
             {periods.map((period) => (
               <dd key={period} className="font-medium">
                 {period}
@@ -246,20 +253,20 @@ export function LessonDetails({
                         className="inline-flex min-h-11 items-center gap-1 font-semibold text-accent-foreground underline"
                         href={yandexMapsLink(campus.address, true)}
                       >
-                        <Icon name="navigation" /> Маршрут
+                        <Icon name="navigation" /> {t('lessonDirections')}
                       </a>
                       <IconButton
-                        aria-label={'Скопировать адрес: ' + campus.address}
+                        aria-label={t('lessonCopyAddress') + ': ' + campus.address}
                         onClick={() => {
                           if (!navigator.clipboard) {
-                            setNotice('Не удалось скопировать адрес.')
+                            setNotice('copyError')
                             return
                           }
                           void navigator.clipboard
                             .writeText(campus.address)
                             .then(
-                              () => setNotice('Адрес скопирован.'),
-                              () => setNotice('Не удалось скопировать адрес.'),
+                              () => setNotice('copied'),
+                              () => setNotice('copyError'),
                             )
                         }}
                       >
@@ -274,24 +281,24 @@ export function LessonDetails({
             ))}
           </ul>
         )}
-        {subgroups.length > 0 && <p>Подгруппы: {subgroups.join(', ')}</p>}
+        {subgroups.length > 0 && <p>{t('lessonSubgroups')}: {subgroups.join(', ')}</p>}
         {lesson.audience === 'unknown' && (
           <p className="text-muted-foreground">
-            Подгруппы не указаны в источнике.
+            {t('lessonSubgroupsUnavailable')}
           </p>
         )}
-        {notice && <p role="status">{notice}</p>}
+        {notice && <p role="status">{t(notice === 'copied' ? 'lessonCopied' : 'lessonCopyFailed')}</p>}
         <div className="flex flex-wrap items-center justify-between gap-2">
           {source && (
             <a
               className="inline-flex min-h-11 items-center gap-1 font-semibold text-accent-foreground underline"
               href={source}
             >
-              Источник <Icon name="external" />
+              {t('lessonSource')} <Icon name="external" />
             </a>
           )}
           <Button className="ml-auto" variant="secondary" onClick={onClose}>
-            К расписанию
+            {t('lessonBack')}
           </Button>
         </div>
       </div>

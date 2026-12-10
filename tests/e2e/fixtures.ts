@@ -8,6 +8,7 @@ type Qa = {
     assistantCalls: number
     historyReads: number
     decisions: number
+    pioneerDisplayed: boolean
     profiles: number
     photos: string[]
     tables: Record<string, Record<string, unknown>[]>

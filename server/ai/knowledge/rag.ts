@@ -19,11 +19,12 @@ const topic =
 
 export function asksUniversityKnowledge(query: string) {
   const text = normalize(query)
-  return topic.test(text) || /(?:подтвер|доказ).*(?:студент|обуч)/u.test(text)
+  return /\b(?:enrol(?:l)?ment certificate|proof of enrol(?:l)?ment|student id card|academic leave|student portal|university dormitory)\b/u.test(text) || topic.test(text) || /(?:подтвер|доказ).*(?:студент|обуч)/u.test(text)
 }
 
 export function groundKnowledge(
   docs: ReturnType<typeof rankKnowledge>,
+  language: 'ru' | 'en' = 'ru',
 ): KnowledgeGrounding | undefined {
   const best = docs.slice(0, 2)
   const first = best[0]
@@ -31,7 +32,11 @@ export function groundKnowledge(
 
   return {
     text:
-      best.length === 1
+      language === 'en'
+        ? best.length === 1
+          ? 'I found a verified university guide. Open the card for the original instructions and official source.'
+          : 'I found several relevant guides. Which one do you need?'
+        : best.length === 1
         ? first.summary + ' Подробности — в карточке.'
         : 'Нашлось несколько подходящих инструкций. Уточни, какая нужна.',
     metadata: {
@@ -62,9 +67,10 @@ export function groundKnowledge(
 function answerFromDocument(
   document: NonNullable<ReturnType<typeof verifiedDocument>>,
   query: string,
+  language: 'ru' | 'en' = 'ru',
 ): KnowledgeGrounding | undefined {
-  const ground = groundKnowledge([document])
-  if (!ground) return undefined
+  const ground = groundKnowledge([document], language)
+  if (!ground || language === 'en') return ground
   const steps = document.steps
   const ordering = /заказать|оформить|подать/u.test(normalize(query))
   const options = ordering
@@ -91,6 +97,7 @@ export function createKnowledgeRetrieval(url: URL, publishableKey: string) {
     query: string,
     signal: AbortSignal,
     reference?: { id?: string; title?: string },
+    language: 'ru' | 'en' = 'ru',
   ) {
     const client = createClient<Database>(url.href, publishableKey, {
       auth: {
@@ -114,8 +121,8 @@ export function createKnowledgeRetrieval(url: URL, publishableKey: string) {
         knowledgeQuery(query) !== query &&
         ranked.find((doc) => doc.id === 'enrollment-certificate')
       return canonical
-        ? answerFromDocument(canonical, query)
-        : groundKnowledge(ranked)
+        ? answerFromDocument(canonical, query, language)
+        : groundKnowledge(ranked, language)
     }
     const matches = rows.flatMap((row) => {
       if (!row || (reference.title && row.title !== reference.title)) return []
@@ -123,6 +130,6 @@ export function createKnowledgeRetrieval(url: URL, publishableKey: string) {
       return doc ? [doc] : []
     })
     const document = matches.length === 1 ? matches[0] : undefined
-    return document ? answerFromDocument(document, query) : undefined
+    return document ? answerFromDocument(document, query, language) : undefined
   }
 }

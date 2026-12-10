@@ -164,6 +164,7 @@ function taskWindows(
   duration: number | undefined,
   now: Date,
   date: string,
+  language: 'ru' | 'en',
 ): AssistantBlock | undefined {
   if (!facts) return undefined
   const until = deadline ? Date.parse(deadline) : Infinity
@@ -183,8 +184,8 @@ function taskWindows(
                 rangeClock.format(end),
               detail:
                 minutes +
-                ' мин' +
-                (facts.unconfirmed || facts.stale ? ' · предварительно' : ''),
+                (language === 'en' ? " min" : ' мин') +
+                (facts.unconfirmed || facts.stale ? (language === 'en' ? " · provisional" : ' · предварительно') : ''),
             },
           ]
         : []
@@ -193,7 +194,7 @@ function taskWindows(
   return items.length
     ? {
         type: 'free_time',
-        title: 'Окна между занятиями',
+        title: (language === 'en' ? "Gaps between classes" : 'Окна между занятиями'),
         items,
         href: scheduleHref(date),
       }
@@ -225,6 +226,7 @@ function campusContext(
   facts: ScheduleFacts,
   namedRooms: ReadonlyMap<string, string>,
   next: boolean,
+  language: 'ru' | 'en',
 ) {
   const campuses = new Set<string>()
   const sequence: string[] = []
@@ -267,19 +269,19 @@ function campusContext(
   const note = [
     remote
       ? next && remote === facts.lessons.length
-        ? 'Занятие дистанционное. Маршрут к корпусу не нужен.'
-        : 'Часть занятий проходит дистанционно.'
+        ? (language === 'en' ? "This class is online. You don’t need directions to a campus." : 'Занятие дистанционное. Маршрут к корпусу не нужен.')
+        : (language === 'en' ? "Some classes are online." : 'Часть занятий проходит дистанционно.')
       : '',
     unclear
-      ? 'Корпус или аудитория указаны не для всех занятий либо их нельзя однозначно сопоставить.'
+      ? (language === 'en' ? "Some classes lack a verified building or room." : 'Корпус или аудитория указаны не для всех занятий либо их нельзя однозначно сопоставить.')
       : '',
     next && !remote && !campuses.size && facts.lessons.length && !unclear
-      ? 'Подтвердить корпус ближайшей пары по этим данным нельзя.'
+      ? (language === 'en' ? "I can’t verify the building for your next class from these records." : 'Подтвердить корпус ближайшей пары по этим данным нельзя.')
       : '',
     !next && sequence.length > 1 && new Set(sequence).size > 1
       ? unclear || facts.unconfirmed || facts.stale || facts.missingDays.length
-        ? 'По указанным корпусам может потребоваться переход.'
-        : 'По расписанию потребуется переход между корпусами.'
+        ? (language === 'en' ? "You may need to travel between the listed buildings." : 'По указанным корпусам может потребоваться переход.')
+        : (language === 'en' ? "The schedule shows that you’ll need to travel between buildings." : 'По расписанию потребуется переход между корпусами.')
       : '',
     !next &&
     sequence.length > 0 &&
@@ -288,7 +290,7 @@ function campusContext(
     !facts.unconfirmed &&
     !facts.stale &&
     !facts.missingDays.length
-      ? 'Все очные занятия в расписании указаны в одном корпусе.'
+      ? (language === 'en' ? "All in-person classes in the schedule are in the same building." : 'Все очные занятия в расписании указаны в одном корпусе.')
       : '',
   ]
     .filter(Boolean)
@@ -317,13 +319,14 @@ export function createCrossDomainTools(
     token: string,
     query: string,
     signal: AbortSignal,
+    language: 'ru' | 'en' = 'ru',
   ): Promise<ScheduleAnswer | undefined> {
     const now = new Date()
     const plan = crossDomainPlan(query, now)
     if (!plan) return undefined
     if ('clarify' in plan)
       return {
-        text: 'Уточни дату или день недели. Я использую группу из твоего профиля.',
+        text: (language === 'en' ? "Which date or day of the week? I use the academic group in your profile." : 'Уточни дату или день недели. Я использую группу из твоего профиля.'),
       }
     const { mode, text, schedule } = plan
     const expected = plan.args
@@ -380,6 +383,7 @@ export function createCrossDomainTools(
                 now,
                 undefined,
                 true,
+                language,
               )
             : undefined
         })(),
@@ -392,7 +396,7 @@ export function createCrossDomainTools(
           )
         : undefined,
       mode === 'document_window'
-        ? settled(retrieveKnowledge(token, query, signal), signal)
+        ? settled(retrieveKnowledge(token, query, signal, undefined, language), signal)
         : undefined,
     ])
     const answer = scheduleResult.ok ? scheduleResult.value : undefined
@@ -407,37 +411,37 @@ export function createCrossDomainTools(
       compound: mode,
     }
     const notes: string[] = []
-    if (!scheduleResult.ok) notes.push('Расписание временно недоступно.')
+    if (!scheduleResult.ok) notes.push((language === 'en' ? "The schedule is temporarily unavailable." : 'Расписание временно недоступно.'))
     else if (!answer)
-      notes.push('Выбери учебную группу в профиле, чтобы проверить расписание.')
+      notes.push((language === 'en' ? "Choose an academic group in your profile to view the schedule." : 'Выбери учебную группу в профиле, чтобы проверить расписание.'))
     else {
       notes.push(answer.text)
       blocks.push(...(answer.metadata?.blocks ?? []))
       if (facts?.unconfirmed && !/подгрупп/u.test(answer.text))
-        notes.push('Часть сведений о занятиях не подтверждена.')
+        notes.push((language === 'en' ? "Some class details are unverified." : 'Часть сведений о занятиях не подтверждена.'))
     }
     if (tasks) {
-      if (!tasks.ok) notes.push('Личные задачи временно недоступны.')
+      if (!tasks.ok) notes.push((language === 'en' ? "Your tasks are temporarily unavailable." : 'Личные задачи временно недоступны.'))
       else if (mode === 'agenda') {
-        const deadlines = taskAnswer(tasks.value, taskIntent, now, taskScope)
+        const deadlines = taskAnswer(tasks.value, taskIntent, now, taskScope, language)
         if (tasks.value.length) blocks.push(...deadlines.metadata.blocks)
         notes.push(deadlines.text)
         context.taskIds = deadlines.metadata.context.taskIds
       } else {
         const chosen = taskChoice(tasks.value, text)
         if (chosen) {
-          const card = taskAnswer([chosen], activeIntent, now)
+          const card = taskAnswer([chosen], activeIntent, now, undefined, language)
           blocks.push(...card.metadata.blocks)
           context.taskIds = card.metadata.context.taskIds
           if (chosen.due_at && Date.parse(chosen.due_at) <= now.getTime())
-            notes.push('Срок выбранной задачи уже истёк.')
+            notes.push((language === 'en' ? "The selected task is overdue." : 'Срок выбранной задачи уже истёк.'))
           else if (!chosen.due_at)
-            notes.push('У выбранной задачи нет установленного срока.')
+            notes.push((language === 'en' ? "The selected task has no due date." : 'У выбранной задачи нет установленного срока.'))
         } else {
           notes.push(
             tasks.value.length
-              ? 'Уточни, для какой задачи подобрать окно, чтобы учесть её дедлайн.'
-              : 'В учебном плане нет активных задач.',
+              ? (language === 'en' ? "Which task should I find time for? I’ll take its deadline into account." : 'Уточни, для какой задачи подобрать окно, чтобы учесть её дедлайн.')
+              : (language === 'en' ? "There are no active tasks in your study plan." : 'В учебном плане нет активных задач.'),
           )
         }
         const known =
@@ -447,7 +451,7 @@ export function createCrossDomainTools(
         const duration = known?.[1]
           ? Number(known[1]) * (known[2]?.startsWith('час') ? 60 : 1)
           : undefined
-        const window = taskWindows(facts, chosen?.due_at ?? null, duration, now, args.start)
+        const window = taskWindows(facts, chosen?.due_at ?? null, duration, now, args.start, language)
         if (facts) {
           const original = blocks.findIndex(
             (block) => block.type === 'free_time',
@@ -455,33 +459,33 @@ export function createCrossDomainTools(
           if (original >= 0) blocks.splice(original, 1)
           if (window) {
             blocks.unshift(window)
-            notes[0] = 'Окна по сохранённому расписанию — в карточке.'
+            notes[0] = (language === 'en' ? "See the card for gaps in the saved schedule." : 'Окна по сохранённому расписанию — в карточке.')
           } else if (facts.missingDays.length === 0)
             notes[0] =
-              'В сохранённом расписании не найдено подходящих окон между парами.'
+              (language === 'en' ? "The saved schedule has no suitable gaps between classes." : 'В сохранённом расписании не найдено подходящих окон между парами.')
           if (facts.missingDays.length && window)
-            notes.push('Часть периода не покрыта импортом.')
+            notes.push((language === 'en' ? "Part of this period is missing from the import." : 'Часть периода не покрыта импортом.'))
           if (!window && facts.stale && !notes[0]?.includes('устаревшими'))
-            notes.push('Расписание может быть устаревшим.')
+            notes.push((language === 'en' ? "The schedule may be out of date." : 'Расписание может быть устаревшим.'))
           if (facts.unconfirmed && !window && !notes[0]?.includes('подгрупп'))
-            notes.push('Часть сведений о занятиях не подтверждена.')
+            notes.push((language === 'en' ? "Some class details are unverified." : 'Часть сведений о занятиях не подтверждена.'))
         }
         if (!duration)
-          notes.push('Сколько времени тебе понадобится на задание?')
+          notes.push((language === 'en' ? "How long will you need for the task?" : 'Сколько времени тебе понадобится на задание?'))
         if (
           window &&
           (facts?.unconfirmed || facts?.stale || facts?.missingDays.length)
         )
           notes.push(
-            'Окна предварительные: проверь актуальность расписания и свою подгруппу.',
+            (language === 'en' ? "The gaps are provisional. Check your current schedule and subgroup." : 'Окна предварительные: проверь актуальность расписания и свою подгруппу.'),
           )
       }
     }
     if (document) {
-      if (!document.ok) notes.push('База знаний временно недоступна.')
+      if (!document.ok) notes.push((language === 'en' ? "The knowledge base is temporarily unavailable." : 'База знаний временно недоступна.'))
       else if (!document.value)
         notes.push(
-          'В проверенной базе знаний не нашлось подходящей инструкции.',
+          (language === 'en' ? "I couldn’t find a relevant verified guide." : 'В проверенной базе знаний не нашлось подходящей инструкции.'),
         )
       else {
         const ground = document.value
@@ -492,7 +496,7 @@ export function createCrossDomainTools(
           documentIds: ground.metadata.context.documentIds,
         })
         notes.push(
-          'Порядок получения — в карточке инструкции. Уточни часы работы по официальному источнику: окно в расписании не подтверждает, что услуга доступна в это время.',
+          (language === 'en' ? "Open the guide for the original instructions. Check opening hours with the official source before using a gap in your schedule." : 'Порядок получения — в карточке инструкции. Уточни часы работы по официальному источнику: окно в расписании не подтверждает, что услуга доступна в это время.'),
         )
       }
     }
@@ -516,20 +520,20 @@ export function createCrossDomainTools(
           .in('id', ids)
           .abortSignal(signal)
         if (result.error)
-          notes.push('Справочник аудиторий временно недоступен.')
+          notes.push((language === 'en' ? "The room directory is temporarily unavailable." : 'Справочник аудиторий временно недоступен.'))
         else
           for (const row of result.data)
             if (row.buildings?.code) namedRooms.set(row.id, row.buildings.code)
         signal.throwIfAborted()
       }
-      const location = campusContext(facts, namedRooms, mode === 'next_campus')
+      const location = campusContext(facts, namedRooms, mode === 'next_campus', language)
       if (location.note) notes.push(location.note)
       for (const code of location.campuses) {
         const campus = campusAnswer({
           name: 'get_campus_details',
           query: code,
           all: false,
-        }).metadata
+        }, language).metadata
         blocks.push(...(campus?.blocks ?? []))
         sources.push(...(campus?.sources ?? []))
       }

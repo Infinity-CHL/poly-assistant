@@ -4,12 +4,14 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve, sep } from 'node:path'
 import { origin } from './config.ts'
-import { workerRevision, handleMock } from './mock-service.ts'
+import { nextVersion } from './data.ts'
+import { useSecondBuild, workerRevision, handleMock } from './mock-service.ts'
 
 const directory = await mkdtemp(join(tmpdir(), 'poly-e2e-'))
 const allowedEnv =
   /^(path|systemroot|windir|comspec|pathext|home|userprofile|temp|tmp|tmpdir|localappdata|appdata|number_of_processors)$/i
-try {
+const secondBuild = process.env.QA_TWO_BUILDS === 'true' ? join(directory, 'release-b') : undefined
+function build(output: string, version?: string) {
   const built = spawnSync(
     process.execPath,
     [
@@ -20,7 +22,7 @@ try {
       '--mode',
       'e2e',
       '--outDir',
-      directory,
+      output,
       '--emptyOutDir',
     ],
     {
@@ -28,6 +30,7 @@ try {
         ...Object.fromEntries(
           Object.entries(process.env).filter(([key]) => allowedEnv.test(key)),
         ),
+        QA_BUILD_VERSION: version,
         ASSISTANT_PORT: '8787',
         VITE_SUPABASE_URL: origin,
         VITE_ASSISTANT_API_URL: '',
@@ -51,6 +54,10 @@ try {
     },
   )
   if (built.status !== 0) throw new Error('E2E build failed')
+}
+try {
+  build(directory)
+  if (secondBuild) build(secondBuild, nextVersion)
 
   const mime: Record<string, string> = {
     html: 'text/html; charset=utf-8',
@@ -71,8 +78,9 @@ try {
         response.writeHead(405).end()
         return
       }
-      const path = resolve(directory, '.' + decodeURIComponent(url.pathname))
-      if (path !== directory && !path.startsWith(directory + sep)) {
+      const activeDirectory = secondBuild && useSecondBuild(request) ? secondBuild : directory
+      const path = resolve(activeDirectory, '.' + decodeURIComponent(url.pathname))
+      if (path !== activeDirectory && !path.startsWith(activeDirectory + sep)) {
         response.writeHead(404).end()
         return
       }
@@ -82,8 +90,12 @@ try {
         ?.split('.')
         .slice(1)
         .at(-1)
-      const file = extension ? path : join(directory, 'index.html')
-      const data = await readFile(file).catch(() => undefined)
+      const file = extension ? path : join(activeDirectory, 'index.html')
+      const data = await readFile(file).catch(() =>
+        activeDirectory !== directory && url.pathname.startsWith('/assets/')
+          ? readFile(join(directory, 'assets', path.split(sep).at(-1) ?? '')).catch(() => undefined)
+          : undefined,
+      )
       if (!data) {
         response.writeHead(404).end()
         return

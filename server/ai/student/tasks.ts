@@ -45,7 +45,7 @@ function deadlineScope(intent: TaskIntent, now: Date): TaskScope | undefined {
   return { start, end: addCalendarDays(start, week ? 7 : 1) }
 }
 
-const clock = new Intl.DateTimeFormat('ru-RU', {
+const taskClock = (locale: string) => new Intl.DateTimeFormat(locale, {
   timeZone: 'Europe/Moscow',
   dateStyle: 'medium',
   timeStyle: 'short',
@@ -53,6 +53,19 @@ const clock = new Intl.DateTimeFormat('ru-RU', {
 const rank: Record<TaskPriority, number> = { high: 0, normal: 1, low: 2 }
 
 export function taskIntent(text: string): TaskIntent | undefined {
+  if (/^(?:add|create|delete|update|complete|mark|move|rename)\b/u.test(text)) return undefined
+  const englishSearch = /^\s*(?:find|show) (?:my )?task (.+)$/iu.exec(text)
+  const title = englishSearch && readTaskTitle(englishSearch[1]?.replace(/^[«"“]|[»"”.?!]+$/gu, ''))
+  if (title) return { name: 'get_tasks', filter: 'all', search: title }
+  if (/\boverdue (?:tasks?|deadlines?)\b|\bwhat (?:is|am i) overdue\b/u.test(text)) return { name: 'get_overdue_tasks' }
+  if (/\b(?:deadlines?|what is due|what's due)\b/u.test(text)) {
+    const range = /\btomorrow\b/u.test(text) ? 'tomorrow' : /\btoday\b/u.test(text) ? 'today' : /\bnext week\b/u.test(text) ? 'next_week' : /\bthis week\b/u.test(text) ? 'week' : 'upcoming'
+    return { name: 'get_upcoming_deadlines', range }
+  }
+  if (/\b(?:my|list|show) (?:my )?(?:urgent |completed |active |all )?tasks\b/u.test(text)) {
+    const filter = /without (?:a )?(?:due date|deadline)/u.test(text) ? 'undated' : /\burgent\b/u.test(text) ? 'urgent' : /\bcompleted\b/u.test(text) ? 'completed' : /\ball\b/u.test(text) ? 'all' : 'active'
+    return { name: 'get_tasks', filter }
+  }
   if (
     /\b(?:javascript|typescript|python)\b|(?:математическ|логическ|олимпиадн|программирован).{0,25}задач/u.test(
       text,
@@ -160,7 +173,10 @@ export function taskAnswer(
   intent: TaskIntent,
   now: Date,
   scope = deadlineScope(intent, now),
+  language: 'ru' | 'en' = 'ru',
 ) {
+  const clock = taskClock(language === 'en' ? 'en-GB' : 'ru-RU')
+  const priorities = language === 'en' ? { high: 'High', normal: 'Normal', low: 'Low' } : taskPriorities
   const urgency = intent.name === 'get_tasks' && intent.filter === 'urgent'
   const nowMs = now.getTime()
   function priority(value: string): TaskPriority {
@@ -182,34 +198,34 @@ export function taskAnswer(
     : rows
   const title =
     intent.name === 'get_overdue_tasks'
-      ? 'Просроченные задачи'
+      ? (language === 'en' ? "Overdue tasks" : 'Просроченные задачи')
       : intent.name === 'get_upcoming_deadlines'
-        ? 'Дедлайны'
+        ? (language === 'en' ? "Deadlines" : 'Дедлайны')
         : urgency
-          ? 'Приоритетные задачи'
-          : 'Мои задачи'
+          ? (language === 'en' ? "Priority tasks" : 'Приоритетные задачи')
+          : (language === 'en' ? "My tasks" : 'Мои задачи')
   const empty =
     intent.name === 'get_overdue_tasks'
-      ? 'Просроченных задач нет.'
+      ? (language === 'en' ? "You have no overdue tasks." : 'Просроченных задач нет.')
       : intent.name === 'get_upcoming_deadlines'
-        ? 'На выбранный период нет активных задач со сроком.'
+        ? (language === 'en' ? "No active tasks are due in this period." : 'На выбранный период нет активных задач со сроком.')
         : urgency
-          ? 'Нет просроченных задач, близких сроков или задач с высоким приоритетом.'
+          ? (language === 'en' ? "No tasks are overdue, due soon, or marked high priority." : 'Нет просроченных задач, близких сроков или задач с высоким приоритетом.')
           : intent.name === 'get_tasks' && intent.search
-            ? 'Задач с таким названием не нашлось.'
-            : 'По этому фильтру задач нет.'
+            ? (language === 'en' ? "No tasks match that title." : 'Задач с таким названием не нашлось.')
+            : (language === 'en' ? "No tasks match this filter." : 'По этому фильтру задач нет.')
   const items = sorted.slice(0, 12).map((task) => ({
     title: task.title,
     detail: [
       task.due_at
-        ? clock.format(new Date(task.due_at)) + ' (Москва)'
-        : 'Без срока',
-      'Приоритет: ' + taskPriorities[priority(task.priority)],
+        ? clock.format(new Date(task.due_at)) + (language === 'en' ? " (Moscow)" : ' (Москва)')
+        : (language === 'en' ? "No due date" : 'Без срока'),
+      (language === 'en' ? "Priority: " : 'Приоритет: ') + priorities[priority(task.priority)],
       task.status === 'completed'
-        ? 'Выполнена'
+        ? (language === 'en' ? "Completed" : 'Выполнена')
         : isOverdue(task, nowMs)
-          ? 'Просрочена'
-          : 'Активна',
+          ? (language === 'en' ? "Overdue" : 'Просрочена')
+          : (language === 'en' ? "Active" : 'Активна'),
     ].join(' · '),
   }))
   const metadata: AssistantMetadata = {
@@ -231,20 +247,20 @@ export function taskAnswer(
   }
   const count =
     rows.length > 12
-      ? 'Показываю первые 12. Полный список в учебном плане.'
-      : 'Подробности в карточке.'
+      ? (language === 'en' ? "Showing the first 12. Open Study plan for the full list." : 'Показываю первые 12. Полный список в учебном плане.')
+      : (language === 'en' ? "See the card for details." : 'Подробности в карточке.')
   const text = !items.length
     ? scope?.id
-      ? 'Эта задача больше недоступна.'
+      ? (language === 'en' ? "This task is no longer available." : 'Эта задача больше недоступна.')
       : scope?.start && intent.name !== 'get_upcoming_deadlines'
-        ? 'За этот период задач по фильтру нет.'
+        ? (language === 'en' ? "No tasks match this filter in the selected period." : 'За этот период задач по фильтру нет.')
         : empty
     : urgency
-      ? 'Начни с первой задачи в карточке. ' + (rows.length > 12 ? count : '')
+      ? (language === 'en' ? "Start with the first task in the card. " : 'Начни с первой задачи в карточке. ') + (rows.length > 12 ? count : '')
       : intent.name === 'get_overdue_tasks'
-        ? 'Есть незавершённые задачи с истёкшим сроком. ' + count
+        ? (language === 'en' ? "Some unfinished tasks are overdue. " : 'Есть незавершённые задачи с истёкшим сроком. ') + count
         : intent.name === 'get_upcoming_deadlines'
-          ? 'На выбранный период есть активные дедлайны. ' + count
-          : 'В учебном плане есть задачи по выбранному фильтру. ' + count
+          ? (language === 'en' ? "Some active tasks are due in this period. " : 'На выбранный период есть активные дедлайны. ') + count
+          : (language === 'en' ? "Some tasks in your study plan match this filter. " : 'В учебном плане есть задачи по выбранному фильтру. ') + count
   return { text: text.trim(), metadata }
 }

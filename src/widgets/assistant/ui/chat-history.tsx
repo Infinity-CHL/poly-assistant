@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import { useEffect, useId, useRef, useState } from 'react'
 import { useAssistantChat } from '@/features/assistant-chat'
 import { queryErrorMessage, readableQueryData } from '@/shared/api/query-errors'
@@ -13,9 +14,10 @@ import { Skeleton, SkeletonStatus } from '@/shared/ui/skeleton'
 type HistoryAction = { id: string; title: string; kind: 'rename' | 'delete' }
 
 function HistorySkeleton() {
+  const { t: releaseT } = useTranslation('releaseUi')
   return (
     <SkeletonStatus
-      label="Загружаем диалоги…"
+      label={releaseT("loadingChats")}
       className="min-h-0 space-y-2 overflow-hidden px-1"
     >
       <Skeleton className="my-2 h-3 w-18" />
@@ -42,6 +44,7 @@ export function ChatHistory({
   onSelect?: () => void
   close?: () => void
 }) {
+  const { t: releaseT } = useTranslation('releaseUi')
   const { history, chatId, switchChat, rename, remove, waiting } =
     useAssistantChat()
   const id = useId()
@@ -91,7 +94,7 @@ export function ChatHistory({
       setActionOpen(false)
     } catch (error) {
       setError(
-        error instanceof Error ? error.message : 'Не удалось изменить диалог.',
+        error instanceof Error ? error.message : releaseT("editChatError"),
       )
     } finally {
       setBusy(false)
@@ -101,17 +104,17 @@ export function ChatHistory({
   return (
     <>
       <div className="flex min-w-0 shrink-0 items-center justify-between gap-2">
-        <h2 className="text-h3 font-semibold">Диалоги</h2>
+        <h2 className="text-h3 font-semibold">{releaseT("chats")}</h2>
         {close && (
-          <IconButton aria-label="Закрыть историю" onClick={close}>
+          <IconButton aria-label={releaseT("closeHistory")} onClick={close}>
             <Icon name="close" />
           </IconButton>
         )}
       </div>
       <div className="shrink-0">
         <SearchInput
-          aria-label="Поиск по названиям"
-          placeholder="Найти диалог"
+          aria-label={releaseT("searchTitles")}
+          placeholder={releaseT("findChat")}
           value={search}
           onChange={(event) => setSearch(event.target.value)}
         />
@@ -120,7 +123,7 @@ export function ChatHistory({
       <div
         className="min-h-0 flex-1 space-y-4 overflow-x-hidden overflow-y-auto overscroll-contain px-1 pb-1"
         role="region"
-        aria-label="Список диалогов"
+        aria-label={releaseT("chatList")}
         tabIndex={0}
       >
         {history.isError && (
@@ -128,13 +131,11 @@ export function ChatHistory({
             <p role="alert">
               {queryErrorMessage(
                 history.error,
-                'Не удалось загрузить историю.',
+                releaseT("loadHistoryError"),
                 Boolean(data?.length),
               )}
             </p>
-            <Button variant="ghost" onClick={() => void history.refetch()}>
-              Повторить
-            </Button>
+            <Button variant="ghost" onClick={() => void history.refetch()}>{releaseT("retry")}</Button>
           </div>
         )}
         {!history.isError && data && !list.length && (
@@ -144,21 +145,19 @@ export function ChatHistory({
               className="mb-2 size-6 text-muted-foreground"
             />
             <p className="font-semibold">
-              {filter ? 'Диалоги не найдены' : 'Здесь пока нет диалогов'}
+              {filter ? releaseT("noResults") : releaseT("noChats")}
             </p>
             <p className="mt-1 text-muted-foreground">
               {filter
-                ? 'Попробуй изменить запрос.'
-                : 'Начни новый чат, чтобы сохранить переписку.'}
+                ? releaseT("changeQuery")
+                : releaseT("startChat")}
             </p>
             {filter && (
               <Button
                 variant="ghost"
                 className="mt-2"
                 onClick={() => setSearch('')}
-              >
-                Очистить поиск
-              </Button>
+              >{releaseT("clearSearch")}</Button>
             )}
           </div>
         )}
@@ -197,9 +196,9 @@ export function ChatHistory({
                     </Button>
                     <div className="flex">
                       <IconButton
-                        aria-label="Переименовать диалог"
+                        aria-label={releaseT("renameChat")}
                         aria-describedby={titleId}
-                        title="Переименовать диалог"
+                        title={releaseT("renameChat")}
                         className="text-muted-foreground"
                         disabled={waiting}
                         onClick={() => openAction(chat, 'rename')}
@@ -207,9 +206,9 @@ export function ChatHistory({
                         <Icon name="pen" />
                       </IconButton>
                       <IconButton
-                        aria-label="Удалить диалог"
+                        aria-label={releaseT("deleteChat")}
                         aria-describedby={titleId}
-                        title="Удалить диалог"
+                        title={releaseT("deleteChat")}
                         className="text-muted-foreground"
                         disabled={waiting}
                         onClick={() => openAction(chat, 'delete')}
@@ -242,13 +241,11 @@ export function ChatHistory({
           >
             <h2 id={id + '-action-heading'} className="text-h3 font-semibold">
               {action.kind === 'rename'
-                ? 'Переименовать диалог'
-                : 'Удалить диалог?'}
+                ? releaseT("renameChat")
+                : releaseT("deleteChatTitle")}
             </h2>
             {action.kind === 'rename' ? (
-              <label className="grid gap-1 text-sm">
-                Название диалога
-                <Input
+              <label className="grid gap-1 text-sm">{releaseT("chatName")}<Input
                   ref={renameField}
                   maxLength={240}
                   readOnly={busy}
@@ -271,16 +268,14 @@ export function ChatHistory({
                 variant="ghost"
                 disabled={busy}
                 onClick={() => setActionOpen(false)}
-              >
-                Отмена
-              </Button>
+              >{releaseT("cancel")}</Button>
               <Button
                 type="submit"
                 variant={action.kind === 'delete' ? 'destructive' : 'default'}
                 loading={busy}
                 disabled={action.kind === 'rename' && !validTitle}
               >
-                {action.kind === 'delete' ? 'Удалить диалог' : 'Сохранить'}
+                {action.kind === 'delete' ? releaseT("deleteChat") : releaseT("save")}
               </Button>
             </div>
           </form>

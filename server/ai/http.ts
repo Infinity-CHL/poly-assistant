@@ -352,6 +352,7 @@ export function createAssistantServer(
       }
 
       const turn = readTurn(input, deps.messageChars)
+      const language = turn.language ?? 'ru'
       if (!deps.store) throw new ChatError('missing_configuration')
       const waitingSignal = AbortSignal.any([
         disconnect.signal,
@@ -427,21 +428,21 @@ export function createAssistantServer(
               ))
               ? await deps.store?.previous?.(verifiedOwner, turn, signal)
               : undefined
-          const followUp = resolveFollowUp(query, previous, new Date())
+          const followUp = resolveFollowUp(query, previous, new Date(), language)
           async function* answer() {
             // Unsupported external actions remain read-only. Task commands produce proposals.
-            const external = unsupportedExternalAction(query)
+            const external = unsupportedExternalAction(query, language)
             if (external) {
               yield external
               return
             }
-            const refusal = unsupportedAction(query)
+            const refusal = unsupportedAction(query, language)
             if (
               taskActions &&
               !taskProposalBatch &&
               hasMultipleTaskCommands(query)
             ) {
-              yield 'Я вижу несколько действий с задачами. Отправь их отдельно, чтобы у каждого было своё подтверждение.'
+              yield (language === 'en' ? "I see several task actions. Send them separately so you can confirm each one." : 'Я вижу несколько действий с задачами. Отправь их отдельно, чтобы у каждого было своё подтверждение.')
               return
             }
             const parsed = command ?? taskClarification(query, previous)
@@ -474,6 +475,7 @@ export function createAssistantServer(
                   command,
                   previous,
                   signal,
+                  language,
                 )
                 const card = proposal.metadata?.taskAction
                 if (!card) {
@@ -509,7 +511,7 @@ export function createAssistantServer(
                 keys.some((key) => !key)
               ) {
                 metadata = undefined
-                yield 'Несколько действий относятся к одной задаче. Уточни, какой результат нужен.'
+                yield (language === 'en' ? "Several actions target the same task. Which result do you want?" : 'Несколько действий относятся к одной задаче. Уточни, какой результат нужен.')
                 return
               }
               metadata = {
@@ -518,17 +520,17 @@ export function createAssistantServer(
                 context: { topic: 'tasks' },
                 taskActions: actions,
               }
-              yield 'Проверь задачи. Каждую карточку можно подтвердить или отменить отдельно.'
+              yield (language === 'en' ? "Review the tasks. You can confirm or cancel each card separately." : 'Проверь задачи. Каждую карточку можно подтвердить или отменить отдельно.')
               return
             }
             if (interpret) {
-              yield 'Уточни, какое действие нужно выполнить и с какой задачей. Например: «Добавь задачу „Отчёт по сетям“ до пятницы».'
+              yield (language === 'en' ? "Which task and action do you mean? For example, “Add a task called Network report, due Friday.”" : 'Уточни, какое действие нужно выполнить и с какой задачей. Например: «Добавь задачу „Отчёт по сетям“ до пятницы».')
               return
             }
             if (refusal || command) {
               yield (
                 refusal ??
-                'Действия с задачами через чат пока недоступны. Открой раздел «Задачи».'
+                (language === 'en' ? "Task actions are unavailable in chat. Open Tasks instead." : 'Действия с задачами через чат пока недоступны. Открой раздел «Задачи».')
               )
               return
             }
@@ -537,6 +539,7 @@ export function createAssistantServer(
               accessToken,
               query,
               signal,
+              language,
             )
             if (combined) {
               metadata = combined.metadata
@@ -555,6 +558,7 @@ export function createAssistantServer(
                     query,
                     signal,
                     followUp.input,
+                    language,
                   )
                 : followUp?.kind === 'schedule'
                   ? await schedule?.(
@@ -564,6 +568,7 @@ export function createAssistantServer(
                       signal,
                       previous?.metadata?.context,
                       followUp,
+                      language,
                     )
                   : followUp?.kind === 'document'
                     ? undefined
@@ -572,12 +577,17 @@ export function createAssistantServer(
                         accessToken,
                         query,
                         signal,
+                        undefined,
+                        language,
                       )) ??
                       (await schedule?.(
                         verifiedOwner,
                         accessToken,
                         query,
                         signal,
+                        undefined,
+                        undefined,
+                        language,
                       )))
             if (result) {
               metadata = result.metadata
@@ -596,14 +606,15 @@ export function createAssistantServer(
               query,
               signal,
               followUp?.kind === 'document' ? followUp.reference : undefined,
+              language,
             ).catch(() => null)
             signal.throwIfAborted()
             if (ground === null) {
-              yield 'Не получилось проверить университетскую базу знаний. Попробуй позже или открой раздел «Документы».'
+              yield (language === 'en' ? "I couldn’t check the knowledge base. Try later or open Documents." : 'Не получилось проверить университетскую базу знаний. Попробуй позже или открой раздел «Документы».')
               return
             }
             if (!ground) {
-              yield 'В проверенной базе знаний не нашлось материала по этому вопросу. Если уточнишь, какая справка или процедура нужна, я попробую найти подходящую инструкцию.'
+              yield (language === 'en' ? "I couldn’t find a verified entry for this question. Tell me which document or procedure you need and I’ll look for relevant instructions." : 'В проверенной базе знаний не нашлось материала по этому вопросу. Если уточнишь, какая справка или процедура нужна, я попробую найти подходящую инструкцию.')
               return
             }
             metadata = ground.metadata

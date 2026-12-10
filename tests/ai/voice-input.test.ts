@@ -240,3 +240,8 @@ test('a browser that never starts or repeatedly ends cannot restart indefinitely
   t.mock.timers.tick(60_000)
   assert.equal(instance.starts, starts)
 })
+
+test('truncation preserves valid Unicode at the composer limit', () => {
+  assert.equal(appendDictation('A', '𐐷', 3), 'A')
+  assert.equal(appendDictation('A', '𐐷', 4), 'A 𐐷')
+})

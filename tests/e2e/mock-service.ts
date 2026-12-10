@@ -26,6 +26,10 @@ function newScenario() {
     historyReads: 0,
     decisions: 0,
     sw: 0,
+    secondBuild: false,
+    holdWorker: false,
+    buildChecks: 0,
+    pioneer: null as { serial: number; awarded_at: string; displayed: boolean } | null,
     pendingChat: null as (() => void) | null,
     failedTask: false,
     failedPhoto: false,
@@ -50,6 +54,10 @@ function scenario(request: IncomingMessage) {
           request.headers.cookie ?? '',
         )?.[1]
   return id ? scenarios.get(id) : undefined
+}
+
+export function useSecondBuild(request: IncomingMessage) {
+  return scenario(request)?.secondBuild === true
 }
 
 export function workerRevision(request: IncomingMessage) {
@@ -220,8 +228,21 @@ async function rest(
   owner?: string,
 ) {
   const table = url.pathname.split('/')[3] ?? ''
+  if (table === 'achievement_awards' && mock.pioneer && owner === sessionFor('first').user.id) {
+    const award = { edition_id: 'poly-pioneer-2026', serial: mock.pioneer.serial, awarded_at: mock.pioneer.awarded_at }
+    if (url.searchParams.has('celebrated_at')) send(response, [])
+    else if (url.searchParams.get('displayed') === 'eq.true') send(response, mock.pioneer.displayed ? [award] : [])
+    else send(response, [award])
+    return
+  }
   if (table === 'rpc') {
     const rpc = url.pathname.split('/')[4]
+    if (rpc === 'select_profile_badge' && mock.pioneer && owner === sessionFor('first').user.id) {
+      const input = await payload(request)
+      mock.pioneer.displayed = input.p_edition === 'poly-pioneer-2026'
+      send(response, true)
+      return
+    }
     if (
       owner &&
       (rpc === 'get_admin_curator_assignments' || rpc === 'get_curator_groups')
@@ -597,10 +618,12 @@ export async function handleMock(
         )
         if (profile) profile.display_name = patch.legacyName
       }
+      if (patch.pioneer === true) mock.pioneer = { serial: 1, awarded_at: new Date().toISOString(), displayed: false }
       if (patch.release === true) {
         mock.release = true
         mock.tables.app_releases?.push(mockRelease)
-        mock.sw++
+        mock.holdWorker = patch.holdWorker === true
+        if (!mock.holdWorker) mock.sw++
       }
       if (typeof patch.failedTask === 'boolean')
         mock.failedTask = patch.failedTask
@@ -647,10 +670,12 @@ export async function handleMock(
       assistantCalls: mock.assistantCalls,
       historyReads: mock.historyReads,
       decisions: mock.decisions,
+      pioneerDisplayed: mock.pioneer?.displayed ?? false,
       profiles: mock.profiles,
       photos: [...mock.photos.keys()],
     })
   } else if (path === '/release-build.json') {
+    if (mock.release && mock.holdWorker && ++mock.buildChecks === 2) mock.secondBuild = true
     send(
       response,
       mock.release
