@@ -17,6 +17,20 @@ async function say(page: Page, text: string) {
   await send(page).click()
 }
 
+test('schedule card preserves its requested date after history reload', async ({ page, qa }) => {
+  await qa.useSession()
+  await page.clock.setFixedTime(new Date('2026-12-10T10:00:00Z'))
+  await page.goto('/assistant')
+  await say(page, 'QA расписание на 30 ноября')
+  const link = page.getByRole('link', { name: 'Открыть раздел «Пары»' })
+  await expect(link).toHaveAttribute('href', '/schedule?date=2026-11-30')
+  await page.reload()
+  await expect(link).toHaveAttribute('href', '/schedule?date=2026-11-30')
+  await link.click()
+  await expect(page).toHaveURL(/\/schedule\?date=2026-11-30$/)
+  await expect(page.getByRole('main').getByText('Системное моделирование')).toBeVisible()
+})
+
 test('invalid chat is local and a valid foreign chat is unavailable', async ({
   page,
   qa,

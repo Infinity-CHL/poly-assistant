@@ -1,5 +1,6 @@
 import { Link } from 'react-router'
 import type { AssistantMetadata } from '@/shared/lib/assistant-response'
+import { isScheduleHref, scheduleHref } from '@/shared/lib/schedule-link'
 import { ButtonLink } from '@/shared/ui/button'
 import { Icon } from '@/shared/ui/icon'
 
@@ -75,12 +76,12 @@ export function StudentCards({ metadata }: { metadata: AssistantMetadata }) {
               )}
             </div>
           )}
-          {(block.href === '/schedule' ||
+          {block.href && (isScheduleHref(block.href) ||
             block.href === '/profile' ||
             block.href === '/tasks' ||
             block.href === '/navigation') && (
             <Link
-              to={block.href}
+              to={block.href === '/schedule' ? scheduleHref(metadata.context.date) : block.href}
               className="assistant-card-link mt-2 inline-block"
             >
               {block.href === '/profile'
