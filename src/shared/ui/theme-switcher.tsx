@@ -1,6 +1,5 @@
-import { useId, useRef, useState } from 'react'
+import { useId } from 'react'
 import { useTranslation } from 'react-i18next'
-import { AdaptivePanel } from './adaptive-panel'
 import { IconButton } from './button'
 import { useTheme } from '../theme/theme-context'
 import { themeModes } from '../theme/preferences'
@@ -45,22 +44,16 @@ export function ThemeSwitcher({ compact = false }: { compact?: boolean }) {
   )
 }
 
-export function ThemePicker() {
+export function ThemeToggle() {
   const { t } = useTranslation()
-  const { mode } = useTheme()
-  const anchor = useRef<HTMLButtonElement>(null)
-  const id = useId()
-  const [open, setOpen] = useState(false)
-  const label = t('theme') + ': ' + t(options[mode].label)
+  const { resolved, setMode } = useTheme()
+  const dark = resolved === 'dark'
+  const label = t(dark ? 'switchLight' : 'switchDark')
   return (
-    <div className="static w-fit">
-      <IconButton ref={anchor} aria-label={label} title={label} aria-haspopup="dialog"
-        aria-expanded={open} aria-controls={open ? id : undefined} onClick={() => setOpen(true)}>
-        <Icon name={options[mode].icon} className="size-[22px]" />
+    <div className="shrink-0">
+      <IconButton aria-label={label} title={label} onClick={() => setMode(dark ? 'light' : 'dark')}>
+        <Icon name={dark ? 'sun' : 'moon'} className="size-[22px]" />
       </IconButton>
-      <AdaptivePanel id={id} anchor={anchor} open={open} onClose={() => setOpen(false)} title={t('theme')}>
-        {open && <ThemeSwitcher compact />}
-      </AdaptivePanel>
     </div>
   )
 }

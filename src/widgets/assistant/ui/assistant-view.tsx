@@ -1,3 +1,5 @@
+import { useTranslation } from 'react-i18next'
+import { useLanguage } from '@/shared/i18n'
 import { queryErrorMessage, readableQueryData } from '@/shared/api/query-errors'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import {
@@ -34,10 +36,16 @@ import { AssistantMarkdown } from './markdown'
 
 const listeningGaze: PersonaGaze = { direction: 'input', position: 0.5 }
 
-const suggested = [
+const suggestedRu = [
   'Какие у меня завтра пары?',
   'Как получить справку об обучении?',
   'Как подготовиться к первой сессии?',
+]
+
+const suggestedEn = [
+  'What classes do I have tomorrow?',
+  'How can I get a student status certificate?',
+  'How can I prepare for my first exam session?',
 ]
 
 function PolyMessage({
@@ -49,6 +57,7 @@ function PolyMessage({
   persona?: PersonaState
   listening?: boolean
 }) {
+  const { t } = useTranslation()
   return (
     <div className="flex min-w-0 items-start gap-2 py-2 text-sm sm:gap-3">
       {persona ? (
@@ -68,7 +77,7 @@ function PolyMessage({
       )}
       {children && (
         <div className="min-w-0 flex-1">
-          <span className="sr-only">Ответ ассистента</span>
+          <span className="sr-only">{t('chatAnswer')}</span>
           {children}
         </div>
       )}
@@ -103,20 +112,21 @@ function Answer({
     revised?: TaskProposalChanges,
   ) => Promise<TaskAction>
 }) {
+  const { t } = useTranslation()
   const [copy, setCopy] = useState<{ forText: string; status: string }>()
   const copied = copy?.forText === content ? copy.status : ''
   const actions = taskActionCards(metadata)
   const message =
     status === 'interrupted'
       ? content
-        ? 'Генерация остановлена. Показана полученная часть ответа.'
-        : 'Генерация остановлена.'
+        ? t('chatInterruptedPartial')
+        : t('chatInterrupted')
       : status === 'error'
-        ? 'Ответ не завершён.'
+        ? t('chatIncomplete')
         : status === 'pending'
           ? content
             ? ''
-            : 'Готовлю ответ…'
+            : t('chatPreparing')
           : ''
   return (
     <PolyMessage persona={persona} listening={listening}>
@@ -144,35 +154,35 @@ function Answer({
         <div className="mt-1 flex flex-wrap items-center gap-1">
           {content && (
             <IconButton
-              aria-label="Копировать ответ"
-              title="Копировать ответ"
+              aria-label={t('chatCopy')}
+              title={t('chatCopy')}
               onClick={async () => {
                 try {
                   await navigator.clipboard.writeText(content)
-                  setCopy({ forText: content, status: 'Скопировано' })
+                  setCopy({ forText: content, status: 'copied' })
                 } catch {
                   setCopy({
                     forText: content,
-                    status: 'Не удалось скопировать',
+                    status: 'failed',
                   })
                 }
               }}
             >
-              <Icon name={copied === 'Скопировано' ? 'check' : 'copy'} />
+              <Icon name={copied === 'copied' ? 'check' : 'copy'} />
             </IconButton>
           )}
           {content && <SpeechControls speech={speech} id={id} text={content} />}
           {regenerate && (
             <Button variant="ghost" onClick={regenerate}>
               <Icon name="history" />
-              Сгенерировать заново
+              {t('chatRegenerate')}
             </Button>
           )}
           <span
             role="status"
             className="motion-notice text-xs text-muted-foreground"
           >
-            {copied}
+            {copied === 'copied' ? t('chatCopied') : copied === 'failed' ? t('chatCopyFailed') : ''}
           </span>
         </div>
       )}
@@ -181,6 +191,9 @@ function Answer({
 }
 
 export function AssistantView() {
+  const { t } = useTranslation()
+  const { language } = useLanguage()
+  const suggested = language === 'en' ? suggestedEn : suggestedRu
   const {
     chatId,
     selected,
@@ -263,14 +276,14 @@ export function AssistantView() {
   const announcement =
     responseStatus === 'pending'
       ? queued
-        ? 'Запрос ожидает в очереди.'
-        : 'Поли формирует ответ.'
+        ? t('chatQueuedStatus')
+        : t('chatGeneratingStatus')
       : responseStatus === 'completed'
-        ? 'Ответ Поли готов.'
+        ? t('chatReady')
         : responseStatus === 'interrupted' && !notice
-          ? 'Генерация остановлена.'
+          ? t('chatInterrupted')
           : responseStatus === 'error' && !notice
-            ? 'Ответ не завершён.'
+            ? t('chatIncomplete')
             : ''
   const errorWithoutMessage =
     responsePhase === 'error' && finalMessage?.role !== 'assistant'
@@ -285,7 +298,7 @@ export function AssistantView() {
   return (
     <div className="flex min-h-0 min-w-0 flex-1">
       <section
-        aria-label="Чат"
+        aria-label={t('chatRegion')}
         className="mx-auto flex min-h-0 min-w-0 w-full max-w-[44rem] flex-1 flex-col gap-2"
       >
         <header className="flex flex-wrap items-center justify-between gap-2">
@@ -304,7 +317,7 @@ export function AssistantView() {
               }))
             }
           >
-            <Icon name="history" /> Диалоги
+            <Icon name="history" /> {t('chatHistory')}
           </Button>
           <Button
             variant="ghost"
@@ -313,10 +326,10 @@ export function AssistantView() {
             className="hidden lg:inline-flex"
             onClick={() => setDesktopHistory(!desktopHistory)}
           >
-            <Icon name="history" /> Диалоги
+            <Icon name="history" /> {t('chatHistory')}
           </Button>
           <Button variant="secondary" onClick={() => switchChat()}>
-            <Icon name="newChat" /> Новый чат
+            <Icon name="newChat" /> {t('chatNew')}
           </Button>
         </header>
         <p role="status" className="sr-only">
@@ -326,7 +339,7 @@ export function AssistantView() {
           <div
             ref={viewport}
             role="region"
-            aria-label="Сообщения"
+            aria-label={t('chatMessages')}
             tabIndex={0}
             className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain rounded-xl px-1 py-1"
             onScroll={onScroll}
@@ -342,7 +355,7 @@ export function AssistantView() {
             <div ref={transcript} className="min-w-0 pb-2">
               {loading && (
                 <p role="status" className="text-sm text-muted-foreground">
-                  Загружаем диалог…
+                  {t('chatLoading')}
                 </p>
               )}
               {(notFound || selected.isError) && (
@@ -351,17 +364,17 @@ export function AssistantView() {
                     {selected.isError
                       ? queryErrorMessage(
                           selected.error,
-                          'Не удалось загрузить диалог.',
+                          t('chatLoadFailed'),
                           hasTranscript,
                         )
-                      : 'Диалог не найден.'}
+                      : t('chatNotFound')}
                   </p>
                   {selected.isError && (
                     <Button
                       variant="ghost"
                       onClick={() => void selected.refetch()}
                     >
-                      Повторить
+                      {t('chatRetry')}
                     </Button>
                   )}
                 </div>
@@ -375,7 +388,7 @@ export function AssistantView() {
                     size={104}
                     gaze={listening ? listeningGaze : undefined}
                   />
-                  <h2 className="text-h2 font-semibold">О чём поговорим?</h2>
+                  <h2 className="text-h2 font-semibold">{t('chatWelcome')}</h2>
                   <ul className="flex flex-wrap justify-center gap-2">
                     {suggested.map((text) => (
                       <li key={text}>
@@ -391,7 +404,7 @@ export function AssistantView() {
                   </ul>
                 </div>
               )}
-              <ol aria-label="Переписка" className="grid min-w-0 gap-3">
+              <ol aria-label={t('chatTranscript')} className="grid min-w-0 gap-3">
                 {messages.map((message) => (
                   <li key={message.id} className="min-w-0">
                     {message.role === 'assistant' ? (
@@ -435,7 +448,7 @@ export function AssistantView() {
                       />
                     ) : (
                       <p className="ml-auto w-fit max-w-[90%] rounded-xl bg-assistant-surface px-4 py-3 text-sm wrap-anywhere whitespace-pre-wrap">
-                        <span className="sr-only">Ты: </span>
+                        <span className="sr-only">{t('chatYou')}</span>
                         {message.content}
                       </p>
                     )}
@@ -446,8 +459,8 @@ export function AssistantView() {
                 <PolyMessage persona="thinking">
                   <span>
                     {queued
-                      ? 'Запрос ожидает в очереди…'
-                      : 'Поли формирует ответ…'}
+                      ? t('chatQueued')
+                      : t('chatGenerating')}
                   </span>
                 </PolyMessage>
               )}
@@ -456,8 +469,8 @@ export function AssistantView() {
           </div>
           {showLatest && (
             <IconButton
-              aria-label="К последнему сообщению"
-              title="К последнему сообщению"
+              aria-label={t('chatLatest')}
+              title={t('chatLatest')}
               variant="secondary"
               className="motion-reveal absolute right-3 bottom-2 shadow-sm"
               onClick={jumpToLatest}
@@ -468,7 +481,7 @@ export function AssistantView() {
         </div>
         {remaining !== undefined && (
           <p className="text-xs text-muted-foreground" aria-live="polite">
-            Запросов на сегодня: {remaining}
+            {t('chatQuota', { remaining })}
           </p>
         )}
         <ChatComposer
@@ -488,7 +501,7 @@ export function AssistantView() {
       </section>
       <aside
         id="assistant-history-sidebar"
-        aria-label="История диалогов"
+        aria-label={t('chatHistoryTitle')}
         className="chat-history-sidebar"
         data-open={desktopHistory || undefined}
         inert={!desktopHistory}

@@ -73,6 +73,7 @@ export function readTurn(input: unknown, maxChars: number): TurnRequest {
     userMessageId: rawMessage,
     attemptId: rawAttempt,
     text: rawText,
+    language,
   } = object(input)
   const [chatId, userMessageId, attemptId] = [
     rawChat,
@@ -83,7 +84,7 @@ export function readTurn(input: unknown, maxChars: number): TurnRequest {
   if (
     Object.keys(input).some(
       (key) =>
-        !['chatId', 'newChat', 'userMessageId', 'attemptId', 'text'].includes(
+        !['chatId', 'newChat', 'userMessageId', 'attemptId', 'text', 'language'].includes(
           key,
         ),
     ) ||
@@ -92,7 +93,8 @@ export function readTurn(input: unknown, maxChars: number): TurnRequest {
     !attemptId ||
     typeof newChat !== 'boolean' ||
     (newChat && !text) ||
-    text === null
+    text === null ||
+    (language !== undefined && language !== 'ru' && language !== 'en')
   )
     throw new ChatError('invalid_request')
   return {
@@ -101,6 +103,7 @@ export function readTurn(input: unknown, maxChars: number): TurnRequest {
     userMessageId,
     attemptId,
     text,
+    ...(language === 'ru' || language === 'en' ? { language } : {}),
   }
 }
 

@@ -20,10 +20,11 @@ export function createEngine(
   return async function* (
     history: readonly ChatMessage[],
     signal: AbortSignal,
+    language?: 'ru' | 'en',
   ) {
     // Use a conservative UTF-8 budget locally to avoid a second GigaChat API call.
     const messages = await boundContext(
-      buildSystemPrompt(new Date()),
+      buildSystemPrompt(new Date(), language),
       history.slice(-8),
       inputTokens,
       async (texts) => texts.map((text) => Buffer.byteLength(text, 'utf8')),

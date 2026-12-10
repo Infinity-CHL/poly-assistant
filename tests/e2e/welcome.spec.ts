@@ -92,9 +92,8 @@ for (const theme of ['light', 'dark']) {
       }
       await page.getByRole('link', { name: 'Войти', exact: true }).click()
       await expect(page).toHaveURL(/\/login$/)
-      await page
-        .getByRole('link', { name: 'О приложении Поли', exact: true })
-        .click()
+      await expect(page.getByRole('link', { name: 'О приложении Поли', exact: true })).toHaveCount(0)
+      await page.goBack()
       await expect(heading).toContainText('Помощник', { ignoreCase: true })
     },
   )

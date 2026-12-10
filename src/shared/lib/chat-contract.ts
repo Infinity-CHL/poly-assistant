@@ -6,6 +6,7 @@ export interface TurnRequest {
   userMessageId: string
   attemptId: string
   text?: string
+  language?: 'ru' | 'en'
 }
 
 export type FinalStatus = 'completed' | 'interrupted' | 'error'

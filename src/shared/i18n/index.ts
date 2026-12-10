@@ -54,6 +54,21 @@ function storedLanguage() {
   }
 }
 
+let languageConfirmedInTab = false
+export function hasLanguagePreference() {
+  return languageConfirmedInTab || isLanguage(storedLanguage())
+}
+
+export async function confirmLanguage(language: Language) {
+  await i18n.changeLanguage(language)
+  languageConfirmedInTab = true
+  try {
+    globalThis.localStorage?.setItem(languageStorageKey, language)
+  } catch {
+    // Keep the explicit selection in memory if storage is blocked.
+  }
+}
+
 export const i18n = createInstance()
 const initialLanguage = detectLanguage(
   storedLanguage(),

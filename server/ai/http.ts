@@ -588,7 +588,7 @@ export function createAssistantServer(
               !retrieveKnowledge ||
               (followUp?.kind !== 'document' && !asksUniversityKnowledge(query))
             ) {
-              yield* chat(saved.history, signal)
+              yield* chat(saved.history, signal, turn.language)
               return
             }
             const ground = await retrieveKnowledge(

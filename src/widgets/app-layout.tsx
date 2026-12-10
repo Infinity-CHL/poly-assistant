@@ -28,7 +28,7 @@ import { useMinuteClock } from '@/shared/lib/use-minute-clock'
 import { WinterSnow } from '@/shared/ui/winter-snow'
 import { Icon } from '@/shared/ui/icon'
 import { LanguagePicker } from '@/shared/ui/language-picker'
-import { ThemePicker } from '@/shared/ui/theme-switcher'
+import { ThemeToggle } from '@/shared/ui/theme-switcher'
 import { BottomNavigation } from '@/shared/ui/bottom-navigation'
 import {
   moreDestination,
@@ -243,6 +243,7 @@ export function AppLayout() {
     path === routes.navigation ||
     (path === routes.schedule && Boolean(profile?.group_id))
   const HeaderTitle = hasContentHeading ? 'span' : 'h1'
+  const compactLeading = !backFrom.has(path) && (hasContentHeading || isAssistant || path === routes.more || path === routes.schedule)
 
   return (
     <div
@@ -284,16 +285,25 @@ export function AppLayout() {
                     : undefined
               }
             />
-            <HeaderTitle className="min-w-0 text-sm font-semibold wrap-anywhere">
+            {compactLeading && (
+              <Link to={routes.home} aria-label={brand.displayName + ' — ' + t('home')}
+                className="grid size-11 shrink-0 place-items-center rounded-full hover:bg-muted sm:hidden">
+                <PolyPersona star size={32} motion="none" />
+              </Link>
+            )}
+            <HeaderTitle className={cn(
+              'min-w-0 text-sm font-semibold wrap-anywhere',
+              compactLeading && 'sr-only sm:not-sr-only',
+            )}>
               {title}
             </HeaderTitle>
           </div>
-          <div data-header-actions className="relative ml-auto flex max-w-full flex-wrap items-center justify-end gap-1 sm:gap-3">
+          <div data-header-actions className="relative ml-auto flex max-w-full flex-wrap items-center justify-end gap-0.5 sm:gap-2">
             <LanguagePicker dropdown compact />
-            <ThemePicker />
+            <ThemeToggle />
             <Link
               to={routes.notifications}
-              className="relative grid size-11 place-items-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
+              className="relative grid size-11 shrink-0 place-items-center rounded-full text-foreground hover:bg-muted"
             >
               <Icon name="notifications" className="size-[22px]" />
               <span className="sr-only">
@@ -307,7 +317,7 @@ export function AppLayout() {
             </Link>
             <Link
               to={routes.profile}
-              className="grid size-11 place-items-center rounded-full hover:bg-muted"
+              className="grid size-11 shrink-0 place-items-center rounded-full hover:bg-muted"
             >
               <ProfileAvatar
                 owner={user?.id}
