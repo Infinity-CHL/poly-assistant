@@ -1,3 +1,6 @@
+import { useTranslation } from 'react-i18next'
+import { useLanguage } from '@/shared/i18n'
+import { LanguagePicker } from '@/shared/ui/language-picker'
 import { useAuth } from '@/features/auth'
 import { ProductFeedbackForm } from '@/features/product-feedback'
 import { PushSettings } from '@/features/push-settings'
@@ -111,6 +114,8 @@ const themeNames = {
 } as const
 const enabled = (value: boolean) => (value ? 'Включено' : 'Выключено')
 export default function SettingsPage() {
+  const { t } = useTranslation()
+  const { language } = useLanguage()
   const owner = useAuth().user?.id
   const { preferences, mode, setPreferences } = useTheme()
   const { hash, key } = useLocation()
@@ -128,6 +133,25 @@ export default function SettingsPage() {
       appearance: (
         <Card>
           <ThemeSwitcher />
+          <div className="mt-4 border-t border-border pt-3">
+            <PreferenceToggle
+              title="Poly Winter"
+              description={
+                language === 'en'
+                  ? 'Seasonal decorations from December 1 to January 8. Respects reduced motion.'
+                  : 'Зимнее оформление с 1 декабря по 8 января. Учитывает настройку уменьшения анимации.'
+              }
+              checked={preferences.winter}
+              onChange={(winter) => setPreferences({ winter })}
+            />
+          </div>
+          <div className="mt-4 grid gap-2">
+            <h2 className="font-semibold">{t('language')}</h2>
+            <p className="text-sm text-muted-foreground">
+              {t('languageDescription')}
+            </p>
+            <LanguagePicker />
+          </div>
         </Card>
       ),
       accessibility: <AccessibilitySettings />,
@@ -156,7 +180,9 @@ export default function SettingsPage() {
               setPreferences({ notificationBadge })
             }
           />
-          {import.meta.env.VITE_WEB_PUSH_ENABLED === 'true' && owner && <PushSettings key={owner} owner={owner} />}
+          {import.meta.env.VITE_WEB_PUSH_ENABLED === 'true' && owner && (
+            <PushSettings key={owner} owner={owner} />
+          )}
         </Card>
       ),
       installation: (
@@ -184,8 +210,18 @@ export default function SettingsPage() {
               записывает аудиофайлы и не отправляет звук в GigaChat или
               Supabase.
             </p>
-            {import.meta.env.VITE_PRODUCT_MEASUREMENT_ENABLED === 'true' && <p>Статистика учитывает открытые разделы и длительность запросов чата в обобщённом виде. Содержимое сообщений в неё не входит.</p>}
-            {import.meta.env.VITE_PRODUCT_FEEDBACK_ENABLED === 'true' && <p>Отправленный отзыв видит команда проекта. Комментарий и оценка не публикуются автоматически.</p>}
+            {import.meta.env.VITE_PRODUCT_MEASUREMENT_ENABLED === 'true' && (
+              <p>
+                Статистика учитывает открытые разделы и длительность запросов
+                чата в обобщённом виде. Содержимое сообщений в неё не входит.
+              </p>
+            )}
+            {import.meta.env.VITE_PRODUCT_FEEDBACK_ENABLED === 'true' && (
+              <p>
+                Отправленный отзыв видит команда проекта. Комментарий и оценка
+                не публикуются автоматически.
+              </p>
+            )}
             <p>
               Озвучивание использует выбранный локальный русский голос
               устройства. Параметры оформления, воспроизведения и кнопок
@@ -209,7 +245,8 @@ export default function SettingsPage() {
       ),
       feedback: (
         <Card>
-          {import.meta.env.VITE_PRODUCT_FEEDBACK_ENABLED === 'true' && owner && <ProductFeedbackForm key={owner} />}
+          {import.meta.env.VITE_PRODUCT_FEEDBACK_ENABLED === 'true' &&
+            owner && <ProductFeedbackForm key={owner} />}
           <FeedbackSection />
         </Card>
       ),
@@ -287,6 +324,12 @@ export default function SettingsPage() {
       className="mx-auto grid max-w-4xl min-w-0 gap-5 lg:grid-cols-2 lg:items-start"
     >
       <SettingsGroup title="Интерфейс">
+        <SettingsRow
+          to="#appearance"
+          title={t('language')}
+          icon="settings"
+          value="Русский / English (Beta)"
+        />
         <SettingsRow
           to="#appearance"
           title={sectionTitles.appearance}

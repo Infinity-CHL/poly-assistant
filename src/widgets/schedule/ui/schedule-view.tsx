@@ -1,3 +1,4 @@
+import { useLanguage } from '@/shared/i18n'
 import {
   isAccessError,
   queryErrorMessage,
@@ -40,11 +41,12 @@ const shortDate = new Intl.DateTimeFormat('ru-RU', {
   month: 'short',
   timeZone: 'Europe/Moscow',
 })
-const syncDate = new Intl.DateTimeFormat('ru-RU', {
-  dateStyle: 'medium',
-  timeStyle: 'short',
-  timeZone: 'Europe/Moscow',
-})
+const syncDateFormat = (locale: string) =>
+  new Intl.DateTimeFormat(locale, {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+    timeZone: 'Europe/Moscow',
+  })
 const display = (day: string) => new Date(moscowInstant(day))
 type Mode = 'day' | 'week' | 'exams'
 const modes: Record<Mode, string> = {
@@ -179,6 +181,8 @@ export function ScheduleView({
   selection: ScheduleSelection
   initialDate?: string
 }) {
+  const { language, locale } = useLanguage()
+  const syncDate = syncDateFormat(locale)
   const now = useMinuteClock()
   const today = moscowDay(new Date(now))
   const [date, setDate] = useState(initialDate ?? today)
@@ -250,6 +254,11 @@ export function ScheduleView({
     : mode === 'exams'
       ? examData?.last_synced_at
       : summary.oldestSync
+  const changedAt = denied
+    ? undefined
+    : mode === 'exams'
+      ? examData?.last_changed_at
+      : summary.latestChange
   const hasCoverage = mode === 'exams' ? Boolean(examData) : summary.complete
   const stale =
     (mode === 'exams' && Boolean(examEnd && examEnd <= today)) ||
@@ -308,7 +317,10 @@ export function ScheduleView({
         ))}
       </div>
       {mode !== 'exams' && (
-        <div className="grid gap-1 rounded-xl border border-border bg-surface p-1 sm:px-2">
+        <div
+          data-winter-cap
+          className="grid gap-1 rounded-xl border border-border bg-surface p-1 sm:px-2"
+        >
           <div className="flex flex-wrap items-center justify-between gap-1">
             <div className="flex items-center">
               <IconButton
@@ -456,9 +468,17 @@ export function ScheduleView({
                       ? 'Актуально'
                       : 'Дата проверки неизвестна'}
           </span>
+          {changedAt && (
+            <span className="text-muted-foreground">
+              {language === 'en' ? 'Updated' : 'Обновлено'}{' '}
+              <time dateTime={changedAt}>
+                {syncDate.format(new Date(changedAt))}
+              </time>
+            </span>
+          )}
           {syncedAt && (
             <span className="text-muted-foreground">
-              Проверено{' '}
+              {language === 'en' ? 'Checked' : 'Проверено'}{' '}
               <time dateTime={syncedAt}>
                 {syncDate.format(new Date(syncedAt))}
               </time>

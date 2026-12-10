@@ -5,6 +5,7 @@ export type ScheduleImportStatus =
 export interface ScheduleModeStatus {
   status: ScheduleImportStatus
   syncedAt?: string
+  changedAt?: string
   sourceUnavailable?: boolean
 }
 

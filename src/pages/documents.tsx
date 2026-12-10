@@ -140,6 +140,7 @@ export default function DocumentsPage() {
           return (
             <li
               key={item.id}
+              data-winter-cap
               className="motion-reveal min-w-0 rounded-xl border border-border bg-surface"
             >
               <details className="motion-disclosure group">

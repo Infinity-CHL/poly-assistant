@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import { useEffect, useState } from 'react'
 import { Link, Navigate, useSearchParams } from 'react-router'
 import { useAuth, validAuthCode } from '@/features/auth'
@@ -7,6 +8,7 @@ import { ErrorState, LoadingState } from '@/shared/ui/states'
 let pending: { code: string; work: Promise<void> } | undefined
 
 export default function AuthCallbackPage() {
+  const { t: localT } = useTranslation('auth')
   const [params] = useSearchParams()
   const { exchange, isLoading, configured } = useAuth()
   const candidate = params.get('code')
@@ -36,20 +38,20 @@ export default function AuthCallbackPage() {
   return (
     <section className="space-y-3">
       <h1 className="text-h1 font-semibold tracking-tight">
-        Подтверждение аккаунта
+        {localT('verifyAccount')}
       </h1>
       {failed ? (
         <>
-          <ErrorState message="Не удалось подтвердить ссылку. Возможно, она истекла или была открыта в другом браузере." />
+          <ErrorState message={localT('callbackError')} />
           <Link
             className="inline-flex min-h-11 items-center rounded-md font-semibold text-accent-foreground underline underline-offset-4"
             to={routes.login}
           >
-            К странице входа
+            {localT('callbackBack')}
           </Link>
         </>
       ) : (
-        <LoadingState label="Подтверждаем ссылку…" />
+        <LoadingState label={localT('callbackLoading')} />
       )}
     </section>
   )

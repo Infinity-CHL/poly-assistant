@@ -1138,3 +1138,91 @@
     padding-block: 1rem max(1rem, var(--bottom-inset));
   }
 }
+
+/* Soft snow caps stay on the upper edge, outside the content and controls. */
+[data-winter-decor] {
+  --winter-snow-top: #e4d8ff;
+  --winter-snow-bottom: #b7a0ed;
+}
+:root[data-theme='dark'] [data-winter-decor] {
+  --winter-snow-top: #fff;
+  --winter-snow-bottom: #d7cdf8;
+}
+[data-winter-decor] [data-winter-cap] {
+  position: relative;
+}
+[data-winter-decor] [data-winter-cap]::before {
+  content: '';
+  position: absolute;
+  inset-block-start: -7px;
+  inset-inline-start: 10px;
+  width: min(72%, 15rem);
+  height: 12px;
+  background: linear-gradient(180deg, var(--winter-snow-top) 30%, var(--winter-snow-bottom));
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 240 24' preserveAspectRatio='none'%3E%3Cpath d='M0 10 Q5 1 17 4 Q28 0 40 4 Q53 0 67 5 Q79 0 93 4 Q108 0 122 5 Q136 1 151 4 Q166 0 181 5 Q194 1 205 6 Q221 3 240 10 Q225 14 210 12 Q197 15 186 13 Q174 13 171 19 Q167 24 160 19 Q154 13 145 13 Q133 17 119 13 Q102 15 91 13 Q84 14 80 20 Q73 25 68 18 Q61 12 53 13 Q40 17 28 13 Q12 16 0 10Z'/%3E%3C/svg%3E") center / 100% 100% no-repeat;
+  pointer-events: none;
+  z-index: 1;
+}
+[data-winter-decor] [data-winter-cap]:nth-child(even)::before {
+  inset-inline-start: auto;
+  inset-inline-end: 10px;
+  width: min(58%, 12rem);
+}
+
+/* Twelve tiny CSS particles, no canvas, timers, JS animation or external assets. */
+.poly-winter-snow {
+  grid-area: main;
+  position: relative;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 2;
+  color: #9472da;
+}
+:root[data-theme='dark'] .poly-winter-snow {
+  color: #f5f0ff;
+}
+.app-layout[data-keyboard] .poly-winter-snow {
+  display: none;
+}
+.poly-winter-snow span {
+  position: absolute;
+  top: -8px;
+  left: var(--snow-x);
+  width: var(--snow-size, 4px);
+  height: var(--snow-size, 4px);
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion='off']) .poly-winter-snow span {
+    animation: poly-winter-fall var(--snow-duration, 18s) linear infinite;
+    animation-delay: var(--snow-delay);
+  }
+}
+.poly-winter-snow span:nth-child(1) { --snow-x: 7%; --snow-delay: -2s; }
+.poly-winter-snow span:nth-child(2) { --snow-x: 15%; --snow-delay: -9s; --snow-size: 3px; }
+.poly-winter-snow span:nth-child(3) { --snow-x: 24%; --snow-delay: -5s; --snow-duration: 22s; }
+.poly-winter-snow span:nth-child(4) { --snow-x: 33%; --snow-delay: -14s; --snow-size: 5px; }
+.poly-winter-snow span:nth-child(5) { --snow-x: 42%; --snow-delay: -11s; }
+.poly-winter-snow span:nth-child(6) { --snow-x: 49%; --snow-delay: -3s; --snow-duration: 24s; }
+.poly-winter-snow span:nth-child(7) { --snow-x: 57%; --snow-delay: -17s; --snow-size: 3px; }
+.poly-winter-snow span:nth-child(8) { --snow-x: 65%; --snow-delay: -7s; }
+.poly-winter-snow span:nth-child(9) { --snow-x: 73%; --snow-delay: -13s; --snow-duration: 21s; }
+.poly-winter-snow span:nth-child(10) { --snow-x: 81%; --snow-delay: -4s; --snow-size: 5px; }
+.poly-winter-snow span:nth-child(11) { --snow-x: 89%; --snow-delay: -15s; }
+.poly-winter-snow span:nth-child(12) { --snow-x: 96%; --snow-delay: -1s; --snow-duration: 23s; }
+@keyframes poly-winter-fall {
+  0% { transform: translate(0, 0); opacity: 0; }
+  8% { opacity: 0.62; }
+  42% { transform: translate(12px, 42vh); opacity: 0.62; }
+  68% { transform: translate(-8px, 78vh); opacity: 0.5; }
+  82%, 100% { transform: translate(8px, 105vh); opacity: 0; }
+}
+
+/* The composer gets only a short static cap, never falling snow. */
+[data-assistant] [data-winter-decor] [data-winter-cap].a11y-field::before {
+  width: min(36%, 7rem);
+  height: 9px;
+  inset-block-start: -5px;
+}

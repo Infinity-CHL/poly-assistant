@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import { useBlockAppUpdate } from '@/shared/lib/update-safety'
 import { useId, useState, useRef, type FormEvent } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -17,6 +18,7 @@ import { GroupPicker } from './group-picker'
 import { useProfileSubgroups } from '../model/use-profile-subgroups'
 
 export function ProfileForm() {
+  const { t: localT } = useTranslation('auth')
   const auth = useAuth()
   const cache = useQueryClient()
   const client = getSupabaseClient()
@@ -87,16 +89,16 @@ export function ProfileForm() {
       setErrorField('group')
       return setError(
         groups.isError
-          ? 'Справочник групп недоступен. Повторите загрузку.'
-          : 'Выберите группу из списка.',
+          ? localT('groupDirectoryError')
+          : localT('selectGroupHint'),
       )
     }
     if (!subGroupValid) {
       setErrorField('subgroup')
       return setError(
         subgroups.isError
-          ? 'Подгруппы недоступны. Повторите загрузку.'
-          : 'Выберите подгруппу выбранной группы или оставьте поле пустым.',
+          ? localT('subgroupDirectoryError')
+          : localT('selectSubgroupHint'),
       )
     }
     inFlight.current = true
@@ -137,7 +139,7 @@ export function ProfileForm() {
         setError(profileNameMessage)
         return
       }
-      setError('Не удалось сохранить профиль. Повторите попытку.')
+      setError(localT('saveProfileError'))
     } finally {
       inFlight.current = false
       setSaving(false)
@@ -165,12 +167,12 @@ export function ProfileForm() {
           role="status"
           className="motion-notice rounded-md bg-success-surface p-3 text-success"
         >
-          Профиль сохранён.
+          {localT('profileSaved')}
         </p>
       )}
       <fieldset disabled={saving} className="grid min-w-0 gap-3">
         <label className="grid gap-1">
-          Отображаемое имя
+          {localT('displayName')}
           <Input
             aria-invalid={errorField === 'name' || undefined}
             aria-describedby={
@@ -195,8 +197,7 @@ export function ProfileForm() {
           />
           {legacyName && (
             <span id={nameHintId} className="text-sm text-muted-foreground">
-              Обновите отображаемое имя. Доступ к аккаунту и учебным данным
-              сохранён.
+              {localT('legacyName')}
             </span>
           )}
         </label>
@@ -218,16 +219,19 @@ export function ProfileForm() {
           }}
         />
         {group && subgroups.isPending && (
-          <SkeletonStatus label="Загружаем подгруппы…" className="grid gap-1">
+          <SkeletonStatus
+            label={localT('loadingSubgroups')}
+            className="grid gap-1"
+          >
             <Skeleton className="h-6 w-24" />
             <Skeleton className="h-11" />
           </SkeletonStatus>
         )}
         {group && subgroups.isError && (
           <p role="alert">
-            Подгруппы недоступны.{' '}
+            {localT('subgroupsUnavailable')}{' '}
             <Button variant="outline" onClick={() => void subgroups.refetch()}>
-              Повторить
+              {localT('retry')}
             </Button>
           </p>
         )}
@@ -235,7 +239,7 @@ export function ProfileForm() {
           !subgroups.isPending &&
           ((subgroups.data?.length ?? 0) > 0 || subgroup) && (
             <label className="motion-reveal grid gap-1">
-              Подгруппа
+              {localT('subgroup')}
               <Select
                 aria-invalid={errorField === 'subgroup' || undefined}
                 aria-describedby={
@@ -251,7 +255,7 @@ export function ProfileForm() {
                   setSaved(false)
                 }}
               >
-                <option value="">Без подгруппы</option>
+                <option value="">{localT('noSubgroup')}</option>
                 {subgroups.data?.map((item) => (
                   <option key={item.id} value={item.id}>
                     {item.code}
@@ -259,13 +263,17 @@ export function ProfileForm() {
                 ))}
                 {subgroup &&
                   !subgroups.data?.some((item) => item.id === subgroup) && (
-                    <option value={subgroup}>Текущая подгруппа</option>
+                    <option value={subgroup}>
+                      {localT('currentSubgroup')}
+                    </option>
                   )}
               </Select>
             </label>
           )}
         {group && subgroups.data?.length === 0 && !subgroup && (
-          <p className="text-sm text-muted-foreground">Подгруппа не указана.</p>
+          <p className="text-sm text-muted-foreground">
+            {localT('subgroupMissing')}
+          </p>
         )}
         <Button
           type="submit"
@@ -273,7 +281,7 @@ export function ProfileForm() {
             groups.isPending || (Boolean(subgroup) && subgroups.isPending)
           }
         >
-          {saving ? 'Сохраняем…' : 'Сохранить профиль'}
+          {saving ? localT('saving') : localT('saveProfile')}
         </Button>
       </fieldset>
     </form>

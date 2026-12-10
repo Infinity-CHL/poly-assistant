@@ -17,3 +17,22 @@ Workflow запланирован на `03:00 UTC` (06:00 МСК), имеет о
 Команда отдельно считает группы с успешной проверкой пар и экзаменов после одного и того же порога 06:00 МСК. Если подтверждённые обновления есть не у всех групп, runner выдаёт предупреждение GitHub Actions с агрегированными числами. Без свежей записи могут остаться группы без опубликованной сессии, в cooldown или с ошибкой источника. Проверяйте и успешность workflow, и результаты двух режимов в журнале. Успешный код выхода подтверждает обработку очереди, даже если источник вернул документированную ошибку. В журнале остаются отдельные попытки для пар и экзаменов. Системные ошибки очереди или выход за лимит пакетов завершают команду с ошибкой. Если группа отложена из-за активной lease или `Retry-After`, она остаётся доступной для следующего разрешённого прохода.
 
 При сбое выключите `SCHEDULE_DAILY_WORKFLOW_ENABLED`. Сохранённые срезы и записи истории останутся на месте. Не запускайте цикл Render и GitHub runner одновременно для поддержания свежести. Render Free приостанавливается без входящего трафика, а Render Cron имеет минимальную ежемесячную плату. [Render Free](https://render.com/docs/free) · [Render Cron](https://render.com/docs/cronjobs)
+
+### Read-only source health (v0.4.3 development)
+
+Run `node server/schedule/check-source.ts 261-322` with up to ten
+official group codes. The probe executes the same freshness and normalization
+checks as the importer; it never connects to the database. A blocked source
+returns a nonzero exit code and a per-group, per-mode reason. The
+`Official source health` workflow checks this daily at 05:15 MSK after
+merging to the default branch. It does not activate the 06:00 import.
+Do not enable writes until both freshness and completeness have been reviewed.
+The existing knowledge review CLI remains read-only with respect to published
+cards; its persistent review journal and approval workflow still need an
+operational deployment.
+
+## v0.4.5: управление динамической загрузкой
+
+Проверка 7 декабря 2026 года: архив обычных пар для 261-322, 243-322 и 262-611 отклонён как устаревший. Архив экзаменов прошёл структурную проверку для 261-322 и 262-611, но не содержит 243-322. Это не подтверждает полноту экзаменов. Не включать запись до согласования актуального источника и сверки расхождений.
+
+После отдельной приёмки: задать на Render SCHEDULE_DYNAMIC_IMPORT_ENABLED=true и защищённый SCHEDULE_DATABASE_URL с проверкой TLS. В GitHub создать repository variable SCHEDULE_DYNAMIC_IMPORT_ENABLED=true, передаваемую в публичную сборку; релиз проверяет совпадение флагов. При выключенной переменной сборка не обращается к импортёру. Render SCHEDULE_AUTO_SYNC_ENABLED остаётся false; плановый runner включается независимо по существующему чек-листу. При сбое выключить флаги, не удаляя опубликованные данные. Не использовать групповой endpoint с подменой браузерных заголовков.

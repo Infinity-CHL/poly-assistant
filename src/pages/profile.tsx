@@ -1,3 +1,5 @@
+import { ProfileBadge } from '@/entities/achievement'
+import { AchievementCollection } from '@/widgets/achievement-collection'
 import {
   AvatarEditor,
   ProfileForm,
@@ -30,6 +32,7 @@ export default function ProfilePage() {
           <h2 className="text-h2 font-semibold wrap-anywhere">
             {normalizeProfileName(auth.profile?.display_name ?? '') ??
               'Студент'}
+            <ProfileBadge owner={auth.user?.id} />
           </h2>
           <p className="mt-1 text-sm text-muted-foreground wrap-anywhere">
             {auth.user?.email}
@@ -56,6 +59,9 @@ export default function ProfilePage() {
         <h2 className="mb-4 text-h3 font-semibold">Личные данные</h2>
         <ProfileForm key={auth.user?.id} />
       </Card>
+      {import.meta.env.VITE_PIONEER_ENABLED === 'true' && auth.user && (
+        <AchievementCollection key={auth.user.id} owner={auth.user.id} />
+      )}
     </div>
   )
 }

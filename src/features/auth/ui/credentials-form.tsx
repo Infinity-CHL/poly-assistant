@@ -1,3 +1,5 @@
+import { i18n } from '@/shared/i18n'
+import { useTranslation } from 'react-i18next'
 import { useBlockAppUpdate } from '@/shared/lib/update-safety'
 import { useId, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useLocation } from 'react-router'
@@ -22,14 +24,17 @@ import { OtpForm, otpResendDelay } from './otp-form'
 
 type Mode = 'login' | 'register' | 'forgot' | 'reset'
 type Challenge = { email: string; purpose: OtpPurpose; resendAfter: number }
-const titles = {
-  login: 'Вход',
-  register: 'Регистрация',
-  forgot: 'Восстановление доступа',
-  reset: 'Новый пароль',
+function formTitles() {
+  return {
+    login: i18n.t('loginTitle', { ns: 'auth' }),
+    register: i18n.t('registerTitle', { ns: 'auth' }),
+    forgot: i18n.t('forgotTitle', { ns: 'auth' }),
+    reset: i18n.t('newPassword', { ns: 'auth' }),
+  }
 }
 
 export function CredentialsForm({ mode }: { mode: Mode }) {
+  const { t: localT } = useTranslation('auth')
   const auth = useAuth()
   const { search } = useLocation()
   const next = safeDestination(new URLSearchParams(search).get('next'))
@@ -131,18 +136,15 @@ export function CredentialsForm({ mode }: { mode: Mode }) {
     const email = get('email').trim()
     const password = get('password')
     if (!reset && !validEmail(email))
-      return invalid('email', 'Введите корректный email.')
+      return invalid('email', localT('emailInvalid'))
     if (registration && !validName(get('name')))
       return invalid('name', profileNameMessage)
     if ((registration || reset) && !validPassword(password))
-      return invalid(
-        'password',
-        'Пароль должен содержать от 8 символов и занимать не более 72 байт.',
-      )
+      return invalid('password', localT('passwordLength'))
     if ((registration || reset) && password !== get('confirm'))
-      return invalid('confirm', 'Пароли не совпадают.')
+      return invalid('confirm', localT('passwordMismatch'))
     if (mode === 'login' && !password)
-      return invalid('password', 'Введите пароль.')
+      return invalid('password', localT('passwordRequired'))
 
     if (!reset) setEmailDraft(email)
     if (registration) setNameDraft(get('name'))
@@ -159,7 +161,7 @@ export function CredentialsForm({ mode }: { mode: Mode }) {
       }
       if (reset) {
         await auth.updatePassword(password)
-        setMessage('Пароль обновлён. Войдите с новым паролем.')
+        setMessage(localT('passwordUpdated'))
         await auth.signOut()
       }
       setReaction('success')
@@ -188,12 +190,15 @@ export function CredentialsForm({ mode }: { mode: Mode }) {
     )
   }
 
-  if (reset && auth.isLoading) return <p role="status">Проверяем доступ…</p>
+  if (reset && auth.isLoading)
+    return <p role="status">{localT('checkingAccess')}</p>
 
   return (
     <section className="space-y-4">
-      <h1 className="text-h2 font-semibold tracking-tight">{titles[mode]}</h1>
-      {!auth.configured && <p role="alert">Вход сейчас недоступен.</p>}
+      <h1 className="text-h2 font-semibold tracking-tight">
+        {formTitles()[mode]}
+      </h1>
+      {!auth.configured && <p role="alert">{localT('loginUnavailable')}</p>}
       {message && (
         <p
           role="status"
@@ -217,7 +222,7 @@ export function CredentialsForm({ mode }: { mode: Mode }) {
           loading={pending}
           onClick={() => void resendUnconfirmed()}
         >
-          Отправить код подтверждения
+          {localT('sendConfirmation')}
         </Button>
       )}
       {!message && (!reset || auth.recovery) && (
@@ -238,7 +243,7 @@ export function CredentialsForm({ mode }: { mode: Mode }) {
           >
             {registration && (
               <label className="grid gap-1 text-sm">
-                Имя
+                {localT('name')}
                 <Input
                   name="name"
                   autoComplete="name"
@@ -291,7 +296,7 @@ export function CredentialsForm({ mode }: { mode: Mode }) {
                 }}
               >
                 <PasswordInput
-                  label="Пароль"
+                  label={localT('password')}
                   name="password"
                   {...fieldState('password')}
                   onVisibilityChange={setPasswordVisible}
@@ -302,7 +307,7 @@ export function CredentialsForm({ mode }: { mode: Mode }) {
                 />
                 {(registration || reset) && (
                   <PasswordInput
-                    label="Подтверди пароль"
+                    label={localT('repeatPassword')}
                     name="confirm"
                     {...fieldState('confirm')}
                     confirmation
@@ -316,10 +321,10 @@ export function CredentialsForm({ mode }: { mode: Mode }) {
             <Button type="submit" loading={pending && !unconfirmedEmail}>
               {
                 {
-                  login: 'Войти',
-                  register: 'Зарегистрироваться',
-                  forgot: 'Отправить код',
-                  reset: 'Сохранить пароль',
+                  login: localT('signIn'),
+                  register: localT('register'),
+                  forgot: localT('sendCode'),
+                  reset: localT('savePassword'),
                 }[mode]
               }
             </Button>
@@ -328,7 +333,7 @@ export function CredentialsForm({ mode }: { mode: Mode }) {
       )}
       {reset && !auth.recovery && !message && (
         <p role="alert" className="text-sm">
-          Сессия восстановления недоступна. Запросите новый код.
+          {localT('recoveryUnavailable')}
         </p>
       )}
       {reset && message && auth.recovery && (
@@ -336,31 +341,30 @@ export function CredentialsForm({ mode }: { mode: Mode }) {
           onClick={() =>
             void auth
               .signOut()
-              .catch(() =>
-                reportError('Не удалось завершить сессию. Повторите выход.'),
-              )
+              .catch(() => reportError(localT('signOutFailed')))
           }
         >
-          Завершить сессию
+          {localT('endSession')}
         </Button>
       )}
       <nav
-        aria-label="Доступ к аккаунту"
+        aria-label={localT('accountAccess')}
         className="flex flex-wrap gap-x-4 text-sm"
       >
         {mode !== 'login' && (!reset || !auth.recovery) && (
           <Link className={authLink} to={routes.login + returnSearch}>
-            <Icon name="left" className="size-4" /> К входу
+            <Icon name="left" className="size-4" />
+            {localT('backToLogin')}
           </Link>
         )}
         {mode === 'login' && (
           <Link className={authLink} to={routes.register + returnSearch}>
-            Регистрация
+            {localT('registerTitle')}
           </Link>
         )}
         {(mode === 'login' || (reset && !auth.recovery && !message)) && (
           <Link className={authLink} to={routes.forgotPassword + returnSearch}>
-            Восстановить доступ
+            {localT('recover')}
           </Link>
         )}
       </nav>

@@ -1,3 +1,6 @@
+import { i18n } from '@/shared/i18n'
+import { useTranslation } from 'react-i18next'
+import { LanguagePicker } from '@/shared/ui/language-picker'
 import { Link } from 'react-router'
 import { InstallEntry } from '@/features/pwa-install'
 import { brand } from '@/shared/config/brand'
@@ -8,33 +11,39 @@ import { Icon, type IconName } from '@/shared/ui/icon'
 import { PolyPersona } from '@/shared/ui/poly-persona'
 import { Badge, Card } from '@/shared/ui/surfaces'
 
-const features = [
-  {
-    icon: 'schedule',
-    title: 'Расписание',
-    body: 'Пары на день и неделю, экзамены и учебные окна. Видно, когда проверяли данные и где посмотреть официальный источник.',
-  },
-  {
-    icon: 'tasks',
-    title: 'Учебные задачи',
-    body: 'Дедлайны, приоритеты, напоминания внутри приложения и быстрый поиск по личному плану.',
-  },
-  {
-    icon: 'newChat',
-    title: 'ИИ-ассистент',
-    body: 'Уточняющие вопросы по расписанию и справкам, карточки с источниками. Доступ к чату включён для разрешённого аккаунта.',
-  },
-  {
-    icon: 'documents',
-    title: 'Документы и кампусы',
-    body: 'Инструкции по справкам, официальные ссылки и маршруты до учебных корпусов.',
-  },
-  {
-    icon: 'eye',
-    title: 'Специальные возможности',
-    body: 'Масштаб текста до 200%, повышенный контраст, уменьшение движения и системное озвучивание ответов.',
-  },
-] as const satisfies readonly { icon: IconName; title: string; body: string }[]
+function welcomeFeatures() {
+  return [
+    {
+      icon: 'schedule',
+      title: i18n.t('schedule', { ns: 'welcome' }),
+      body: i18n.t('scheduleDescription', { ns: 'welcome' }),
+    },
+    {
+      icon: 'tasks',
+      title: i18n.t('tasks', { ns: 'welcome' }),
+      body: i18n.t('tasksDescription', { ns: 'welcome' }),
+    },
+    {
+      icon: 'newChat',
+      title: i18n.t('assistant', { ns: 'welcome' }),
+      body: i18n.t('assistantDescription', { ns: 'welcome' }),
+    },
+    {
+      icon: 'documents',
+      title: i18n.t('university', { ns: 'welcome' }),
+      body: i18n.t('universityDescription', { ns: 'welcome' }),
+    },
+    {
+      icon: 'eye',
+      title: i18n.t('a11y', { ns: 'welcome' }),
+      body: i18n.t('a11yDescription', { ns: 'welcome' }),
+    },
+  ] as const satisfies readonly {
+    icon: IconName
+    title: string
+    body: string
+  }[]
+}
 
 const scheduleScreens = {
   light: new URL(
@@ -61,6 +70,8 @@ const sectionLink =
   'inline-flex min-h-11 items-center rounded-md px-2 text-sm font-semibold text-accent-foreground'
 
 export default function WelcomePage() {
+  const { t: localT } = useTranslation('welcome')
+  const { t } = useTranslation()
   const { resolved, setMode } = useTheme()
   const dark = resolved === 'dark'
 
@@ -70,7 +81,7 @@ export default function WelcomePage() {
         href="#welcome-main"
         className="sr-only focus:not-sr-only focus:inline-flex focus:min-h-11 focus:items-center"
       >
-        Перейти к содержимому
+        {localT('skip')}
       </a>
       <header className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 py-4">
         <Link to={routes.welcome} className={sectionLink}>
@@ -78,27 +89,28 @@ export default function WelcomePage() {
         </Link>
         <nav
           className="order-last flex w-full flex-wrap gap-1 sm:order-none sm:w-auto"
-          aria-label="На странице"
+          aria-label={localT('pageNav')}
         >
           <a className={sectionLink} href="#features">
-            Возможности
+            {localT('features')}
           </a>
           <a className={sectionLink} href="#install">
-            Установка
+            {localT('install')}
           </a>
           <a className={sectionLink} href="#questions">
-            Вопросы
+            {localT('questions')}
           </a>
         </nav>
-        <div className="flex items-center gap-1">
+        <div className="flex flex-wrap items-center gap-1">
+          <LanguagePicker />
           <IconButton
-            aria-label={dark ? 'Включить светлую тему' : 'Включить тёмную тему'}
+            aria-label={dark ? localT('lightMode') : localT('darkMode')}
             onClick={() => setMode(dark ? 'light' : 'dark')}
           >
             <Icon name={dark ? 'sun' : 'moon'} />
           </IconButton>
           <ButtonLink to={routes.login} variant="outline">
-            Войти
+            {localT('signIn')}
           </ButtonLink>
         </div>
       </header>
@@ -118,14 +130,12 @@ export default function WelcomePage() {
               id="welcome-heading"
               className="max-w-[22ch] text-h1 font-semibold wrap-anywhere"
             >
-              Поли — помощник студента Московского Политеха
+              {localT('headline')}
             </h1>
-            <p className="max-w-[44ch] text-foreground">
-              Проверяй расписание, планируй дедлайны и находи информацию об
-              учёбе в одном приложении.
-            </p>
+            <p className="max-w-[44ch] text-foreground">{localT('intro')}</p>
             <ButtonLink to={routes.register}>
-              Создать аккаунт <Icon name="arrow" />
+              {localT('register')}
+              <Icon name="arrow" />
             </ButtonLink>
           </div>
           <div className="grid min-w-0 justify-items-center rounded-xl bg-surface px-2 py-2 sm:py-5">
@@ -142,10 +152,10 @@ export default function WelcomePage() {
             id="features-heading"
             className="text-h2 font-semibold wrap-anywhere"
           >
-            Возможности
+            {localT('features')}
           </h2>
           <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {features.map(({ icon, title, body }) => (
+            {welcomeFeatures().map(({ icon, title, body }) => (
               <li key={title}>
                 <Card className="h-full">
                   <span className="mb-2 inline-grid size-10 place-items-center rounded-lg bg-accent text-accent-foreground">
@@ -166,18 +176,18 @@ export default function WelcomePage() {
             id="preview-heading"
             className="text-h2 font-semibold wrap-anywhere"
           >
-            Поли на смартфоне
+            {localT('mobile')}
           </h2>
           <div className="grid min-w-0 grid-cols-1 justify-items-center gap-4 sm:grid-cols-2">
             {[
               {
-                title: 'Расписание на день',
+                title: localT('day'),
                 asset: scheduleScreens[resolved],
                 width: 358,
                 height: 575,
               },
               {
-                title: 'Ответ с таблицей и ссылкой',
+                title: localT('tableAnswer'),
                 asset: chatScreens[resolved],
                 width: 390,
                 height: 900,
@@ -214,11 +224,10 @@ export default function WelcomePage() {
                 id="install-heading"
                 className="text-h2 font-semibold wrap-anywhere"
               >
-                Добавь Поли на главный экран
+                {localT('installHeading')}
               </h2>
               <p className="mt-1 text-sm text-foreground">
-                Приложение открывается отдельно от вкладок браузера после
-                установки.
+                {localT('installDescription')}
               </p>
             </div>
             <InstallEntry placement="settings" />
@@ -234,21 +243,12 @@ export default function WelcomePage() {
             id="questions-heading"
             className="text-h2 font-semibold wrap-anywhere"
           >
-            Частые вопросы
+            {localT('faq')}
           </h2>
           {[
-            [
-              'Кому доступна Поли?',
-              'Поли — учебный прототип для студентов Московского Политеха. После регистрации выбери свою группу.',
-            ],
-            [
-              'Почему расписание иногда пустое?',
-              'Поли показывает занятие только при наличии опубликованного расписания для твоей группы. На странице пар есть ссылка на официальный источник.',
-            ],
-            [
-              'Можно пользоваться без интернета?',
-              'После загрузки доступна оболочка приложения. Актуальное расписание, синхронизация задач и ответы ИИ требуют сети.',
-            ],
+            [localT('accessQ'), localT('accessA')],
+            [localT('scheduleQ'), localT('scheduleA')],
+            [localT('offlineQ'), localT('offlineA')],
           ].map(([question, answer]) => (
             <details
               key={question}
@@ -271,29 +271,24 @@ export default function WelcomePage() {
             id="privacy-heading"
             className="text-h2 font-semibold wrap-anywhere"
           >
-            Конфиденциальность
+            {localT('privacy')}
           </h2>
-          <p>
-            Профиль, задачи и история чатов доступны внутри аккаунта. Для ответа
-            в чате GigaChat получает вопрос и ограниченный контекст. Голосовой
-            ввод использует распознавание браузера после явного нажатия
-            микрофона.
-          </p>
-          <p className="text-sm text-muted-foreground">
-            Это описание работы учебного прототипа. Дополнительные сведения
-            доступны в настройках аккаунта.
-          </p>
+          <p>{localT('privacyA')}</p>
+          <p className="text-sm text-muted-foreground">{localT('privacyB')}</p>
         </section>
       </main>
       <footer className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 border-t border-border pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
         <p className="text-sm text-muted-foreground">
-          Poly Assistant · Проект студентов Московского Политеха
+          {localT('studentProject')}
         </p>
+        <Link className={sectionLink} to={routes.international}>
+          {t('support')}
+        </Link>
         <a
           className={sectionLink}
           href="mailto:javohir.dev.19@gmail.com?subject=Poly%20Assistant"
         >
-          Обратная связь
+          {localT('feedback')}
         </a>
       </footer>
     </div>

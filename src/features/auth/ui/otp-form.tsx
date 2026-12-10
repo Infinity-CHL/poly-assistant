@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import { useBlockAppUpdate } from '@/shared/lib/update-safety'
 import {
   useEffect,
@@ -31,6 +32,7 @@ export function OtpForm({
   resendAfter: number
   onEditEmail: () => void
 }) {
+  const { t: localT } = useTranslation('auth')
   const auth = useAuth()
   const id = useId()
   const input = useRef<HTMLInputElement>(null)
@@ -105,7 +107,7 @@ export function OtpForm({
       else await auth.requestReset(email)
       setDigits('')
       setCaret(0)
-      setNotice('Если новый код можно отправить, он придёт на этот email.')
+      setNotice(localT('codeNotice'))
       setReaction('success')
     } catch (problem) {
       setError(authMessage(problem))
@@ -123,7 +125,9 @@ export function OtpForm({
         tabIndex={-1}
         className="text-h2 font-semibold tracking-tight"
       >
-        {purpose === 'signup' ? 'Подтвердите email' : 'Восстановление доступа'}
+        {purpose === 'signup'
+          ? localT('verifyEmailTitle')
+          : localT('forgotTitle')}
       </h1>
       <p
         id={id + '-help'}
@@ -138,7 +142,7 @@ export function OtpForm({
         onSubmit={(event) => void verify(event)}
       >
         <label className="sr-only" htmlFor={id}>
-          Код из письма
+          {localT('emailCode')}
         </label>
         <div className="relative grid grid-cols-6 gap-1 rounded-lg sm:gap-2">
           {Array.from({ length: codeLength }, (_, index) => (
@@ -216,7 +220,7 @@ export function OtpForm({
           loading={pending === 'verify'}
           disabled={digits.length !== codeLength || pending === 'resend'}
         >
-          {purpose === 'signup' ? 'Подтвердить email' : 'Подтвердить код'}
+          {purpose === 'signup' ? localT('verifyEmail') : localT('verifyCode')}
         </Button>
       </form>
       <div className="flex flex-wrap items-center gap-x-2">
@@ -226,7 +230,7 @@ export function OtpForm({
           onClick={onEditEmail}
           disabled={Boolean(pending)}
         >
-          Изменить email
+          {localT('editEmail')}
         </Button>
         <Button
           variant="ghost"
@@ -235,9 +239,7 @@ export function OtpForm({
           disabled={Boolean(seconds) || pending === 'verify'}
           loading={pending === 'resend'}
         >
-          {seconds
-            ? 'Новый код через ' + seconds + ' с'
-            : 'Отправить код ещё раз'}
+          {seconds ? 'Новый код через ' + seconds + ' с' : localT('resendCode')}
         </Button>
       </div>
     </section>

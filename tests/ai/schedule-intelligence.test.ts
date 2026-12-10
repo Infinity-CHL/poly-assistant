@@ -19,6 +19,7 @@ const coverage = [
     period_start: '2026-11-29',
     period_end: '2026-12-06',
     last_synced_at: '2026-11-27T00:00:00Z',
+    last_changed_at: '2026-11-26T00:00:00Z',
   },
 ]
 const lesson = (

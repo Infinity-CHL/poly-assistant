@@ -8,7 +8,10 @@ test('settings preserve legacy links, values and keyboard back navigation', asyn
   await qa.useSession()
   await page.goto('/more')
   const main = page.getByRole('main')
-  await expect(main.getByRole('link')).toHaveCount(7)
+  await expect(main.getByRole('link')).toHaveCount(8)
+  await expect(
+    main.getByRole('link', { name: 'Помощь иностранным студентам' }),
+  ).toHaveAttribute('href', '/more/international')
   await main.getByRole('link', { name: 'Настройки' }).press('Enter')
   await main
     .getByRole('link', { name: /Специальные возможности/ })

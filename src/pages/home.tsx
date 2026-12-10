@@ -1,3 +1,6 @@
+import { useLanguage } from '@/shared/i18n'
+import { winterActive } from '@/shared/theme/winter-season'
+import { ProfileBadge } from '@/entities/achievement'
 import type { ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
 import {
@@ -69,7 +72,9 @@ export default function HomePage() {
   const name = normalizeProfileName(profile?.display_name ?? '')
   const navigate = useNavigate()
   const { draft, setDraft } = useAssistantChat()
-  const voiceEnabled = useTheme().preferences.voice
+  const { preferences } = useTheme()
+  const { language } = useLanguage()
+  const voiceEnabled = preferences.voice
   const voice = useVoiceInput({
     value: draft,
     onChange: setDraft,
@@ -93,6 +98,7 @@ export default function HomePage() {
   })
   const now = new Date(useMinuteClock())
   const day = moscowDay(now)
+  const winter = winterActive(now, preferences.winter)
   const selection = { groupId, subgroupId: profile?.subgroup_id ?? undefined }
   const todaysLessons = useQuery({
     ...scheduleQueries.day(id, selection, day),
@@ -126,6 +132,7 @@ export default function HomePage() {
           <h1 className="text-display font-semibold tracking-tight wrap-anywhere">
             {greetStudent(now)}
             {name ? ', ' + name : ''}
+            <ProfileBadge owner={user?.id} />
           </h1>
           <div className="mt-3">
             <Badge tone="brand" className="max-w-full wrap-anywhere">
@@ -141,16 +148,33 @@ export default function HomePage() {
               )}
             </Badge>
           </div>
+          {winter && (
+            <p
+              className="mt-2 text-sm font-medium text-accent-foreground"
+              data-winter-greeting
+            >
+              {language === 'en' ? 'Happy holidays!' : 'Счастливых праздников!'}
+            </p>
+          )}
         </div>
-        <PolyPersona
-          star
-          greet
-          motion="calm"
-          size={112}
-          className="w-[min(5rem,26vw)] shrink-0 sm:w-28"
-        />
+        <div
+          className="relative isolate w-[min(5rem,26vw)] shrink-0 sm:w-28"
+          data-winter-scene={winter || undefined}
+        >
+          <PolyPersona
+            star
+            greet
+            motion="calm"
+            size={112}
+            winter={winter}
+            className="relative w-full"
+          />
+        </div>
       </header>
-      <section className="rounded-xl bg-assistant-surface px-4 py-6 sm:px-8 lg:px-10">
+      <section
+        data-winter-cap
+        className="rounded-xl bg-assistant-surface px-4 py-6 sm:px-8 lg:px-10"
+      >
         <div className="min-w-0 max-w-lg">
           <h2 className="text-h1 font-semibold tracking-tight">
             {brand.assistantName} рядом
@@ -405,6 +429,7 @@ export default function HomePage() {
             <li key={to} className="min-w-0">
               <Link
                 to={to}
+                data-winter-cap
                 className="flex min-h-18 items-center gap-3 rounded-lg border border-border bg-surface p-3 transition-colors hover:bg-muted sm:min-h-32 sm:flex-col sm:items-start"
               >
                 <span
@@ -456,6 +481,7 @@ function StatusLink({
   return (
     <Link
       to={to}
+      data-winter-cap
       className="grid min-h-16 gap-1 rounded-lg border border-border bg-surface px-3 py-2 hover:bg-muted"
     >
       <span className="text-sm text-muted-foreground">{title}</span>

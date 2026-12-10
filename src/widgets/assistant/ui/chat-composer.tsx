@@ -112,6 +112,7 @@ export function ChatComposer({
       </div>
       <div
         ref={inputRow}
+        data-winter-cap
         className="a11y-field flex min-w-0 items-end gap-1 rounded-xl border border-control-border bg-surface p-1.5 sm:p-2"
       >
         <label htmlFor="assistant-message" className="sr-only">

@@ -120,7 +120,7 @@ export function createScheduleReader(client: Client, signal?: AbortSignal) {
     async coverageRange(groupId: string, start: string, end: string, mode?: ScheduleMode) {
       const query = client
         .from('schedule_sync_scopes')
-        .select('period_start,period_end,last_synced_at')
+        .select('period_start,period_end,last_synced_at,last_changed_at')
         .eq('group_id', groupId)
         .lt('period_start', end)
         .gt('period_end', start)

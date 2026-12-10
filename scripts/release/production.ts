@@ -1,6 +1,11 @@
-import { appendFileSync } from 'node:fs'
+import { appendFileSync, readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { setTimeout as delay } from 'node:timers/promises'
+import {
+  productionAccessIssue,
+  readAssistantAccess,
+} from '../../server/ai/access.ts'
 import { checkArtifacts } from './artifact-check.ts'
 import {
   backendChanged,
@@ -315,14 +320,22 @@ async function main() {
         envVar.value,
       ]),
     )
+    const accessEnv = Object.fromEntries(direct)
+    const access = readAssistantAccess(accessEnv)
+    const owner = direct.get('ASSISTANT_OWNER_ID')
     if (
-      direct.get('ASSISTANT_ACCESS_MODE') !== 'owner' ||
-      !direct.get('ASSISTANT_OWNER_ID') ||
-      direct.get('SCHEDULE_DYNAMIC_IMPORT_ENABLED') !== 'false' ||
+      !direct.has('ASSISTANT_ACCESS_MODE') ||
+      (access.mode !== 'owner' && access.mode !== 'authenticated') ||
+      !owner ||
+      productionAccessIssue(access, owner, accessEnv) !== null ||
+      direct.get('SCHEDULE_DYNAMIC_IMPORT_ENABLED') !==
+        String(env.VITE_SCHEDULE_DYNAMIC_IMPORT_ENABLED === 'true') ||
+      (env.VITE_SCHEDULE_DYNAMIC_IMPORT_ENABLED === 'true' &&
+        !direct.get('SCHEDULE_DATABASE_URL')) ||
       direct.get('SCHEDULE_AUTO_SYNC_ENABLED') !== 'false'
     )
       throw new Error(
-        'Render must explicitly keep owner mode and both schedule imports disabled',
+        'Render must use an explicitly enabled assistant access mode, match the approved dynamic import flag and keep its periodic cycle disabled',
       )
   }
 
@@ -419,6 +432,12 @@ async function main() {
                 VITE_STAFF_CONSOLE_ENABLED: String(
                   env.VITE_STAFF_CONSOLE_ENABLED === 'true',
                 ),
+                VITE_SCHEDULE_DYNAMIC_IMPORT_ENABLED: String(
+                  env.VITE_SCHEDULE_DYNAMIC_IMPORT_ENABLED === 'true',
+                ),
+                VITE_PIONEER_ENABLED: String(
+                  env.VITE_PIONEER_ENABLED === 'true',
+                ),
               },
               180_000,
             )
@@ -428,6 +447,22 @@ async function main() {
               marker,
               (dist) => {
                 checkArtifacts(dist, env)
+                const assets = join(dist, 'assets')
+                const files = readdirSync(assets).filter((name) =>
+                  name.endsWith('.js'),
+                )
+                if (!files.some((name) => /^admin-.*\.js$/.test(name))) {
+                  throw new Error('Production build is missing admin module')
+                }
+                if (
+                  !files.some((name) =>
+                    readFileSync(join(assets, name), 'utf8').includes(
+                      'achievement_awards',
+                    ),
+                  )
+                ) {
+                  throw new Error('Production build is missing Pioneer module')
+                }
               },
             )
           },

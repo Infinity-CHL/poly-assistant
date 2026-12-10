@@ -187,6 +187,7 @@ export const initialTables = (): Record<string, Row[]> => ({
       period_start: '2026-11-30',
       period_end: '2026-12-07',
       last_synced_at: timestamp,
+      last_changed_at: timestamp,
     },
     {
       group_id: groupId,
@@ -194,11 +195,13 @@ export const initialTables = (): Record<string, Row[]> => ({
       period_start: '2026-12-10',
       period_end: '2026-12-21',
       last_synced_at: timestamp,
+      last_changed_at: timestamp,
     },
   ],
   buildings: [],
   rooms: [],
   knowledge_documents: [],
+  achievement_awards: [],
   app_releases: [],
   app_release_reads: [],
 })

@@ -29,9 +29,14 @@ export function loadGigaChatConfig(): GigaChatConfig {
   return { authorizationKey, timeoutMs: 20_000 }
 }
 
-function limit(name: string, fallback: number, minimum = 1) {
+function limit(
+  name: string,
+  fallback: number,
+  minimum = 1,
+  maximum = fallback,
+) {
   const value = Number(process.env[name] ?? fallback)
-  if (!Number.isSafeInteger(value) || value < minimum || value > fallback) {
+  if (!Number.isSafeInteger(value) || value < minimum || value > maximum) {
     throw new Error('Некорректный лимит ' + name)
   }
   return value
@@ -94,10 +99,10 @@ export function loadAssistantConfig() {
     secretKey: secretKey?.startsWith('sb_secret_') ? secretKey : undefined,
     dailyLimits: {
       owner: limit('ASSISTANT_DAILY_LIMIT', maxDailyAssistantRequests),
-      team: limit('ASSISTANT_TEAM_DAILY_LIMIT', 30),
-      student: limit('ASSISTANT_STUDENT_DAILY_LIMIT', 10),
+      team: limit('ASSISTANT_TEAM_DAILY_LIMIT', 30, 1, 100),
+      student: limit('ASSISTANT_STUDENT_DAILY_LIMIT', 10, 1, 100),
     },
-    globalDailyLimit: limit('ASSISTANT_GLOBAL_DAILY_LIMIT', 100),
+    globalDailyLimit: limit('ASSISTANT_GLOBAL_DAILY_LIMIT', 100, 1, 1000),
     globalTokenLimit,
     tokenReservation: maxRequestBytes + Math.max(outputTokens, 256) + 4_096,
     maxRequestBytes,

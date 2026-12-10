@@ -23,7 +23,9 @@ for (const width of [320, 360, 390, 430, 768, 1024, 1440]) {
           ['/settings', /История обновлений/],
         ] as const) {
           await page.goto(path)
-          await expect(page.getByText(content).first()).toBeVisible()
+          await expect(
+            page.getByText(content).filter({ visible: true }).first(),
+          ).toBeVisible()
           await expect(page.locator('html')).toHaveAttribute(
             'data-theme',
             theme,

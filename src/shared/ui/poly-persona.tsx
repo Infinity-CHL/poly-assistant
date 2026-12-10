@@ -27,6 +27,7 @@ interface PersonaProps {
   star?: boolean
   settle?: boolean
   gaze?: PersonaGaze
+  winter?: boolean
 }
 
 // The original Persona assets share a single coat. Keep their expressions in separate SVG groups.
@@ -44,6 +45,7 @@ export const PolyPersona = memo(function PolyPersona({
   star = false,
   settle = false,
   gaze,
+  winter = false,
 }: PersonaProps) {
   const motionEnabled = useContext(themeContext)?.motionEnabled ?? true
   const svg = useRef<SVGSVGElement>(null)
@@ -182,6 +184,30 @@ export const PolyPersona = memo(function PolyPersona({
           stroke={'url(#' + edge + ')'}
           strokeWidth="1.25"
         />
+        {winter && (
+          <g data-winter-hat="true">
+            <path
+              d="M27 29C30 17 42 5 56 4c12-1 22 5 35 17L81 24C64 17 44 21 27 29Z"
+              fill="#a82956"
+              stroke="#842047"
+              strokeWidth="1.2"
+            />
+            <path
+              d="M26 26C41 19 63 15 83 19q5 1 4 6l-1 3C65 23 43 27 29 34q-5 1-6-3Z"
+              fill="#fff5f9"
+              stroke="#c9b9de"
+              strokeWidth="1"
+            />
+            <circle cx="92" cy="21" r="7" fill="#fff5f9" stroke="#c9b9de" />
+            <path
+              d="M38 20Q49 8 61 10"
+              fill="none"
+              stroke="#ef9cb6"
+              strokeWidth="3"
+              strokeLinecap="round"
+            />
+          </g>
+        )}
         <g className="persona-face persona-idle">
           <g className="persona-gaze">
             <g className="persona-eye">

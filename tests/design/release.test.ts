@@ -165,9 +165,17 @@ test('migration policy only admits reviewed SQL for the production project', () 
     '20261205170000_group_drafts.sql',
     '20261205180000_staff_operations.sql',
     '20261205190000_knowledge_draft_revisions.sql',
+    '20261205192523_assistant_task_proposal_batch.sql',
+    '20261205201455_poly_pioneer.sql',
+    '20261206133349_assistant_global_quota.sql',
+    '20261206145439_pioneer_congratulations.sql',
+    '20261206162621_profile_badge_selection.sql',
   ])
-  assert.deepEqual(staged.slice(-applied.length), applied)
-  assert.ok(!staged.includes('20261205192523_assistant_task_proposal_batch.sql'))
+  assert.deepEqual(staged.slice(-(applied.length + eligible.length)), [
+    ...applied,
+    ...eligible,
+  ])
+  assert.ok(staged.includes('20261205192523_assistant_task_proposal_batch.sql'))
   const output = (names: string[], project_ref = projectRef) =>
     JSON.stringify({
       dryRun: true,
@@ -198,7 +206,10 @@ test('migration policy only admits reviewed SQL for the production project', () 
     previewMigrations(output([applied[0]!, applied[0]!]), applied),
   )
   assert.throws(() =>
-    previewMigrations(output(['20261205192523_assistant_task_proposal_batch.sql']), eligible),
+    previewMigrations(
+      output(['20261205192523_assistant_task_proposal_batch.sql']),
+      eligible,
+    ),
   )
   assert.throws(() => previewMigrations(output([], 'wrong-project'), eligible))
 })

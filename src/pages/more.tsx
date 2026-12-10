@@ -1,3 +1,5 @@
+import { ProfileBadge } from '@/entities/achievement'
+import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router'
 import { version } from '../../package.json'
@@ -13,6 +15,7 @@ import { ProfileAvatar } from '@/entities/profile'
 import { SettingsGroup, SettingsRow } from '@/shared/ui/settings-menu'
 
 export default function MorePage() {
+  const { t } = useTranslation()
   const { user, profile } = useAuth()
   const userId = user?.id ?? ''
   const groupId = profile?.group_id
@@ -53,6 +56,7 @@ export default function MorePage() {
     <div className="mx-auto grid max-w-3xl gap-5">
       <Link
         to={routes.profile}
+        data-winter-cap
         className="flex min-h-20 min-w-0 items-center gap-3 rounded-xl border border-border bg-surface px-3 py-3 hover:bg-muted sm:px-4"
       >
         <ProfileAvatar
@@ -63,7 +67,10 @@ export default function MorePage() {
         />
         <span className="min-w-0 flex-1">
           <span className="sr-only">Профиль</span>
-          <span className="block font-semibold wrap-anywhere">{name}</span>
+          <span className="block font-semibold wrap-anywhere">
+            {name}
+            <ProfileBadge owner={user?.id} />
+          </span>
           <span className="block text-sm text-muted-foreground wrap-anywhere">
             {groupLabel}
           </span>
@@ -72,6 +79,11 @@ export default function MorePage() {
       </Link>
       <div className="grid min-w-0 items-start gap-5 sm:grid-cols-2">
         <SettingsGroup title="Университет">
+          <SettingsRow
+            to={routes.internationalApp}
+            title={t('support')}
+            icon="info"
+          />
           <SettingsRow
             to={routes.documents}
             title="Документы и справки"

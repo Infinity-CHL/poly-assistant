@@ -1,3 +1,6 @@
+import { i18n } from '@/shared/i18n'
+import { useTranslation } from 'react-i18next'
+import { LanguagePicker } from '@/shared/ui/language-picker'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Navigate, Outlet, useLocation } from 'react-router'
 import { Button } from '@/shared/ui/button'
@@ -34,6 +37,9 @@ function AuthCard({
     signInRoute && cue.state === 'thinking' && auth.isAuthenticated
   return (
     <div className="grid w-full min-w-0 max-w-md gap-3">
+      <div className="justify-self-end">
+        <LanguagePicker dropdown />
+      </div>
       {showPersona && (
         <div>
           <PolyPersona
@@ -62,23 +68,26 @@ function AuthCard({
   )
 }
 
-const authTitles: Record<string, string> = {
-  [routes.login]: 'Вход',
-  [routes.register]: 'Регистрация',
-  [routes.forgotPassword]: 'Восстановление пароля',
-  [routes.resetPassword]: 'Новый пароль',
-  [routes.authCallback]: 'Подтверждение аккаунта',
-  [routes.onboarding]: 'Настройка профиля',
+function authTitles(): Record<string, string> {
+  return {
+    [routes.login]: i18n.t('loginTitle', { ns: 'auth' }),
+    [routes.register]: i18n.t('registerTitle', { ns: 'auth' }),
+    [routes.forgotPassword]: i18n.t('passwordRecovery', { ns: 'auth' }),
+    [routes.resetPassword]: i18n.t('newPassword', { ns: 'auth' }),
+    [routes.authCallback]: i18n.t('verifyAccount', { ns: 'auth' }),
+    [routes.onboarding]: i18n.t('profileSetup', { ns: 'auth' }),
+  }
 }
 
 export function AuthLayout({ beforeEntry }: { beforeEntry?: ReactNode }) {
+  const { t: localT } = useTranslation('auth')
   const { pathname } = useLocation()
   useEffect(() => {
     document.title =
-      (authTitles[pathname] ?? 'Страница не найдена') +
+      (authTitles()[pathname] ?? localT('missingPage')) +
       ' · ' +
       brand.displayName
-  }, [pathname])
+  }, [pathname, localT])
   return (
     <main className="auth-layout grid place-items-center">
       <AuthCard key={pathname} pathname={pathname} beforeEntry={beforeEntry} />
@@ -87,6 +96,7 @@ export function AuthLayout({ beforeEntry }: { beforeEntry?: ReactNode }) {
 }
 
 function Guard({ mode }: { mode: 'private' | 'public' | 'onboarding' }) {
+  const { t: localT } = useTranslation('auth')
   const auth = useAuth()
   const location = useLocation()
   const next = safeDestination(new URLSearchParams(location.search).get('next'))
@@ -112,7 +122,10 @@ function Guard({ mode }: { mode: 'private' | 'public' | 'onboarding' }) {
         <StatusContainer className={statusClass}>
           {mode === 'private' && location.pathname === routes.profile ? (
             <Card className="w-full max-w-lg">
-              <SkeletonStatus label="Загружаем профиль…" className="space-y-4">
+              <SkeletonStatus
+                label={localT('loadingProfile')}
+                className="space-y-4"
+              >
                 <div className="flex items-center gap-3">
                   <Skeleton className="size-12 shrink-0 rounded-full" />
                   <div className="w-full space-y-2">
@@ -125,7 +138,7 @@ function Guard({ mode }: { mode: 'private' | 'public' | 'onboarding' }) {
               </SkeletonStatus>
             </Card>
           ) : (
-            <LoadingState label="Проверяем доступ…" />
+            <LoadingState label={localT('checkingAccess')} />
           )}
         </StatusContainer>
       )
@@ -134,14 +147,14 @@ function Guard({ mode }: { mode: 'private' | 'public' | 'onboarding' }) {
         <StatusContainer className={statusClass}>
           <div className="w-full max-w-md space-y-3">
             <ErrorState
-              message="Не удалось загрузить профиль."
+              message={localT('profileFailed')}
               retry={() => void auth.refreshProfile()}
             />
             <Button
               variant="outline"
               onClick={() => void auth.signOut().catch(() => undefined)}
             >
-              Выйти
+              {localT('signOut')}
             </Button>
           </div>
         </StatusContainer>
@@ -179,15 +192,16 @@ export function OnboardingGuard() {
 }
 
 export function RoleGuard({ allowed }: { allowed: readonly StudentRole[] }) {
+  const { t: localT } = useTranslation('auth')
   const auth = useAuth()
   if (auth.isLoading || auth.isProfileLoading)
-    return <p role="status">Проверяем доступ…</p>
+    return <p role="status">{localT('checkingAccess')}</p>
   if (!auth.isAuthenticated || auth.recovery)
     return <Navigate replace to={routes.login} />
   // There is currently no server-assigned elevated role in the schema.
   return auth.profile && allowed.includes('student') ? (
     <Outlet />
   ) : (
-    <p role="alert">Доступ запрещён.</p>
+    <p role="alert">{localT('forbidden')}</p>
   )
 }

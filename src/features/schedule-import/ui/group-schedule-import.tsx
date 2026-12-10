@@ -1,3 +1,4 @@
+import { useLanguage } from '@/shared/i18n'
 import { useRef } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { assistantApiOrigin } from '@/shared/config/assistant-api'
@@ -17,11 +18,12 @@ const statuses = new Set([
   'unavailable',
   'missing',
 ])
-const syncDate = new Intl.DateTimeFormat('ru-RU', {
-  timeZone: 'Europe/Moscow',
-  dateStyle: 'short',
-  timeStyle: 'short',
-})
+const syncDateFormat = (locale: string) =>
+  new Intl.DateTimeFormat(locale, {
+    timeZone: 'Europe/Moscow',
+    dateStyle: 'short',
+    timeStyle: 'short',
+  })
 const captions = { regular: 'Обычное расписание', session: 'Расписание сессии' }
 const messages = {
   loading: 'загружается',
@@ -41,6 +43,9 @@ function isModeStatus(value: unknown): value is ScheduleModeStatus {
     (!('syncedAt' in value) ||
       (typeof value.syncedAt === 'string' &&
         Number.isFinite(Date.parse(value.syncedAt)))) &&
+    (!('changedAt' in value) ||
+      (typeof value.changedAt === 'string' &&
+        Number.isFinite(Date.parse(value.changedAt)))) &&
     (!('sourceUnavailable' in value) ||
       typeof value.sourceUnavailable === 'boolean'),
   )
@@ -102,6 +107,8 @@ export function GroupScheduleImport({
   visible: boolean
   showSourceLinks?: boolean
 }) {
+  const { language, locale } = useLanguage()
+  const syncDate = syncDateFormat(locale)
   const scope = viewer + ':' + groupId
   const manual = useRef<string | null>(null)
   const key = ['schedule-import', viewer, groupId] as const
@@ -150,8 +157,7 @@ export function GroupScheduleImport({
     },
   })
 
-  if (!visible || !viewer || !groupId || !token || query.data === null)
-    return null
+  if (!visible || !viewer || !groupId || !token) return null
   const data = query.data
   const checking =
     query.isFetching ||
@@ -166,7 +172,9 @@ export function GroupScheduleImport({
     Boolean(
       query.data &&
       scheduleImportModes.some(
-        (mode) => query.data?.[mode].status !== 'available',
+        (mode) =>
+          query.data?.[mode].status !== 'available' ||
+          query.data?.[mode].sourceUnavailable,
       ),
     )
 
@@ -176,6 +184,26 @@ export function GroupScheduleImport({
       className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-border bg-surface px-3 py-2 text-sm text-muted-foreground"
     >
       <div role="status" className="min-w-0 flex-1">
+        {query.data === null && (
+          <p>
+            Автоматическая загрузка пока недоступна.{' '}
+            <a className="underline" href={universityLinks.schedule}>
+              Проверить расписание на сайте университета
+            </a>
+            .
+          </p>
+        )}
+        {data &&
+          scheduleImportModes.some(
+            (mode) =>
+              ['unavailable', 'missing', 'stale'].includes(data[mode].status) ||
+              data[mode].sourceUnavailable,
+          ) && (
+            <p>
+              Отсутствие свежих данных не означает, что занятий нет. Проверь
+              официальное расписание.
+            </p>
+          )}
         {!query.data && query.isFetching && <p>Загружаем расписание группы…</p>}
         {query.isError && (
           <p>
@@ -192,17 +220,28 @@ export function GroupScheduleImport({
         )}
         {data &&
           scheduleImportModes.map((mode) => {
-            const { status, syncedAt, sourceUnavailable } = data[mode]
+            const { status, syncedAt, changedAt, sourceUnavailable } =
+              data[mode]
             return (
               <p key={mode}>
                 {captions[mode]} · {messages[status]}
                 {sourceUnavailable && status !== 'unavailable'
                   ? ', источник недоступен'
                   : ''}
+                {changedAt && (
+                  <span>
+                    {' '}
+                    · {language === 'en' ? 'updated' : 'обновлено'}{' '}
+                    {syncDate.format(new Date(changedAt))}{' '}
+                    {language === 'en' ? 'MSK' : 'МСК'}
+                  </span>
+                )}
                 {syncedAt && (
                   <span>
                     {' '}
-                    · обновлено {syncDate.format(new Date(syncedAt))} МСК
+                    · {language === 'en' ? 'checked' : 'проверено'}{' '}
+                    {syncDate.format(new Date(syncedAt))}{' '}
+                    {language === 'en' ? 'MSK' : 'МСК'}
                   </span>
                 )}
                 {showSourceLinks &&
@@ -225,7 +264,7 @@ export function GroupScheduleImport({
             )
           })}
       </div>
-      {retry && (
+      {(retry || data) && (
         <Button
           variant="outline"
           disabled={checking && !query.isError}
@@ -234,7 +273,7 @@ export function GroupScheduleImport({
             void query.refetch()
           }}
         >
-          Повторить загрузку
+          {retry ? 'Повторить загрузку' : 'Проверить обновления'}
         </Button>
       )}
     </aside>

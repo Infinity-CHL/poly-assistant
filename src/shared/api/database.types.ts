@@ -14,6 +14,19 @@ export type Database = {
   }
   public: {
     Tables: {
+      achievement_awards: {
+        Row: {
+          edition_id: string
+          serial: number
+          owner_id: string | null
+          awarded_at: string
+          celebrated_at: string | null
+          displayed: boolean
+        }
+        Insert: never
+        Update: never
+        Relationships: []
+      }
       app_releases: {
         Row: { version: string; sha: string; title: string; summary: string; notes: Json; beta: boolean; published_at: string }
         Insert: { version: string; sha: string; title: string; summary: string; notes: Json; beta?: boolean; published_at?: string }
@@ -1139,6 +1152,9 @@ export type Database = {
       }
     }
     Functions: {
+      select_profile_badge: { Args: { p_edition: string | null }; Returns: boolean }
+      acknowledge_poly_pioneer: { Args: never; Returns: boolean }
+      get_pioneer_stats: { Args: never; Returns: Json }
       get_admin_dashboard: {
         Args: { p_query: string; p_role: string; p_page: number }
         Returns: Json

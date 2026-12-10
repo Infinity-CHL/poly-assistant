@@ -83,8 +83,12 @@ test('Sunday exam and lesson appear in the week and a failure preserves the last
   await expect(main.getByText('Воскресный экзамен')).toBeVisible()
   const status = main.getByRole('status', { name: 'Статус расписания' })
   await expect(status).toContainText('Данные устарели')
-  const checkedAt = await status.locator('time').getAttribute('datetime')
+  const checkedTime = status.getByText(/^Проверено /).locator('time')
+  const changedTime = status.getByText(/^Обновлено /).locator('time')
+  const checkedAt = await checkedTime.getAttribute('datetime')
+  const changedAt = await changedTime.getAttribute('datetime')
   expect(checkedAt).toBeTruthy()
+  expect(changedAt).toBeTruthy()
 
   await qa.state({ failedSchedule: true })
   await page.clock.fastForward(31_000)
@@ -97,7 +101,8 @@ test('Sunday exam and lesson appear in the week and a failure preserves the last
     'Связь с сервером прервалась',
   )
   await expect(main.getByText('Воскресный экзамен')).toBeVisible()
-  await expect(status.locator('time')).toHaveAttribute('datetime', checkedAt!)
+  await expect(checkedTime).toHaveAttribute('datetime', checkedAt!)
+  await expect(changedTime).toHaveAttribute('datetime', changedAt!)
   await expect(
     main.getByRole('link', { name: 'Официальное расписание' }),
   ).toHaveAttribute('href', 'https://rasp.dmami.ru/')

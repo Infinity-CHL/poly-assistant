@@ -244,6 +244,7 @@ async function rest(
     'chats',
     'chat_messages',
     'app_release_reads',
+    'achievement_awards',
   ]
   if (privateTables.includes(table) && !owner) {
     unauthorized(response)

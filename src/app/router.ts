@@ -14,6 +14,10 @@ import {
 export const router = createBrowserRouter([
   { path: routes.welcome, Component: lazy(() => import('@/pages/welcome')) },
   {
+    path: routes.international,
+    Component: lazy(() => import('@/pages/international')),
+  },
+  {
     Component: () =>
       createElement(AuthLayout, {
         beforeEntry: createElement(PreAuthInstallOffer),
@@ -79,6 +83,10 @@ export const router = createBrowserRouter([
       {
         Component: AppLayout,
         children: [
+          {
+            path: routes.internationalApp,
+            Component: lazy(() => import('@/pages/international')),
+          },
           { path: routes.home, Component: lazy(() => import('@/pages/home')) },
           {
             path: routes.assistant,
