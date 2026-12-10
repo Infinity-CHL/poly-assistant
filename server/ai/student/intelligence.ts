@@ -91,6 +91,11 @@ export function createStudentIntelligence(
         ? followUp.campus
         : undefined
       : campusIntent(text)
+    // A room code is resolved from the verified directory, not model output.
+    if (campus?.roomLookup) {
+      signal.throwIfAborted()
+      return campusAnswer(campus)
+    }
     const task = followUp
       ? 'task' in followUp
         ? followUp.task
