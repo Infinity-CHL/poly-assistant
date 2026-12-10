@@ -64,6 +64,7 @@ test('распознавание по нажатию заменяет проме
   session.start()
   assert.equal(instance.lang, 'ru-RU')
   assert.equal(instance.interimResults, true)
+  assert.equal(instance.continuous, true)
   assert.deepEqual(state.at(-1), { phase: 'requesting' })
   instance.onstart?.()
   instance.onresult?.(result(['расп', false]))
@@ -71,6 +72,7 @@ test('распознавание по нажатию заменяет проме
   instance.onresult?.(result(['расписание', true], ['зав', false]))
   instance.onresult?.(result(['расписание', true], ['завтра', true]))
   instance.onresult?.(result(['расписание', true], ['завтра', true]))
+  session.stop()
   instance.onend?.()
   assert.deepEqual(transcripts, [
     'расп',
@@ -89,7 +91,7 @@ test('распознавание по нажатию заменяет проме
   assert.equal(appendDictation('12345', 'добавка', 5), '12345')
   assert.deepEqual(
     state.map((next) => next.phase),
-    ['requesting', 'listening', 'done'],
+    ['requesting', 'listening', 'finishing', 'done'],
   )
 })
 
@@ -158,4 +160,88 @@ test('поддержка проверяется по стандартному и
     Fallback,
   )
   assert.equal(getSpeechRecognition({}), undefined)
+})
+
+
+test('dictation resumes after browser end and silence without duplicating final text', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const instances: MockRecognition[] = []
+  const states: VoiceState[] = []
+  const transcripts: string[] = []
+  class Restartable extends MockRecognition {
+    constructor() {
+      super()
+      instances.push(this)
+    }
+  }
+  const session = createVoiceSession(Restartable, (state) => states.push(state), (text) => transcripts.push(text), 'en-US')
+  session.start()
+  const first = instances[0]!
+  assert.equal(first.lang, 'en-US')
+  first.onstart?.()
+  first.onresult?.(result(['my first sentence', true], ['partial', false]))
+  const late = first.onresult
+  first.onend?.()
+  assert.equal(states.at(-1)?.phase, 'reconnecting')
+  assert.equal(transcripts.at(-1), 'my first sentence')
+  late?.(result(['late event', true]))
+  t.mock.timers.tick(250)
+  const second = instances[1]!
+  assert.equal(second.continuous, true)
+  second.onstart?.()
+  second.onerror?.({ error: 'no-speech' })
+  assert.equal(states.at(-1)?.phase, 'reconnecting')
+  t.mock.timers.tick(500)
+  const third = instances[2]!
+  third.onstart?.()
+  third.onresult?.(result(['after a pause', true]))
+  session.stop()
+  third.onend?.()
+  assert.equal(transcripts.at(-1), 'my first sentence after a pause')
+  assert.equal(states.at(-1)?.phase, 'done')
+  t.mock.timers.tick(30_000)
+  assert.equal(instances.length, 3)
+})
+
+test('stop and cancel during reconnection prevent a new microphone session', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const { instance, session, state, transcripts } = mockSession()
+  session.start()
+  instance.onstart?.()
+  instance.onresult?.(result(['saved text', true]))
+  instance.onend?.()
+  session.stop()
+  assert.equal(state.at(-1)?.phase, 'done')
+  assert.equal(transcripts.at(-1), 'saved text')
+  t.mock.timers.tick(5_000)
+  assert.equal(instance.starts, 1)
+  session.start()
+  instance.onstart?.()
+  instance.onerror?.({ error: 'no-speech' })
+  session.abort()
+  t.mock.timers.tick(30_000)
+  assert.equal(instance.starts, 2)
+})
+
+test('a browser that never starts or repeatedly ends cannot restart indefinitely', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const { instance, session, state } = mockSession()
+  session.start()
+  t.mock.timers.tick(30_000)
+  assert.deepEqual(state.at(-1), { phase: 'error', error: 'unavailable' })
+  session.start()
+  for (let i = 0; i < 12; i++) {
+    instance.onstart?.()
+    instance.onend?.()
+    t.mock.timers.tick(2_000)
+  }
+  assert.deepEqual(state.at(-1), { phase: 'error', error: 'no-speech' })
+  const starts = instance.starts
+  t.mock.timers.tick(60_000)
+  assert.equal(instance.starts, starts)
+})
+
+test('truncation preserves valid Unicode at the composer limit', () => {
+  assert.equal(appendDictation('A', '𐐷', 3), 'A')
+  assert.equal(appendDictation('A', '𐐷', 4), 'A 𐐷')
 })

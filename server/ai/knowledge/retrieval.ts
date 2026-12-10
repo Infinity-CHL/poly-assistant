@@ -30,6 +30,7 @@ function terms(value: string) {
 
 export function knowledgeQuery(value: string) {
   const plain = normalize(value)
+  if (/\b(?:enrol(?:l)?ment certificate|proof of enrol(?:l)?ment)\b/u.test(plain)) return 'справка об обучении статус обучающегося'
   if (
     !/прослушан|дисциплин|социальн|вызов/u.test(plain) &&
     /справк.*(?:учеб|обуч|работ|университет)|(?:подтвер|доказ).*(?:студент|обуч)/u.test(

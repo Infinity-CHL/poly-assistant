@@ -16,13 +16,13 @@ const writeTasks =
 const send =
   /(?:^|[^\p{L}])(?:отправь|подай|закажи|оформи|напомни|поставь|запланируй)\s+(?:.{0,40}?\s)?(?:уведомлени\p{L}*|напоминани\p{L}*|заявлени\p{L}*|справк\p{L}*|сообщени\p{L}*)(?=$|[^\p{L}])/u
 
-export function unsupportedExternalAction(query: string) {
+export function unsupportedExternalAction(query: string, language: 'ru' | 'en' = 'ru') {
   const text = query.normalize('NFKC').toLocaleLowerCase('ru').trim()
   if (!/^(?:а\s+)?как\s+/u.test(text) && send.test(text))
-    return 'Я могу подсказать порядок действий. Отправка заявлений, заказ справок и настройка напоминаний через чат пока недоступны.'
+    return (language === 'en' ? "I can explain the process. Submitting applications, ordering certificates and setting reminders are unavailable in chat." : 'Я могу подсказать порядок действий. Отправка заявлений, заказ справок и настройка напоминаний через чат пока недоступны.')
 }
 
-export function unsupportedAction(query: string) {
+export function unsupportedAction(query: string, language: 'ru' | 'en' = 'ru') {
   const text = query.normalize('NFKC').toLocaleLowerCase('ru')
   if (
     /^(?:а\s+)?как\s+/u.test(text.trim()) &&
@@ -30,8 +30,8 @@ export function unsupportedAction(query: string) {
   )
     return undefined
   if (writeTasks.test(text))
-    return 'Через чат можно посмотреть задачи. Чтобы добавить или изменить их, открой раздел «Задачи».'
-  return unsupportedExternalAction(query)
+    return (language === 'en' ? "You can view your tasks here. Open Tasks to add or edit them." : 'Через чат можно посмотреть задачи. Чтобы добавить или изменить их, открой раздел «Задачи».')
+  return unsupportedExternalAction(query, language)
 }
 
 export function readTaskActionRequest(input: unknown): TaskActionRequest {
@@ -73,6 +73,7 @@ export function readTurn(input: unknown, maxChars: number): TurnRequest {
     userMessageId: rawMessage,
     attemptId: rawAttempt,
     text: rawText,
+    language,
   } = object(input)
   const [chatId, userMessageId, attemptId] = [
     rawChat,
@@ -83,7 +84,7 @@ export function readTurn(input: unknown, maxChars: number): TurnRequest {
   if (
     Object.keys(input).some(
       (key) =>
-        !['chatId', 'newChat', 'userMessageId', 'attemptId', 'text'].includes(
+        !['chatId', 'newChat', 'userMessageId', 'attemptId', 'text', 'language'].includes(
           key,
         ),
     ) ||
@@ -92,7 +93,8 @@ export function readTurn(input: unknown, maxChars: number): TurnRequest {
     !attemptId ||
     typeof newChat !== 'boolean' ||
     (newChat && !text) ||
-    text === null
+    text === null ||
+    (language !== undefined && language !== 'ru' && language !== 'en')
   )
     throw new ChatError('invalid_request')
   return {
@@ -101,6 +103,7 @@ export function readTurn(input: unknown, maxChars: number): TurnRequest {
     userMessageId,
     attemptId,
     text,
+    ...(language === 'ru' || language === 'en' ? { language } : {}),
   }
 }
 

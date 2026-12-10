@@ -3,6 +3,7 @@ import { initReactI18next, useTranslation } from 'react-i18next'
 import { achievements } from './achievements'
 import { auth } from './auth'
 import { welcome } from './welcome'
+import { releaseUi } from './release-ui'
 import { common } from './common'
 import { international } from './international'
 import {
@@ -24,6 +25,7 @@ export {
 export const resources = {
   ru: {
     common: common.ru,
+    releaseUi: releaseUi.ru,
     achievements: achievements.ru,
     auth: auth.ru,
     international: international.ru,
@@ -31,6 +33,7 @@ export const resources = {
   },
   en: {
     common: common.en,
+    releaseUi: releaseUi.en,
     achievements: achievements.en,
     auth: auth.en,
     international: international.en,
@@ -51,6 +54,21 @@ function storedLanguage() {
     return globalThis.localStorage?.getItem(languageStorageKey)
   } catch {
     return null
+  }
+}
+
+let languageConfirmedInTab = false
+export function hasLanguagePreference() {
+  return languageConfirmedInTab || isLanguage(storedLanguage())
+}
+
+export async function confirmLanguage(language: Language) {
+  await i18n.changeLanguage(language)
+  languageConfirmedInTab = true
+  try {
+    globalThis.localStorage?.setItem(languageStorageKey, language)
+  } catch {
+    // Keep the explicit selection in memory if storage is blocked.
   }
 }
 

@@ -173,6 +173,7 @@ export default function HomePage() {
           />
         </div>
       </header>
+      <InstallEntry placement="home" />
       <section
         data-winter-cap
         className="rounded-xl bg-assistant-surface px-4 py-6 sm:px-8 lg:px-10"
@@ -457,7 +458,6 @@ export default function HomePage() {
           ))}
         </ul>
       </section>
-      <InstallEntry placement="home" />
     </div>
   )
 }

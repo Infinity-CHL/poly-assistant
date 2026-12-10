@@ -70,7 +70,11 @@ test('starts a dialog, streams an observable partial answer, persists history an
   await expect(send(page)).toBeVisible()
   await page.reload()
   await expect(page.getByText('Первая часть.', { exact: false })).toBeVisible()
-  await page.getByRole('button', { name: 'Диалог Альфы', exact: true }).click()
+  const savedChat = page.getByRole('button', { name: 'Диалог Альфы', exact: true })
+  if (!(await savedChat.isVisible())) {
+    await page.getByRole('button', { name: 'Диалоги', exact: true }).click()
+  }
+  await savedChat.click()
   await expect(page).toHaveURL(new RegExp(existingChat + '$'))
   await expect(page.getByText('История первого аккаунта')).toBeVisible()
   await page.goto(created)
@@ -167,16 +171,18 @@ test('voice mock inserts recognized text without sending a chat request', async 
       onstart: (() => void) | null = null
       onend: (() => void) | null = null
       onresult: ((event: object) => void) | null = null
+      static count = 0
       start() {
+        const number = ++MockRecognition.count
         this.onstart?.()
         setTimeout(() => {
           this.onresult?.({
             resultIndex: 0,
             results: [
-              { isFinal: true, 0: { transcript: 'QA диктовка' }, length: 1 },
+              { isFinal: true, 0: { transcript: number === 1 ? 'QA диктовка' : 'после паузы' }, length: 1 },
             ],
           })
-          this.onend?.()
+          if (number === 1) this.onend?.()
         }, 20)
       }
       stop() {
@@ -194,7 +200,10 @@ test('voice mock inserts recognized text without sending a chat request', async 
   await page.goto('/assistant')
   await page.getByRole('button', { name: 'Голосовой ввод' }).click()
   await page.getByRole('button', { name: 'Начать диктовку' }).click()
-  await expect(chatInput(page)).toHaveValue('QA диктовка')
+  await expect(chatInput(page)).toHaveValue('QA диктовка после паузы')
+  await expect(send(page)).toBeDisabled()
+  await page.getByRole('button', { name: 'Остановить диктовку' }).click()
+  await expect(send(page)).toBeEnabled()
   expect((await qa.state()).assistantCalls).toBe(0)
 })
 

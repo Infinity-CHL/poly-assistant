@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import { useRef, useState, useEffect } from 'react'
 import { useIsMutating, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useRegisterSW } from 'virtual:pwa-register/react'
@@ -6,7 +7,7 @@ import { useAuth } from '@/features/auth'
 import { useReleaseReceipts, useReleases } from '@/entities/release'
 import { compareReleaseVersions } from '@/shared/lib/release-version'
 import { updateBlocked, useAppUpdateBlocked } from '@/shared/lib/update-safety'
-import { activateWaitingWorker } from '@/shared/lib/pwa-activation'
+import { activateWaitingWorker, untilAborted } from '@/shared/lib/pwa-activation'
 import { Button } from '@/shared/ui/button'
 import { MotionDialog } from '@/shared/ui/motion-dialog'
 import { ReleaseNotes } from '@/widgets/release-updates'
@@ -32,6 +33,7 @@ async function liveBuild(signal?: AbortSignal) {
 }
 
 export function PwaUpdate() {
+  const { t: releaseT } = useTranslation('releaseUi')
   const owner = useAuth().user?.id
   const { latest, releases } = useReleases()
   const receipts = useReleaseReceipts(owner)
@@ -66,7 +68,7 @@ export function PwaUpdate() {
   }, [])
   const [later, setLater] = useState(loadPostponement)
   const [closedNotes, setClosedNotes] = useState('')
-  const [error, setError] = useState('')
+  const [error, setError] = useState<'deferred' | 'failed' | ''>('')
   const installed = releases.find(
     (item) => item.version === version && item.sha,
   )
@@ -102,31 +104,31 @@ export function PwaUpdate() {
     setUpdating(true)
     setError('')
     try {
-      const marker = await liveBuild()
+      const signal = AbortSignal.timeout(25_000)
+      const marker = await liveBuild(signal)
       if (marker?.sha !== latest.sha || marker?.version !== latest.version)
         throw new Error('revision mismatch')
       if (updateBlocked() || cache.isMutating()) return
       const worker = navigator.serviceWorker
-      const registration = await worker?.getRegistration()
+      const registration = worker ? await untilAborted(worker.getRegistration(), signal) : undefined
       if (updateBlocked() || cache.isMutating()) return
       if (registration && worker) {
         await activateWaitingWorker(
           worker,
           registration,
-          AbortSignal.timeout(25_000),
+          signal,
           readyInOtherTab.current,
+          () => !updateBlocked() && !cache.isMutating(),
         )
         readyInOtherTab.current = true
       }
       if (updateBlocked() || cache.isMutating()) {
-        setError('Обновление готово. Заверши текущие действия и нажми кнопку.')
+        setError('deferred')
         return
       }
       window.location.reload()
     } catch {
-      setError(
-        'Не удалось завершить обновление. Проверь соединение и попробуй ещё раз.',
-      )
+      setError(updateBlocked() || cache.isMutating() ? 'deferred' : 'failed')
     } finally {
       requested.current = false
       setUpdating(false)
@@ -143,16 +145,15 @@ export function PwaUpdate() {
     <>
       <p aria-live="polite" aria-atomic="true" className="sr-only">
         {available
-          ? 'Доступно обновление приложения ' + latest.version + '.'
+          ? releaseT('latest') + ' ' + latest.version + '.'
           : ''}
       </p>
       {available && (
         <aside
           className="pwa-update rounded-lg border border-border bg-surface p-3 shadow-sm"
-          aria-label="Обновление приложения"
+          aria-label={releaseT("update")}
         >
-          <p className="text-sm font-semibold">
-            Поли стала ещё лучше! · {latest.version}
+          <p className="text-sm font-semibold">{releaseT('newRelease')}{' '}{latest.version}
           </p>
           <p className="mt-1 text-sm text-muted-foreground wrap-anywhere">
             {latest.summary}
@@ -160,8 +161,8 @@ export function PwaUpdate() {
           {(wait || error) && (
             <p role="status" className="mt-1 text-xs text-muted-foreground">
               {wait
-                ? 'Заверши текущие действия или сохрани черновик, чтобы обновиться.'
-                : error}
+                ? releaseT("updateBlocked")
+                : error === 'deferred' ? releaseT('updateDeferred') : releaseT('updateFailed')}
             </p>
           )}
           <div className="mt-2 flex flex-wrap gap-2">
@@ -170,7 +171,7 @@ export function PwaUpdate() {
               disabled={wait || updating}
               onClick={() => void update()}
             >
-              {updating ? 'Обновление…' : 'Обновить приложение'}
+              {updating ? releaseT("updating") : releaseT("updateApp")}
             </Button>
             <Button
               className="px-3"
@@ -184,9 +185,7 @@ export function PwaUpdate() {
                   /* Optional storage. */
                 }
               }}
-            >
-              Позже
-            </Button>
+            >{releaseT("later")}</Button>
           </div>
         </aside>
       )}
@@ -197,13 +196,10 @@ export function PwaUpdate() {
           aria-labelledby="what-is-new"
           className="fixed inset-0 m-auto max-h-[85dvh] w-[calc(100%-1rem)] max-w-md overflow-auto rounded-xl border border-border bg-surface p-4 text-foreground backdrop:bg-black/45"
         >
-          <h2 id="what-is-new" className="mb-2 text-h3 font-semibold">
-            Что нового · {version}
+          <h2 id="what-is-new" className="mb-2 text-h3 font-semibold">{releaseT('whatNew')}{' '}{version}
           </h2>
           <ReleaseNotes release={installed} />
-          <Button className="mt-3" onClick={dismissNotes}>
-            Понятно
-          </Button>
+          <Button className="mt-3" onClick={dismissNotes}>{releaseT("understood")}</Button>
         </MotionDialog>
       )}
     </>

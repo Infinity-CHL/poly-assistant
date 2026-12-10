@@ -82,9 +82,10 @@ export function createStudentIntelligence(
     query: string,
     signal: AbortSignal,
     followUp?: StudentFollowUp,
+    language: 'ru' | 'en' = 'ru',
   ) {
     const text = query.toLocaleLowerCase('ru').replaceAll('ё', 'е')
-    const refusal = unsupportedAction(query)
+    const refusal = unsupportedAction(query, language)
     if (refusal) return { text: refusal }
     const campus = followUp
       ? 'campus' in followUp
@@ -94,7 +95,7 @@ export function createStudentIntelligence(
     // A room code is resolved from the verified directory, not model output.
     if (campus?.roomLookup) {
       signal.throwIfAborted()
-      return campusAnswer(campus)
+      return campusAnswer(campus, language)
     }
     const task = followUp
       ? 'task' in followUp
@@ -144,7 +145,7 @@ export function createStudentIntelligence(
       campus &&
       (selected === 'find_campus' || selected === 'get_campus_details')
     )
-      return campusAnswer({ ...campus, name: selected })
+      return campusAnswer({ ...campus, name: selected }, language)
     if (task && selected === task.name) {
       const client = createClient<Database>(url.href, publishableKey, {
         auth: {
@@ -162,11 +163,12 @@ export function createStudentIntelligence(
           task,
           now,
           scope,
+          language,
         )
       } catch {
         signal.throwIfAborted()
         return {
-          text: 'Не удалось загрузить задачи. Попробуй чуть позже или открой раздел «Задачи».',
+          text: (language === 'en' ? "I couldn’t load your tasks. Try again later or open Tasks." : 'Не удалось загрузить задачи. Попробуй чуть позже или открой раздел «Задачи».'),
         }
       }
     }

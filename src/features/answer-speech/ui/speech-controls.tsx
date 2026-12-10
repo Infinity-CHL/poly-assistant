@@ -1,3 +1,4 @@
+import { useLanguage } from '@/shared/i18n'
 import { useRef } from 'react'
 import { Button, IconButton } from '@/shared/ui/button'
 import { Icon } from '@/shared/ui/icon'
@@ -7,13 +8,15 @@ export function SpeechControls({
   speech,
   id,
   text,
-  label = 'Озвучить ответ',
+  label,
 }: {
   speech: AnswerSpeech
   id: string
   text: string
   label?: string
 }) {
+  const { language } = useLanguage()
+  const en = language === 'en'
   const play = useRef<HTMLButtonElement>(null)
   if (!speech.supported) return null
   const state = speech.state?.id === id ? speech.state : null
@@ -27,14 +30,14 @@ export function SpeechControls({
         onClick={() => speech.toggle(id, text)}
       >
         {state?.status === 'speaking'
-          ? 'Пауза'
+          ? (en ? 'Pause' : 'Пауза')
           : state?.status === 'paused'
-            ? 'Продолжить'
-            : label}
+            ? (en ? 'Resume' : 'Продолжить')
+            : label ?? (en ? 'Read answer aloud' : 'Озвучить ответ')}
       </Button>
       {playing && (
         <IconButton
-          aria-label="Остановить озвучивание"
+          aria-label={en ? 'Stop playback' : 'Остановить озвучивание'}
           onClick={() => {
             play.current?.focus({ preventScroll: true })
             speech.stop()
@@ -54,8 +57,8 @@ export function SpeechControls({
         {state?.error ??
           (playing
             ? state?.status === 'paused'
-              ? 'Озвучивание на паузе.'
-              : 'Идёт озвучивание.'
+              ? (en ? 'Playback paused.' : 'Озвучивание на паузе.')
+              : (en ? 'Playing answer.' : 'Идёт озвучивание.')
             : '')}
       </span>
     </div>

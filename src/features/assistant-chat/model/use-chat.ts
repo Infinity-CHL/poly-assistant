@@ -1,3 +1,4 @@
+import { useLanguage } from '@/shared/i18n'
 import { readText, readUuid } from '@/shared/lib/data-validation'
 import { useBlockAppUpdate } from '@/shared/lib/update-safety'
 import { useLayoutEffect, useRef, useState } from 'react'
@@ -17,6 +18,7 @@ import type {
 import { routes } from '@/shared/config/routes'
 import {
   AssistantRequestError,
+  assistantErrorMessage,
   decideTaskAction,
   loadAssistantQuota,
   maxMessageLength,
@@ -40,6 +42,7 @@ interface LiveTurn {
 }
 
 export function useChat(ownerId: string, accessToken: string | undefined) {
+  const { language } = useLanguage()
   const navigate = useNavigate()
   const { pathname } = useLocation()
   const rawChatId = matchPath(routes.chat, pathname)?.params.chatId
@@ -55,7 +58,7 @@ export function useChat(ownerId: string, accessToken: string | undefined) {
   useBlockAppUpdate(
     waiting || stopping || [...drafts.values()].some((value) => value.trim()),
   )
-  const [notice, setNotice] = useState<string | null>(null)
+  const [notice, setNotice] = useState<AssistantRequestError['code'] | 'cancelled' | 'stopped' | null>(null)
   const [retry, setRetry] = useState<TurnRequest | null>(null)
   const active = useRef<{
     controller: AbortController
@@ -104,6 +107,7 @@ export function useChat(ownerId: string, accessToken: string | undefined) {
 
   async function submit(turn: TurnRequest) {
     if (active.current) return
+    turn = { ...turn, language }
     const controller = new AbortController()
     const request = { controller, turn }
     active.current = request
@@ -145,7 +149,7 @@ export function useChat(ownerId: string, accessToken: string | undefined) {
           current.queued = false
           current.status = event.status
           if (!current.answerId && event.status === 'interrupted')
-            setNotice('Запрос отменён.')
+            setNotice('cancelled')
           current.metadata = event.metadata
         }
         publish()
@@ -160,7 +164,7 @@ export function useChat(ownerId: string, accessToken: string | undefined) {
       current.status = controller.signal.aborted ? 'interrupted' : 'error'
       publish()
       setNotice(
-        controller.signal.aborted ? 'Генерация остановлена.' : failure.message,
+        controller.signal.aborted ? 'stopped' : failure.code,
       )
       if (
         !controller.signal.aborted &&
@@ -325,7 +329,11 @@ export function useChat(ownerId: string, accessToken: string | undefined) {
     queued: Boolean(overlay?.queued),
     remaining: readableQueryData(quota),
     stopping,
-    notice: overlay ? notice : null,
+    notice: !overlay || !notice ? null : notice === 'cancelled'
+      ? (language === 'en' ? 'Request cancelled.' : 'Запрос отменён.')
+      : notice === 'stopped'
+        ? (language === 'en' ? 'Generation stopped.' : 'Генерация остановлена.')
+        : assistantErrorMessage(notice, language),
     draft,
     setDraft: (value: string) => updateDraft(chatId, value),
     send,

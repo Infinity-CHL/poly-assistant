@@ -472,7 +472,7 @@ export function ScheduleView({
           </span>
           {changedAt && (
             <span className="text-muted-foreground">
-              {language === 'en' ? 'Updated' : 'Обновлено'}{' '}
+              {language === 'en' ? 'Schedule changed' : 'Расписание изменилось'}{' '}
               <time dateTime={changedAt}>
                 {syncDate.format(new Date(changedAt))}
               </time>

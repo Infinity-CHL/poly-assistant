@@ -8,6 +8,7 @@ type Qa = {
     assistantCalls: number
     historyReads: number
     decisions: number
+    pioneerDisplayed: boolean
     profiles: number
     photos: string[]
     tables: Record<string, Record<string, unknown>[]>
@@ -16,7 +17,17 @@ type Qa = {
   useSession: (account?: Account, expired?: boolean) => Promise<void>
 }
 
-export const test = base.extend<{ qa: Qa }>({
+export const test = base.extend<{ qa: Qa; firstLanguageVisit: boolean; initialLanguage: void }>({
+  firstLanguageVisit: [false, { option: true }],
+  initialLanguage: [async ({ context, firstLanguageVisit }, use) => {
+    // Existing scenarios start after the first-language screen. The explicit
+    // first-visit regression exercises the real choice with empty storage.
+    if (!firstLanguageVisit) await context.addInitScript(() => {
+      if (!localStorage.getItem('poly-assistant:language'))
+        localStorage.setItem('poly-assistant:language', 'ru')
+    })
+    await use()
+  }, { auto: true }],
   qa: async ({ context, page }, use) => {
     const response = await context.request.post('/__qa/scenario')
     expect(response.status()).toBe(201)

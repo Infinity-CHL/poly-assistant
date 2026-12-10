@@ -1,10 +1,12 @@
 import { useState, useRef } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useAuth } from '@/features/auth'
 import { Button } from '@/shared/ui/button'
 import { Icon } from '@/shared/ui/icon'
 import { MotionDialog } from '@/shared/ui/motion-dialog'
 
 export function AccountSignOut() {
+  const { t } = useTranslation()
   const auth = useAuth()
   const [confirming, setConfirming] = useState(false)
   const [error, setError] = useState('')
@@ -19,7 +21,7 @@ export function AccountSignOut() {
       await auth.signOut()
       setConfirming(false)
     } catch {
-      setError('Не удалось выйти. Попробуй ещё раз.')
+      setError('failed')
     } finally {
       inFlight.current = false
       setPending(false)
@@ -37,7 +39,7 @@ export function AccountSignOut() {
         }}
       >
         <Icon name="logout" />
-        Выйти из аккаунта
+        {t('accountSignOut')}
       </Button>
       <MotionDialog
         open={confirming}
@@ -48,11 +50,11 @@ export function AccountSignOut() {
         className="m-auto w-[calc(100%-2rem)] max-w-sm rounded-xl border border-border bg-surface p-4 text-foreground shadow-lg backdrop:bg-black/45 sm:p-6"
       >
         <h2 id="sign-out-title" className="text-h3 font-semibold">
-          Выйти из аккаунта?
+          {t('accountSignOutConfirm')}
         </h2>
         {error && (
           <p role="alert" className="mt-2 text-sm text-destructive">
-            {error}
+            {t('accountSignOutError')}
           </p>
         )}
         <div className="mt-4 flex flex-wrap justify-end gap-2">
@@ -62,10 +64,10 @@ export function AccountSignOut() {
             disabled={pending}
             onClick={() => setConfirming(false)}
           >
-            Остаться
+            {t('accountStay')}
           </Button>
           <Button disabled={pending} onClick={() => void signOut()}>
-            {pending ? 'Выходим…' : 'Выйти'}
+            {pending ? t('accountSigningOut') : t('accountExit')}
           </Button>
         </div>
       </MotionDialog>

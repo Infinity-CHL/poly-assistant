@@ -1,8 +1,7 @@
+import { useTranslation } from 'react-i18next'
 import { useId, useRef, useState } from 'react'
 import {
   defaultStudyPlanFilters,
-  taskGroups,
-  taskPriorities,
   type StudyPlanFilters,
 } from '@/entities/task'
 import { AdaptivePanel } from '@/shared/ui/adaptive-panel'
@@ -10,15 +9,9 @@ import { Button, IconButton } from '@/shared/ui/button'
 import { SearchInput, Select } from '@/shared/ui/fields'
 import { Icon } from '@/shared/ui/icon'
 
-const statuses = { all: 'Все', active: 'Активные', completed: 'Выполненные' }
-const deadlines = {
-  all: 'Все сроки',
-  overdue: taskGroups.overdue,
-  today: taskGroups.today,
-  tomorrow: taskGroups.tomorrow,
-  upcoming: taskGroups.upcoming,
-  undated: taskGroups.undated,
-}
+const statuses = { all: 'taskAll', active: 'taskCountActive', completed: 'taskGroupDone' } as const
+const deadlines = { all: 'taskAllDeadlines', overdue: 'taskGroupOverdue', today: 'taskToday', tomorrow: 'taskTomorrow', upcoming: 'taskUpcoming', undated: 'taskUndated' } as const
+const priorities = { low: 'taskLow', normal: 'taskNormal', high: 'taskHigh' } as const
 
 export function TaskFilters({
   value,
@@ -27,19 +20,20 @@ export function TaskFilters({
   value: StudyPlanFilters
   onChange: (filters: StudyPlanFilters) => void
 }) {
+  const { t } = useTranslation()
   const id = useId()
   const anchor = useRef<HTMLButtonElement>(null)
   const [open, setOpen] = useState(false)
   const count = [value.status, value.deadline, value.priority].filter(
     (item) => item !== 'all',
   ).length
-  const label = count ? 'Фильтры задач, активных: ' + count : 'Фильтры задач'
+  const label = count ? t('taskFilterCount', { count }) : t('taskFilters')
   return (
     <div className="mb-3 flex max-w-3xl min-w-0 items-center gap-2">
       <div className="min-w-0 flex-1">
         <SearchInput
-          aria-label="Поиск по названию"
-          placeholder="Поиск по названию"
+          aria-label={t('taskSearch')}
+          placeholder={t('taskSearch')}
           value={value.search}
           maxLength={240}
           onChange={(event) =>
@@ -71,13 +65,13 @@ export function TaskFilters({
       <AdaptivePanel
         id={id}
         open={open}
-        title="Фильтры задач"
+        title={t('taskFilters')}
         onClose={() => setOpen(false)}
         anchor={anchor}
       >
         <div className="mt-2 grid gap-2">
           <label className="grid gap-1 text-sm font-medium">
-            Статус
+            {t('taskStatus')}
             <Select
               value={value.status}
               onChange={(event) =>
@@ -90,13 +84,13 @@ export function TaskFilters({
             >
               {Object.entries(statuses).map(([key, text]) => (
                 <option key={key} value={key}>
-                  {text}
+                  {t(text)}
                 </option>
               ))}
             </Select>
           </label>
           <label className="grid gap-1 text-sm font-medium">
-            Срок
+            {t('taskDeadline')}
             <Select
               value={value.deadline}
               onChange={(event) =>
@@ -109,13 +103,13 @@ export function TaskFilters({
             >
               {Object.entries(deadlines).map(([key, text]) => (
                 <option key={key} value={key}>
-                  {text}
+                  {t(text)}
                 </option>
               ))}
             </Select>
           </label>
           <label className="grid gap-1 text-sm font-medium">
-            Приоритет
+            {t('taskPriority')}
             <Select
               value={value.priority}
               onChange={(event) =>
@@ -126,10 +120,10 @@ export function TaskFilters({
                 })
               }
             >
-              <option value="all">Все приоритеты</option>
-              {Object.entries(taskPriorities).map(([key, text]) => (
+              <option value="all">{t('taskAllPriorities')}</option>
+              {Object.entries(priorities).map(([key, text]) => (
                 <option key={key} value={key}>
-                  {text}
+                  {t(text)}
                 </option>
               ))}
             </Select>
@@ -142,10 +136,10 @@ export function TaskFilters({
                 onChange({ ...defaultStudyPlanFilters, search: value.search })
               }
             >
-              Сбросить фильтры
+              {t('taskResetFilters')}
             </Button>
             <Button variant="secondary" onClick={() => setOpen(false)}>
-              Готово
+              {t('taskDone')}
             </Button>
           </div>
         </div>

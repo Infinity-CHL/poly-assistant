@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import { useEffect, useRef, type PointerEvent } from 'react'
 import { MotionDialog } from '@/shared/ui/motion-dialog'
 import { ChatHistory } from './chat-history'
@@ -22,6 +23,7 @@ export function ChatHistoryPanel({
   generation: number
   onDismiss: () => void
 }) {
+  const { t: releaseT } = useTranslation('releaseUi')
   const gesture = useRef<{
     id: number
     x: number
@@ -44,7 +46,7 @@ export function ChatHistoryPanel({
     <MotionDialog
       id="assistant-history-panel"
       open={open}
-      aria-label="История диалогов"
+      aria-label={releaseT("history")}
       className="app-chat-history m-0 w-80 max-w-[86vw] overflow-hidden rounded-r-xl border border-border bg-surface p-4 text-foreground backdrop:bg-black/45"
       onDismiss={onDismiss}
       onPointerDown={(event) => {

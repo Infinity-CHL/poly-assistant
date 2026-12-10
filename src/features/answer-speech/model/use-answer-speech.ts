@@ -1,3 +1,4 @@
+import { useLanguage } from '@/shared/i18n'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { speechChunks } from './speech-text'
 import { localRussianVoices, selectRussianVoice } from './russian-voices'
@@ -11,9 +12,11 @@ type State = {
 
 export function useAnswerSpeech(
   rate: number,
-  scope: string,
+  viewScope: string,
   preferredVoice: string | null,
 ) {
+  const { language } = useLanguage()
+  const scope = viewScope + ':' + language
   const supported =
     typeof window !== 'undefined' &&
     Boolean(window.speechSynthesis && window.SpeechSynthesisUtterance)
@@ -56,15 +59,16 @@ export function useAnswerSpeech(
       if (!chunks.length) return
       const engine = window.speechSynthesis
       const voice = selectRussianVoice(
-        localRussianVoices(engine.getVoices()),
+        localRussianVoices(engine.getVoices(), language),
         preferredVoice,
       )
       if (!voice) {
         setState({
           ...base,
           status: 'error',
-          error:
-            'Для озвучивания нужен локальный русский голос. Проверь настройки речи устройства.',
+          error: language === 'en'
+            ? 'A local English voice is required. Check your device’s speech settings.'
+            : 'Для озвучивания нужен локальный русский голос. Проверь настройки речи устройства.',
         })
         return
       }
@@ -101,8 +105,8 @@ export function useAnswerSpeech(
               status: 'error',
               error:
                 event.error === 'not-allowed'
-                  ? 'Браузер заблокировал автовоспроизведение. Нажми «Озвучить ответ».'
-                  : 'Не удалось воспроизвести речь. Попробуй ещё раз.',
+                  ? language === 'en' ? 'Your browser blocked autoplay. Select Read answer aloud.' : 'Браузер заблокировал автовоспроизведение. Нажми «Озвучить ответ».'
+                  : language === 'en' ? 'We couldn’t play the answer. Try again.' : 'Не удалось воспроизвести речь. Попробуй ещё раз.',
             })
           }
           // Some engines keep the paused state after cancelling a previous answer.
@@ -113,14 +117,14 @@ export function useAnswerSpeech(
           setState({
             ...base,
             status: 'error',
-            error: 'Озвучивание сейчас недоступно.',
+            error: language === 'en' ? 'Speech playback is unavailable.' : 'Озвучивание сейчас недоступно.',
           })
         }
       }
 
       playNext()
     },
-    [cancel, rate, scope, supported, preferredVoice],
+    [cancel, rate, scope, supported, preferredVoice, language],
   )
 
   function toggle(id: string, text: string) {

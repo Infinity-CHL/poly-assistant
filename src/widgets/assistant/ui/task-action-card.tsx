@@ -1,4 +1,6 @@
+import { useTranslation } from 'react-i18next'
 import { useRef, useState } from 'react'
+import { useLanguage } from '@/shared/i18n'
 import { taskPriorities } from '@/entities/task'
 import type {
   TaskAction,
@@ -13,49 +15,53 @@ import { Input, Select } from '@/shared/ui/fields'
 import { Button } from '@/shared/ui/button'
 
 const names = {
-  create_task: 'Создать задачу',
-  update_task: 'Изменить задачу',
-  complete_task: 'Завершить задачу',
-  delete_task: 'Удалить задачу',
-}
+  create_task: 'createAction',
+  update_task: 'updateAction',
+  complete_task: 'completeAction',
+  delete_task: 'deleteAction',
+} as const
 const statuses = {
-  awaiting_confirmation: 'Ожидает подтверждения',
-  processing: 'Проверяем результат…',
-  completed: 'Действие выполнено',
-  cancelled: 'Действие отменено',
-  failed: 'Выполнить действие не удалось',
-  expired:
-    'Предложение истекло или задача изменилась. Попроси Поли подготовить его заново.',
-}
-const deadline = new Intl.DateTimeFormat('ru-RU', {
+  awaiting_confirmation: 'awaitingAction',
+  processing: 'checkingAction',
+  completed: 'actionDone',
+  cancelled: 'actionCancelled',
+  failed: 'actionFailed',
+  expired: 'actionExpired',
+} as const
+const deadline = (locale: string) => new Intl.DateTimeFormat(locale, {
   dateStyle: 'medium',
   timeStyle: 'short',
   timeZone: 'Europe/Moscow',
 })
 
+const prioritiesByLanguage = (language: 'ru' | 'en') => language === 'en' ? { high: 'High', normal: 'Normal', low: 'Low' } : taskPriorities
+
 function Details({ values }: { values: TaskActionValues }) {
+  const { t: releaseT } = useTranslation('releaseUi')
+  const { language, locale } = useLanguage()
+  const priorities = prioritiesByLanguage(language)
   return (
     <dl className="space-y-1 text-sm">
       <div>
-        <dt className="inline text-muted-foreground">Название </dt>
+        <dt className="inline text-muted-foreground">{releaseT("taskTitle")}{' '}</dt>
         <dd className="inline wrap-anywhere">{values.title}</dd>
       </div>
       <div>
-        <dt className="inline text-muted-foreground">Дедлайн </dt>
+        <dt className="inline text-muted-foreground">{releaseT("deadline")}{' '}</dt>
         <dd className="inline">
           {values.dueAt
-            ? deadline.format(new Date(values.dueAt)) + ' (МСК)'
-            : 'Без срока'}
+            ? deadline(locale).format(new Date(values.dueAt)) + (language === 'en' ? ' (Moscow)' : ' (МСК)')
+            : releaseT("noDue")}
         </dd>
       </div>
       <div>
-        <dt className="inline text-muted-foreground">Приоритет </dt>
-        <dd className="inline">{taskPriorities[values.priority]}</dd>
+        <dt className="inline text-muted-foreground">{releaseT("priority")}{' '}</dt>
+        <dd className="inline">{priorities[values.priority]}</dd>
       </div>
       <div>
-        <dt className="inline text-muted-foreground">Статус </dt>
+        <dt className="inline text-muted-foreground">{releaseT("status")}{' '}</dt>
         <dd className="inline">
-          {values.status === 'completed' ? 'Выполнена' : 'Активна'}
+          {values.status === 'completed' ? releaseT("completed") : releaseT("active")}
         </dd>
       </div>
     </dl>
@@ -72,6 +78,8 @@ export function TaskActionCard({
     revised?: TaskProposalChanges,
   ) => Promise<TaskAction>
 }) {
+  const { t: releaseT } = useTranslation('releaseUi')
+  const { language } = useLanguage()
   const now = useMinuteClock()
   const busy = useRef(false)
   const heading = useRef<HTMLHeadingElement>(null)
@@ -118,22 +126,22 @@ export function TaskActionCard({
   return (
     <section
       className="assistant-card mt-3 space-y-3"
-      aria-label={names[action.kind]}
+      aria-label={releaseT(names[action.kind])}
     >
       <h3 ref={heading} tabIndex={-1} className="assistant-card-heading">
-        {names[action.kind]}
+        {releaseT(names[action.kind])}
       </h3>
       <div className="grid gap-3 sm:grid-cols-2">
         {action.before && (
           <div>
-            {action.after && <p className="mb-1 font-medium">Сейчас</p>}
+            {action.after && <p className="mb-1 font-medium">{releaseT("current")}</p>}
             <Details values={action.before} />
           </div>
         )}
         {after && (
           <div>
             {action.before && (
-              <p className="mb-1 font-medium">После подтверждения</p>
+              <p className="mb-1 font-medium">{releaseT("afterConfirm")}</p>
             )}
             <Details values={after} />
           </div>
@@ -141,13 +149,11 @@ export function TaskActionCard({
       </div>
       <p role="status" className="text-sm text-muted-foreground">
         <span key={status} className="motion-notice inline-block">
-          {statuses[status]}
+          {releaseT(statuses[status])}
         </span>
       </p>
       {error && status === 'awaiting_confirmation' && (
-        <p role="alert">
-          Не удалось проверить результат. Повтори запрос с этой карточки.
-        </p>
+        <p role="alert">{releaseT("actionError")}</p>
       )}
       {editing &&
         action.after &&
@@ -177,9 +183,7 @@ export function TaskActionCard({
             }}
           >
             <fieldset disabled={processing} className="grid gap-2 min-w-0">
-              <label className="grid gap-1">
-                Название
-                <Input
+              <label className="grid gap-1">{releaseT("taskTitle")}<Input
                   name="title"
                   defaultValue={action.after.title}
                   maxLength={240}
@@ -187,9 +191,7 @@ export function TaskActionCard({
                   autoFocus
                 />
               </label>
-              <label className="grid gap-1">
-                Дата по Москве
-                <Input
+              <label className="grid gap-1">{releaseT("moscowDate")}<Input
                   type="date"
                   name="date"
                   defaultValue={
@@ -199,9 +201,7 @@ export function TaskActionCard({
                   }
                 />
               </label>
-              <label className="grid gap-1">
-                Время по Москве
-                <Input
+              <label className="grid gap-1">{releaseT("moscowTime")}<Input
                   type="time"
                   name="clock"
                   defaultValue={
@@ -209,10 +209,8 @@ export function TaskActionCard({
                   }
                 />
               </label>
-              <label className="grid gap-1">
-                Приоритет
-                <Select name="priority" defaultValue={action.after.priority}>
-                  {Object.entries(taskPriorities).map(([value, name]) => (
+              <label className="grid gap-1">{releaseT("priority")}<Select name="priority" defaultValue={action.after.priority}>
+                  {Object.entries(prioritiesByLanguage(language)).map(([value, name]) => (
                     <option key={value} value={value}>
                       {name}
                     </option>
@@ -221,10 +219,8 @@ export function TaskActionCard({
               </label>
               {validation && <p role="alert">{validation}</p>}
               <div className="flex flex-wrap gap-2">
-                <Button type="submit">Подтвердить изменения</Button>
-                <Button variant="ghost" onClick={() => setEditing(false)}>
-                  Назад к предложению
-                </Button>
+                <Button type="submit">{releaseT("confirmChanges")}</Button>
+                <Button variant="ghost" onClick={() => setEditing(false)}>{releaseT("backProposal")}</Button>
               </div>
             </fieldset>
           </form>
@@ -243,7 +239,7 @@ export function TaskActionCard({
                 )
               }
             >
-              {deletion ? 'Подтвердить удаление' : 'Подтвердить'}
+              {deletion ? releaseT("confirmDelete") : releaseT("confirm")}
             </Button>
             {action.editable && action.after && (
               <Button
@@ -252,17 +248,13 @@ export function TaskActionCard({
                 onClick={() => {
                   if (!busy.current) setEditing(true)
                 }}
-              >
-                Изменить параметры
-              </Button>
+              >{releaseT("editProposal")}</Button>
             )}
             <Button
               variant="outline"
               aria-disabled={processing || undefined}
               onClick={(event) => void submit('cancel', event.currentTarget)}
-            >
-              Отменить
-            </Button>
+            >{releaseT("discard")}</Button>
           </div>
         )}
     </section>

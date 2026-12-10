@@ -50,7 +50,22 @@ export function scheduleIntent(
   now: Date,
   previous?: AssistantMetadata['context'],
 ): ScheduleIntent | undefined {
-  const text = query.toLowerCase().replaceAll('ё', 'е').trim()
+  const normalized = query.toLowerCase().replaceAll('ё', 'е').trim()
+  const text = /\b(?:schedule|classes|class|lessons?|exams?|free time|tomorrow|today|week)\b/u.test(normalized) && !/^(?:explain|define|what is|how to prepare)\b/u.test(normalized)
+    ? normalized
+      .replace(/\bday after tomorrow\b/gu, 'послезавтра')
+      .replace(/\btomorrow\b/gu, 'завтра')
+      .replace(/\btoday\b/gu, 'сегодня')
+      .replace(/\bnext week\b/gu, 'на следующей неделе')
+      .replace(/\bthis week\b/gu, 'на этой неделе')
+      .replace(/\bnext (?:class|lesson)\b/gu, 'ближайшая пара')
+      .replace(/\b(first|second|third|fourth|fifth|sixth|seventh|eighth) (?:class|lesson)\b/gu, (_, word: string) => String(['first','second','third','fourth','fifth','sixth','seventh','eighth'].indexOf(word) + 1) + ' пара')
+      .replace(/\bfirst exams?\b/gu, 'первый экзамен')
+      .replace(/\bexams?\b/gu, 'экзамен')
+      .replace(/\bfree time\b/gu, 'свободное время')
+      .replace(/\b(?:schedule|classes|class|lessons?)\b/gu, 'расписание')
+      .replace(/^(?:and |what about )?(сегодня|завтра|послезавтра)[?.!]*$/u, '$1')
+    : normalized
   const contextualOrdinal =
     previous?.date &&
     /^(?:а\s+)?(?:во сколько|когда|где|кто ведет|аудитория)\s/u.test(text)

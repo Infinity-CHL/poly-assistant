@@ -122,11 +122,46 @@ const stripTask = (value: string) =>
     .replace(/^[«"„]+|[»"“]+$/g, '')
     .trim()
 
+function englishTaskCommand(query: string, now: Date): Command | undefined {
+  const text = query.trim().replace(/^(?:please\s+|could you\s+)/iu, '').replace(/[.!?]+$/u, '')
+  if (/[\r\n]|\band\s+(?:add|create|delete|update|complete|mark|move|rename)\b/iu.test(text)) return undefined
+  const create = /^(?:add|create) (?:a |my )?task\b\s*[:–—]?\s*(.*)$/iu.exec(text)
+  if (create) {
+    const body = create[1] ?? ''
+    const marker = /\s+\b(?:by|due)\s+(.+)$/iu.exec(body)
+    const title = body.slice(0, marker?.index).trim().replace(/^["“]|["”]$/gu, '')
+    const date = marker ? englishDueAt(marker[1] ?? '', now) : null
+    return { kind: 'create_task', target: '', patch: { title, dueAt: date ?? null, priority: 'normal', status: 'pending' }, needsDate: Boolean(marker && !date) }
+  }
+  const move = /^(?:move|update|change) (?:the )?deadline (?:for|of) (?:task )?(.+?) (?:to|by) (.+)$/iu.exec(text)
+  if (move?.[1] && move[2]) {
+    const date = englishDueAt(move[2], now)
+    return { kind: 'update_task', target: move[1], patch: { dueAt: date }, needsDate: !date }
+  }
+  const remove = /^delete (?:my |the )?task (.+)$/iu.exec(text)
+  if (remove?.[1]) return { kind: 'delete_task', target: remove[1], patch: {} }
+  const priority = /^set (?:the )?priority (?:of|for) (?:task )?(.+?) to (high|normal|low)$/iu.exec(text)
+  const priorityValue = priority?.[2]?.toLowerCase()
+  if (priority?.[1] && isTaskPriority(priorityValue)) return { kind: 'update_task', target: priority[1], patch: { priority: priorityValue } }
+  const complete = /^(?:complete|mark) (?:my |the )?task (.+?)(?: (?:as )?(?:done|complete))?$/iu.exec(text)
+  if (complete?.[1]) return { kind: 'complete_task', target: complete[1], patch: {} }
+}
+
+function englishDueAt(input: string, now: Date) {
+  const aliases = { today: 'сегодня', tomorrow: 'завтра', 'the day after tomorrow': 'послезавтра', monday: 'понедельник', tuesday: 'вторник', wednesday: 'среда', thursday: 'четверг', friday: 'пятница', saturday: 'суббота', sunday: 'воскресенье' }
+  const match = /^(next )?(today|tomorrow|the day after tomorrow|monday|tuesday|wednesday|thursday|friday|saturday|sunday|\d{4}-\d{2}-\d{2})(?: at (\d{1,2}:\d{2}))?$/u.exec(input.toLowerCase().trim())
+  if (!match?.[2]) return undefined
+  const date = aliases[match[2] as keyof typeof aliases] ?? match[2]
+  return dueAt((match[1] ? 'следующий ' : '') + date + (match[3] ? ' ' + match[3] : ''), now)
+}
+
 export function taskCommand(
   query: string,
   now = new Date(),
 ): Command | undefined {
   if (hasMultipleTaskCommands(normalize(query))) return undefined
+  const english = englishTaskCommand(query, now)
+  if (english) return english
   const text = query
     .trim()
     .replace(/\s+/gu, ' ')
@@ -301,7 +336,8 @@ export function taskClarification(
     /^(?:(?:название(?: задачи)?|задача|имею в виду)\s*[:–—]\s*(.+)|[«"](.+)[»"])$/iu.exec(
       input,
     )
-  const date =
+  const englishDate = /^(?:no deadline|no due date)$/iu.test(input) ? null : englishDueAt(input.replace(/^(?:by |due )/iu, ''), new Date())
+  const date = englishDate !== undefined ? englishDate :
     /^(?:до |на |к |в )?(?:\d|сегодня|завтра|послезавтра|(?:следующ\p{L}+\s+)?(?:понедельник|вторник|сред|четверг|пятниц|суббот|воскресенье)|без срока)/iu.test(
       input,
     )
@@ -630,10 +666,11 @@ export function createTaskActionProposer(url: URL, key: string, provider?: Provi
     command: Command,
     previous: PreviousTurn | undefined,
     signal: AbortSignal,
+    language: 'ru' | 'en' = 'ru',
   ): Promise<{ text: string; metadata?: AssistantMetadata }> {
     if (command.needsPatch)
       return {
-        text: 'Что нужно изменить — название, дедлайн или приоритет? Укажи изменение и название задачи в одном сообщении.',
+        text: (language === 'en' ? "What should change: the title, deadline or priority? Include the change and task title in one message." : 'Что нужно изменить — название, дедлайн или приоритет? Укажи изменение и название задачи в одном сообщении.'),
       }
     let title = command.patch.title
     let subject: string | undefined
@@ -707,14 +744,14 @@ export function createTaskActionProposer(url: URL, key: string, provider?: Provi
     })
     if (subjectOptions)
       return clarify(subjectOptions.length
-        ? 'Уточни дисциплину: ' + subjectOptions.join('; ') + '.'
-        : 'Как полностью называется дисциплина? Можно ответить «оставь как есть».',
+        ? (language === 'en' ? "Which subject do you mean: " : 'Уточни дисциплину: ') + subjectOptions.join('; ') + '.'
+        : (language === 'en' ? "What is the full subject name? You can also say “keep it as is”." : 'Как полностью называется дисциплина? Можно ответить «оставь как есть».'),
         'subject')
     if (command.needsDate)
       return clarify(
-        (command.kind !== 'create_task' ? 'Уточни дату дедлайна. ' : '') +
-          (subject ? 'Дисциплина: «' + subject + '». ' : '') +
-          'К какому сроку нужно выполнить задачу «' + (title ?? '') + '»? Укажи дату и время, если оно важно, или ответь «без срока».',
+        (command.kind !== 'create_task' ? (language === 'en' ? "Please specify the due date. " : 'Уточни дату дедлайна. ') : '') +
+          (subject ? (language === 'en' ? "Subject: “" : 'Дисциплина: «') + subject + '». ' : '') +
+          (language === 'en' ? "When is this task due: “" : 'К какому сроку нужно выполнить задачу «') + (title ?? '') + (language === 'en' ? "”? Give a date and time if needed, or say “no deadline”." : '»? Укажи дату и время, если оно важно, или ответь «без срока».'),
         'date',
       )
     if (
@@ -722,7 +759,7 @@ export function createTaskActionProposer(url: URL, key: string, provider?: Provi
       !readTaskTitle(title)
     )
       return clarify(
-        'Введи название задачи в кавычках. Оно должно содержать от 1 до 240 символов.',
+        (language === 'en' ? "Enter the task title in quotes. It must contain 1–240 characters." : 'Введи название задачи в кавычках. Оно должно содержать от 1 до 240 символов.'),
         'title',
       )
     let target: Snapshot | undefined
@@ -739,7 +776,7 @@ export function createTaskActionProposer(url: URL, key: string, provider?: Provi
       const previousIds = previous?.metadata?.context.taskIds ?? []
       const byContext = pointsToPrevious(command.target)
       if (byContext && previousIds.length !== 1)
-        return clarify('Уточни название задачи в кавычках.', 'target')
+        return clarify((language === 'en' ? "Please put the task title in quotes." : 'Уточни название задачи в кавычках.'), 'target')
       const terms = stems(command.target)
       for (let offset = 0; offset < 1000; offset += 200) {
         const query = client
@@ -752,14 +789,14 @@ export function createTaskActionProposer(url: URL, key: string, provider?: Provi
         const { data, error } = await query.range(offset, offset + 199)
         signal.throwIfAborted()
         if (error)
-          return { text: 'Не удалось проверить задачи. Попробуй чуть позже.' }
+          return { text: (language === 'en' ? "I couldn’t check your tasks. Try again later." : 'Не удалось проверить задачи. Попробуй чуть позже.') }
         for (const row of data) {
           const actual = stems(row.title)
           if (!byContext && !terms.every((word) => actual.includes(word)))
             continue
           if (target)
             return clarify(
-              'Нашлось несколько задач. Укажи полное название в кавычках или выбери задачу в учебном плане.',
+              (language === 'en' ? "Several tasks match. Enter the full title in quotes or select the task in Study plan." : 'Нашлось несколько задач. Укажи полное название в кавычках или выбери задачу в учебном плане.'),
               'target',
             )
           if (
@@ -780,16 +817,16 @@ export function createTaskActionProposer(url: URL, key: string, provider?: Provi
         if (data.length < 200) break
         if (offset === 800)
           return {
-            text: 'Уточни задачу в учебном плане. Я не смог однозначно проверить весь список.',
+            text: (language === 'en' ? "Please select the task in Study plan. I couldn’t verify the full list unambiguously." : 'Уточни задачу в учебном плане. Я не смог однозначно проверить весь список.'),
           }
       }
       if (!target)
         return clarify(
-          'Не нашёл такую задачу в твоём учебном плане. Уточни название в кавычках.',
+          (language === 'en' ? "I couldn’t find that task in Study plan. Enter its title in quotes." : 'Не нашёл такую задачу в твоём учебном плане. Уточни название в кавычках.'),
           'target',
         )
       if (command.kind === 'complete_task' && target.status === 'completed')
-        return { text: 'Задача уже выполнена.' }
+        return { text: (language === 'en' ? "That task is already complete." : 'Задача уже выполнена.') }
     }
 
     const before = target
@@ -821,7 +858,7 @@ export function createTaskActionProposer(url: URL, key: string, provider?: Provi
       before.priority === after.priority &&
       before.status === after.status
     )
-      return { text: 'У задачи уже указаны эти значения.' }
+      return { text: (language === 'en' ? "The task already has those values." : 'У задачи уже указаны эти значения.') }
 
     const taskAction: Proposal = {
       id: randomUUID(),
@@ -834,7 +871,7 @@ export function createTaskActionProposer(url: URL, key: string, provider?: Provi
       expectedVersion: target?.updated_at,
     }
     return {
-      text: 'Проверь данные задачи и подтверди действие в карточке.',
+      text: (language === 'en' ? "Review the task details and confirm the action in the card." : 'Проверь данные задачи и подтверди действие в карточке.'),
       metadata: {
         blocks: [],
         sources: [],

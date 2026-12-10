@@ -50,7 +50,8 @@ export function ChatComposer({
   })
   const textarea = useRef<HTMLTextAreaElement>(null)
   const inputRow = useRef<HTMLDivElement>(null)
-  const listening = voice.state.phase === 'listening'
+  const listening = voice.state.phase === 'listening' || voice.state.phase === 'reconnecting'
+  const dictating = listening || voice.state.phase === 'requesting' || voice.state.phase === 'finishing'
   useEffect(() => {
     onListening(listening)
     return () => onListening(false)
@@ -81,7 +82,7 @@ export function ChatComposer({
       className="flex shrink-0 flex-col gap-1.5"
       onSubmit={(event) => {
         event.preventDefault()
-        if (!waiting && !disabled) {
+        if (!waiting && !disabled && !dictating) {
           voice.cancel()
           send(draft)
         }
@@ -141,7 +142,7 @@ export function ChatComposer({
               )
             ) {
               event.preventDefault()
-              if (!waiting && draft.trim())
+              if (!waiting && !dictating && draft.trim())
                 event.currentTarget.form?.requestSubmit()
             }
           }}
@@ -171,7 +172,7 @@ export function ChatComposer({
             title={t('sendMessage')}
             variant="default"
             className="bg-primary text-white"
-            disabled={disabled || !draft.trim()}
+            disabled={disabled || dictating || !draft.trim()}
             onClick={(event) => {
               if (event.detail === 0)
                 textarea.current?.focus({ preventScroll: true })

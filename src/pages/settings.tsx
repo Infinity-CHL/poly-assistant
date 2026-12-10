@@ -45,16 +45,17 @@ const team = [
 ]
 
 function FeedbackSection() {
+  const { t } = useTranslation()
   const [copyStatus, setCopyStatus] = useState('')
 
   async function copyAddress() {
     setCopyStatus('')
     try {
       await navigator.clipboard.writeText(feedbackEmail)
-      setCopyStatus('Адрес скопирован.')
+      setCopyStatus('copied')
     } catch {
       setCopyStatus(
-        'Не удалось скопировать адрес. Его можно выделить и скопировать вручную.',
+        'failed',
       )
     }
   }
@@ -83,28 +84,28 @@ function FeedbackSection() {
           {feedbackEmail}
         </span>
         <Button variant="outline" onClick={() => void copyAddress()}>
-          <Icon name="copy" className="size-4" /> Скопировать адрес
+          <Icon name="copy" className="size-4" /> {t('settingsCopyAddress')}
         </Button>
       </div>
       <p role="status" className="text-sm text-muted-foreground empty:hidden">
-        {copyStatus}
+        {copyStatus === 'copied' ? t('settingsAddressCopied') : copyStatus === 'failed' ? t('settingsAddressCopyFailed') : ''}
       </p>
     </div>
   )
 }
 
 const sectionTitles = {
-  appearance: 'Оформление',
-  accessibility: 'Специальные возможности',
-  'voice-input': 'Голосовой ввод',
-  speech: 'Голос и озвучивание',
-  notifications: 'Настройки уведомлений',
-  installation: 'Установка приложения',
-  updates: 'История обновлений',
-  privacy: 'Конфиденциальность',
-  account: 'Управление аккаунтом',
-  feedback: 'Помощь и обратная связь',
-  about: 'О Поли',
+  appearance: 'settingsAppearance',
+  accessibility: 'settingsAccessibility',
+  'voice-input': 'settingsVoiceInput',
+  speech: 'settingsSpeech',
+  notifications: 'settingsNotifications',
+  installation: 'settingsInstallation',
+  updates: 'settingsUpdates',
+  privacy: 'settingsPrivacy',
+  account: 'settingsAccount',
+  feedback: 'settingsFeedback',
+  about: 'settingsAbout',
 } as const
 
 const themeNames = {
@@ -112,10 +113,10 @@ const themeNames = {
   dark: 'themeDark',
   system: 'themeSystem',
 } as const
-const enabled = (value: boolean) => (value ? 'Включено' : 'Выключено')
 export default function SettingsPage() {
   const { t } = useTranslation()
   const { language } = useLanguage()
+  const enabled = (value: boolean) => t(value ? 'settingsEnabled' : 'settingsDisabled')
   const owner = useAuth().user?.id
   const { preferences, mode, setPreferences } = useTheme()
   const { hash, key } = useLocation()
@@ -158,8 +159,8 @@ export default function SettingsPage() {
       'voice-input': (
         <Card>
           <PreferenceToggle
-            title="Голосовой ввод"
-            description="Кнопки микрофона в чате и на главной, если браузер поддерживает распознавание речи."
+            title={t('settingsVoiceInput')}
+            description={t('settingsVoiceHint')}
             checked={preferences.voice}
             onChange={(voice) => setPreferences({ voice })}
           />
@@ -173,8 +174,8 @@ export default function SettingsPage() {
       notifications: (
         <Card>
           <PreferenceToggle
-            title="Счётчик в шапке"
-            description="Число непрочитанных рядом с колокольчиком."
+            title={t('settingsBadgeCounter')}
+            description={t('settingsBadgeHint')}
             checked={preferences.notificationBadge}
             onChange={(notificationBadge) =>
               setPreferences({ notificationBadge })
@@ -232,12 +233,12 @@ export default function SettingsPage() {
       ),
       account: (
         <div className="grid gap-3">
-          <SettingsGroup title="Профиль">
+          <SettingsGroup title={t('settingsProfile')}>
             <SettingsRow
               to={routes.profile}
-              title="Редактировать профиль"
+              title={t('settingsEditProfile')}
               icon="profile"
-              value="Имя, аватар и учебная группа"
+              value={t('settingsProfileHint')}
             />
           </SettingsGroup>
           <AccountSignOut />
@@ -261,9 +262,9 @@ export default function SettingsPage() {
                 <Badge tone="brand">Beta</Badge>
               </span>
               <br />
-              Версия {version}
+              {t('runningBuild', { version })}
             </p>
-            <p>{brand.betaNotice}</p>
+            <p>{t('settingsBetaNotice')}</p>
             <p>
               Учебный проект Московского Политеха. Поли помогает студентам
               следить за расписанием и задачами, находить корпуса и получать
@@ -281,10 +282,10 @@ export default function SettingsPage() {
                 href="/licenses/third-party.txt"
                 className="inline-flex min-h-11 items-center font-medium text-accent-foreground underline underline-offset-4"
               >
-                Лицензии оформления
+                {t('settingsLicenses')}
               </a>
             </div>
-            <h3 className="font-semibold text-foreground">Команда проекта</h3>
+            <h3 className="font-semibold text-foreground">{t('settingsTeam')}</h3>
             <dl className="grid gap-2 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
               {team.map(([name, role]) => (
                 <div key={name}>
@@ -310,7 +311,7 @@ export default function SettingsPage() {
           ref={heading}
           tabIndex={-1}
         >
-          {sectionTitles[section]}
+          {t(sectionTitles[section])}
         </h2>
         {content[section]}
       </section>
@@ -323,7 +324,7 @@ export default function SettingsPage() {
       tabIndex={-1}
       className="mx-auto grid max-w-4xl min-w-0 gap-5 lg:grid-cols-2 lg:items-start"
     >
-      <SettingsGroup title="Интерфейс">
+      <SettingsGroup title={t('settingsInterface')}>
         <SettingsRow
           to="#appearance"
           title={t('language')}
@@ -332,65 +333,63 @@ export default function SettingsPage() {
         />
         <SettingsRow
           to="#appearance"
-          title={sectionTitles.appearance}
+          title={t(sectionTitles.appearance)}
           icon="sun"
           value={t(themeNames[mode])}
         />
         <SettingsRow
           to="#accessibility"
-          title={sectionTitles.accessibility}
+          title={t(sectionTitles.accessibility)}
           icon="monitor"
-          value={'Текст ' + preferences.textScale + '%'}
+          value={t('settingsTextScale', { scale: preferences.textScale })}
         />
       </SettingsGroup>
-      <SettingsGroup title="Ассистент">
+      <SettingsGroup title={t('settingsAssistant')}>
         <SettingsRow
           to="#voice-input"
-          title={sectionTitles['voice-input']}
+          title={t(sectionTitles['voice-input'])}
           icon="microphone"
           value={enabled(preferences.voice)}
         />
         <SettingsRow
           to="#speech"
-          title={sectionTitles.speech}
+          title={t(sectionTitles.speech)}
           icon="feedback"
           value={
             String(preferences.speechRate).replace('.', ',') +
-            '× · Авточтение ' +
-            (preferences.autoSpeak ? 'вкл.' : 'выкл.')
+            '× · ' + t(preferences.autoSpeak ? 'settingsAutoOn' : 'settingsAutoOff')
           }
         />
       </SettingsGroup>
-      <SettingsGroup title="Приложение">
+      <SettingsGroup title={t('settingsApp')}>
         <SettingsRow
           to="#notifications"
-          title="Уведомления"
+          title={t('settingsNotificationsLabel')}
           icon="notifications"
           value={
             preferences.notificationBadge
-              ? 'Счётчик включён'
-              : 'Счётчик выключен'
+              ? t('settingsCounterOn')
+              : t('settingsCounterOff')
           }
         />
         <SettingsRow
           to="#installation"
-          title={sectionTitles.installation}
+          title={t(sectionTitles.installation)}
           icon="monitor"
         />
         <SettingsRow
           to="#updates"
-          title={sectionTitles.updates}
+          title={t(sectionTitles.updates)}
           icon="history"
-          value={'Версия ' + version}
         />
-        <SettingsRow to="#privacy" title={sectionTitles.privacy} icon="info" />
+        <SettingsRow to="#privacy" title={t(sectionTitles.privacy)} icon="info" />
       </SettingsGroup>
-      <SettingsGroup title="Аккаунт">
+      <SettingsGroup title={t('settingsAccountLabel')}>
         <SettingsRow
           to="#account"
-          title={sectionTitles.account}
+          title={t(sectionTitles.account)}
           icon="profile"
-          value="Профиль и выход"
+          value={t('settingsProfileExit')}
         />
       </SettingsGroup>
     </div>
