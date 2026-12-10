@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { get } from 'node:http'
 import {
   reportProviderUsage,
@@ -106,6 +107,7 @@ async function start(
     | 'taskActions'
     | 'taskProposalBatch'
     | 'interpretTask'
+    | 'access'
   > = {},
 ) {
   const server = createAssistantServer(
@@ -396,6 +398,50 @@ async function framesOf(
     JSON.parse(value),
   )
 }
+
+test('HTTP отменяет черновик без записи задачи и не возобновляет его', async (t) => {
+  let metadata: AssistantMetadata | undefined = {
+    blocks: [], sources: [],
+    context: { topic: 'tasks', taskClarification: 'date', taskDraft: {
+      title: 'Отчёт', priority: 'high', dueAt: null, needsDate: true,
+    } },
+  }
+  const texts: string[] = []
+  const base = mockStore(async (_owner, _turn, _id, status, text, next) => {
+    assert.equal(status, 'completed')
+    texts.push(text)
+    metadata = next
+  })
+  let modelCalls = 0
+  const post = await start(t, async function* () {
+    modelCalls++
+    yield 'Укажи, что нужно сделать.'
+  }, {
+    ...base,
+    async begin(owner, turn) {
+      return {
+        ...(await base.begin(owner, turn)),
+        history: [{ role: 'user', content: turn.text ?? '' }],
+      }
+    },
+    async previous(owner, turn) {
+      assert.equal(owner, 'owner')
+      assert.equal(turn.chatId, chatId)
+      return { question: 'Создай задачу', answer: 'Уточни срок', metadata }
+    },
+    decideTaskAction: async () => assert.fail('Unexpected task write'),
+  }, {
+    taskActions: async () => assert.fail('Unexpected task proposal'),
+  })
+
+  await framesOf(await post({ ...input, newChat: false, text: 'Отмени черновик' }))
+  assert.deepEqual(texts, ['Черновик задачи отменён.'])
+  assert.equal(metadata, undefined)
+  assert.equal(modelCalls, 0)
+  await framesOf(await post({ ...input, newChat: false, text: 'Без срока' }))
+  assert.equal(modelCalls, 1)
+  assert.equal(metadata, undefined)
+})
 
 test('HTTP сохраняет проверенный ответ и источники без генерации, при отсутствии карточки сообщает об этом; запись недоступна', async (t) => {
   let lookedUp = 0
@@ -822,6 +868,376 @@ test('untrusted chat text and model output cannot create an authorized action', 
   )
   const events = await framesOf(await post(turn))
   assert.deepEqual(events.at(-1), { type: 'end', status: 'completed' })
+})
+
+async function contextFixture(t: TestContext) {
+  const subjectNames = [
+    'Основы российской государственности',
+    'Основы рациональной геометрии',
+  ]
+  const chatOther = randomUUID()
+  const urls = new URL('https://context.example.test')
+  const turns = new Map<
+    string,
+    {
+      question: string
+      userId: string
+      answer: string
+      answerId: string
+      metadata?: AssistantMetadata
+    }
+  >()
+  const current = new Map<string, string>()
+  const taskIds = [randomUUID(), randomUUID()]
+  const reads: { owner: string; chat: string }[] = []
+  const owners = new Map([
+    [chatId, 'owner'],
+    [chatOther, 'other'],
+  ])
+  let failSchedule = false
+  let failTasks = false
+  let modelCalls = 0
+  let writes = 0
+  const network = globalThis.fetch
+  t.mock.method(
+    globalThis,
+    'fetch',
+    async (resource: RequestInfo | URL, init?: RequestInit) => {
+      const request = new Request(resource, init)
+      const endpoint = new URL(request.url)
+      if (endpoint.hostname === '127.0.0.1') return network(resource, init)
+      assert.equal(endpoint.origin, urls.origin)
+
+      switch (endpoint.pathname) {
+        case '/rest/v1/chat_messages': {
+          const owner =
+            endpoint.searchParams.get('chats.owner_id')?.slice(3) ?? ''
+          const chat = endpoint.searchParams.get('chat_id')?.slice(3) ?? ''
+          assert.match(endpoint.searchParams.get('select') ?? '', /chats!inner/)
+          reads.push({ owner, chat })
+          if (owners.get(chat) !== owner) return Response.json([])
+          const turn = turns.get(chat)
+          const userId = current.get(chat)
+          assert(userId)
+          const rows = [{ id: userId, role: 'user' }]
+          return Response.json(
+            turn
+              ? [
+                  ...rows,
+                  {
+                    id: turn.answerId,
+                    role: 'assistant',
+                    status: 'completed',
+                    content: turn.answer,
+                    reply_to: turn.userId,
+                    assistant_metadata: turn.metadata,
+                  },
+                  { id: turn.userId, role: 'user', content: turn.question },
+                ]
+              : rows,
+          )
+        }
+        case '/rest/v1/profiles':
+          assert.equal(endpoint.searchParams.get('id'), 'eq.owner')
+          assert.equal(
+            request.headers.get('authorization'),
+            'Bearer owner.test.jwt',
+          )
+          return Response.json([
+            { group_id: 'context-group', subgroup_id: null },
+          ])
+        case '/rest/v1/academic_groups':
+          return Response.json([{ code: '261-322' }])
+        case '/rest/v1/schedule_calendar':
+          assert.equal(
+            endpoint.searchParams.get('group_id'),
+            'eq.context-group',
+          )
+          return failSchedule
+            ? Response.json(
+                { message: 'private schedule error' },
+                { status: 503 },
+              )
+            : Response.json(
+                subjectNames.map((subject_name) => ({ subject_name })),
+              )
+        case '/rest/v1/tasks':
+          assert.equal(request.method, 'GET')
+          assert.equal(endpoint.searchParams.get('owner_id'), 'eq.owner')
+          return failTasks
+            ? Response.json({ message: 'private task error' }, { status: 503 })
+            : Response.json([
+                {
+                  id: taskIds[0],
+                  title: 'Отчёт',
+                  due_at: null,
+                  priority: 'normal',
+                  status: 'pending',
+                  updated_at: '2026-12-11T09:00:00Z',
+                },
+              ])
+        case '/rest/v1/rpc/decide_assistant_task_action_v2': {
+          const payload = await request.json()
+          const turn = turns.get(payload.p_chat)
+          const proposal = turn?.metadata?.taskAction
+          if (
+            owners.get(payload.p_chat) !== payload.p_owner ||
+            turn?.answerId !== payload.p_answer ||
+            proposal?.id !== payload.p_action
+          )
+            return Response.json({ message: 'chat_not_found' }, { status: 404 })
+          assert.equal(payload.p_decision, 'confirm')
+          assert(proposal?.after)
+          assert.equal(proposal.state, 'awaiting_confirmation')
+          assert.deepEqual(payload.p_revised_after, {
+            title: proposal.after.title,
+            dueAt: proposal.after.dueAt,
+            priority: 'high',
+          })
+          writes++
+          return Response.json({
+            ...turn?.metadata,
+            taskAction: {
+              ...proposal,
+              state: 'completed',
+              after: { ...proposal.after, priority: 'high' },
+            },
+          })
+        }
+        default:
+          assert.fail('Unexpected path: ' + endpoint.pathname)
+      }
+    },
+  )
+
+  const persistence = createChatStore({
+    supabaseUrl: urls,
+    secretKey: 'fixture',
+    taskProposalBatch: true,
+    dailyLimits: { owner: 100, team: 30, student: 10 },
+    globalDailyLimit: 100,
+    globalTokenLimit: 3_100_000,
+    tokenReservation: 30_720,
+    chatLimit: 50,
+    messageLimit: 200,
+    contextLimit: 20,
+  })
+  const provider = {
+    async selectFunction(): Promise<never> {
+      modelCalls++
+      throw new Error('private model error')
+    },
+  }
+  const post = await start(
+    t,
+    async function* () {
+      yield 'Обычный ответ.'
+    },
+    {
+      async begin(owner, turn) {
+        const account = owners.get(turn.chatId)
+        if (account && account !== owner) throw new ChatError('chat_not_found')
+        owners.set(turn.chatId, owner)
+        current.set(turn.chatId, turn.userMessageId)
+        return {
+          chatId: turn.chatId,
+          answerId: randomUUID(),
+          run: true,
+          status: 'pending',
+          text: '',
+          history: [{ role: 'user', content: turn.text ?? '' }],
+        }
+      },
+      async finish(_owner, turn, answerId, status, answer, metadata) {
+        assert.equal(status, 'completed')
+        turns.set(turn.chatId, {
+          question: turn.text ?? '',
+          userId: turn.userMessageId,
+          answer,
+          answerId,
+          metadata,
+        })
+      },
+      previous: persistence.previous,
+      decideTaskAction: persistence.decideTaskAction,
+    },
+    {
+      access: { mode: 'authenticated', allowed: new Set(), team: new Set() },
+      taskProposalBatch: true,
+      taskActions: createTaskActionProposer(urls, 'fixture', provider, 'mock'),
+      interpretTask: createTaskIntentResolver(provider, 'mock', true),
+      student: async (_owner, _token, query) =>
+        query === 'Покажи задачи'
+          ? {
+              text: 'Две задачи.',
+              metadata: {
+                blocks: [],
+                sources: [],
+                context: { topic: 'tasks', taskIds },
+              },
+            }
+          : undefined,
+    },
+  )
+  const send = (text: string, chat = chatId, token = 'owner.test.jwt') =>
+    post(
+      {
+        chatId: chat,
+        newChat: !turns.has(chat),
+        userMessageId: randomUUID(),
+        attemptId: randomUUID(),
+        text,
+      },
+      token,
+    )
+  const ask = async (...args: Parameters<typeof send>) => {
+    const frames = await framesOf(await send(...args))
+    const end = frames.at(-1)
+    assert(end?.type === 'end')
+    return {
+      metadata: end.metadata,
+      text: frames
+        .flatMap((frame) => (frame.type === 'delta' ? frame.text : []))
+        .join(''),
+    }
+  }
+  return {
+    ask,
+    send,
+    post,
+    turns,
+    reads,
+    chatOther,
+    subjectNames,
+    stats: () => ({ modelCalls, writes }),
+    failTasks: () => {
+      failTasks = true
+    },
+    failSchedule: () => {
+      failSchedule = true
+    },
+  }
+}
+
+test('Context Engine: дисциплина, уточнение срока и изменение приоритета при подтверждении', async (t) => {
+  const fixture = await contextFixture(t)
+  const draft = await fixture.ask('Добавь задачу сделать лабу по ОРГ')
+  assert.deepEqual(draft.metadata?.context.subjects, fixture.subjectNames)
+  assert.equal(draft.metadata?.context.taskClarification, 'subject')
+  assert.equal(draft.metadata?.taskAction, undefined)
+
+  const due = await fixture.ask(fixture.subjectNames[1]!)
+  assert.equal(due.metadata?.context.taskClarification, 'date')
+  const { metadata } = await fixture.ask('До 2026-12-18 в 18:30')
+  const card = metadata?.taskAction
+  assert(card?.after)
+  assert.equal(card.state, 'awaiting_confirmation')
+  assert.equal(card.editable, true)
+  assert.deepEqual(card.after, {
+    title: 'сделать лабу — ' + fixture.subjectNames[1],
+    dueAt: '2026-12-18T15:30:00.000Z',
+    priority: 'normal',
+    status: 'pending',
+  })
+  const saved = fixture.turns.get(chatId)
+  assert(saved)
+  const decision = {
+    chatId,
+    answerId: saved.answerId,
+    actionId: card.id,
+    decision: 'confirm',
+    revised: {
+      title: card.after.title,
+      dueAt: card.after.dueAt,
+      priority: 'high',
+    },
+  }
+  assert.deepEqual(fixture.stats(), { modelCalls: 0, writes: 0 })
+  const foreign = await fixture.post(
+    decision,
+    'other.test.jwt',
+    '/api/assistant/actions/decide',
+  )
+  assert.equal(foreign.status, 404)
+  assert.equal(fixture.stats().writes, 0)
+  const confirmed = await fixture.post(
+    decision,
+    'owner.test.jwt',
+    '/api/assistant/actions/decide',
+  )
+  assert.equal(confirmed.status, 200)
+  const { metadata: done } = await confirmed.json()
+  assert.equal(done.taskAction.state, 'completed')
+  assert.equal(done.taskAction.after.priority, 'high')
+  assert.deepEqual(fixture.stats(), { modelCalls: 0, writes: 1 })
+})
+
+test('Context Engine: неоднозначная задача, смена темы, отмена и изоляция черновика', async (t) => {
+  const fixture = await contextFixture(t)
+  await fixture.ask('Покажи задачи')
+  const ambiguous = await fixture.ask('Отметь её выполненной')
+  assert.equal(ambiguous.metadata?.context.taskClarification, 'target')
+  assert.equal(ambiguous.metadata?.taskAction, undefined)
+  const selected = await fixture.ask('«Отчёт»')
+  assert.equal(selected.metadata?.taskAction?.state, 'awaiting_confirmation')
+  assert.equal(selected.metadata?.taskAction?.after?.status, 'completed')
+
+  await fixture.ask('Добавь задачу Отчёт')
+  const secondOwnerChat = randomUUID()
+  for (const [chat, token] of [
+    [secondOwnerChat, 'owner.test.jwt'],
+    [fixture.chatOther, 'other.test.jwt'],
+  ] as const) {
+    await fixture.ask('Кто ты?', chat, token)
+    const independent = await fixture.ask('Без срока', chat, token)
+    assert.equal(independent.metadata?.taskAction, undefined)
+    assert.equal(independent.metadata?.context.taskDraft, undefined)
+  }
+  const denied = await fixture.send('Без срока', chatId, 'other.test.jwt')
+  assert.equal(denied.status, 404)
+  assert(
+    fixture.reads.some(
+      ({ chat, owner }) => chat === secondOwnerChat && owner === 'owner',
+    ),
+  )
+  assert(
+    fixture.reads.some(
+      ({ chat, owner }) => chat === fixture.chatOther && owner === 'other',
+    ),
+  )
+  assert(
+    !fixture.reads.some(
+      ({ chat, owner }) => chat === chatId && owner === 'other',
+    ),
+  )
+
+  const switched = await fixture.ask('Покажи задачи')
+  assert.equal(switched.metadata?.context.taskDraft, undefined)
+  assert.equal((await fixture.ask('Без срока')).metadata?.taskAction, undefined)
+  await fixture.ask('Добавь задачу Отчёт')
+  assert.match((await fixture.ask('Отмени черновик')).text, /отменён/)
+  assert.equal((await fixture.ask('Без срока')).metadata?.taskAction, undefined)
+  assert.deepEqual(fixture.stats(), { modelCalls: 0, writes: 0 })
+})
+
+test('Context Engine: недоступные источники и LLM не создают неподтверждённое предложение', async (t) => {
+  const fixture = await contextFixture(t)
+  fixture.failSchedule()
+  const subject = await fixture.ask('Добавь задачу сделать лабу по ОРГ')
+  assert.equal(subject.metadata?.context.taskClarification, 'subject')
+  assert.equal(subject.metadata?.taskAction, undefined)
+  assert.doesNotMatch(subject.text, /private/)
+  fixture.failTasks()
+  const tasks = await fixture.ask('Отметь задачу «Отчёт» выполненной')
+  assert.match(tasks.text, /не удалось проверить задачи/i)
+  assert.doesNotMatch(tasks.text, /private/)
+  assert.equal(tasks.metadata?.taskAction, undefined)
+
+  const fallback = await fixture.ask('Мне бы вычеркнуть курсовую по истории')
+  assert.match(fallback.text, /уточни/i)
+  assert.doesNotMatch(fallback.text, /private/)
+  assert.equal(fallback.metadata?.taskAction, undefined)
+  assert.deepEqual(fixture.stats(), { modelCalls: 1, writes: 0 })
 })
 
 test('production CORS accepts exact HTTPS origins while HTTP stays local', () => {

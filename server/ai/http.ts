@@ -31,6 +31,8 @@ import {
 import {
   taskCommand,
   taskClarification,
+  resolveTaskCommand,
+  cancelsTaskDraft,
   hasMultipleTaskCommands,
   taskCommandList,
   needsSemanticTaskIntent,
@@ -430,6 +432,10 @@ export function createAssistantServer(
               : undefined
           const followUp = resolveFollowUp(query, previous, new Date(), language)
           async function* answer() {
+            if (taskActions && (previous?.metadata?.context.taskDraft || previous?.metadata?.context.taskChange) && cancelsTaskDraft(query)) {
+              yield language === 'en' ? 'Task draft cancelled.' : 'Черновик задачи отменён.'
+              return
+            }
             // Unsupported external actions remain read-only. Task commands produce proposals.
             const external = unsupportedExternalAction(query, language)
             if (external) {
@@ -445,7 +451,7 @@ export function createAssistantServer(
               yield (language === 'en' ? "I see several task actions. Send them separately so you can confirm each one." : 'Я вижу несколько действий с задачами. Отправь их отдельно, чтобы у каждого было своё подтверждение.')
               return
             }
-            const parsed = command ?? taskClarification(query, previous)
+            const parsed = resolveTaskCommand(query, previous, command)
             const planned = taskProposalBatch
               ? taskCommandList(query)
               : undefined
@@ -454,12 +460,11 @@ export function createAssistantServer(
               !planned &&
               taskActions &&
               interpretTask &&
-              (needsSemanticTaskIntent(
+              needsSemanticTaskIntent(
                 query,
-                previous?.metadata?.context.topic === 'tasks',
-              ) ||
-                (previous?.metadata?.context.taskClarification &&
-                  taskClarification(query)))
+                previous?.metadata?.context.topic === 'tasks' ||
+                  Boolean(previous?.metadata?.context.taskIds?.length),
+              )
                 ? interpretTask
                 : undefined
             const requested = parsed

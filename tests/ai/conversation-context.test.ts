@@ -295,6 +295,7 @@ test('новая явная тема и новый чат не наследую�
 })
 
 test('перечтение хранилища восстанавливает контекст только в своём чате и у своего владельца', async (t) => {
+  const taskDraft = { title: 'Private draft', priority: 'high', dueAt: null, needsDate: true }
   const chat = {
     chatId: 'my-chat',
     newChat: false,
@@ -326,7 +327,7 @@ test('перечтение хранилища восстанавливает к�
         status: completed ? 'completed' : 'interrupted',
         content: 'Время в карточке.',
         reply_to: 'previous-question',
-        assistant_metadata: { blocks: [], sources: [], context: schedule },
+        assistant_metadata: { blocks: [], sources: [], context: { ...schedule, taskClarification: 'date', taskDraft } },
       },
       {
         id: 'previous-question',
@@ -350,6 +351,7 @@ test('перечтение хранилища восстанавливает к�
   const first = await store().previous?.('my-owner', chat, signal)
   const restored = await store().previous?.('my-owner', chat, signal)
   assert.deepEqual(restored, first)
+  assert.deepEqual(restored?.metadata?.context.taskDraft, taskDraft)
   assert.equal(restored?.question, 'Какие у меня завтра пары?')
   assert.equal(restored?.answer, 'Время в карточке.')
   assert.equal(
