@@ -38,6 +38,7 @@ export type CampusIntent = {
   query: string
   all: boolean
   travelTime?: boolean
+  roomLookup?: boolean
 }
 
 export function findCampuses(
@@ -69,13 +70,40 @@ export function findCampuses(
   })
 }
 
-export function campusIntent(text: string): CampusIntent | undefined {
+// Do not treat a preposition before a bare room number as a building prefix.
+function roomLabels(query: string) {
+  const pattern =
+    /(?:^|[^\p{L}\p{N}])((?:[а-яa-z]{1,6}-?|(?:нд|ав|пк|сс|пр)\s+)\d{2,6}[а-яa-z]?)(?=$|[^\p{L}\p{N}])/gu
+  return [
+    ...new Set(
+      Array.from(normalize(query).matchAll(pattern), (match) =>
+        (match[1] ?? '').replace(/[-\s]+/gu, ''),
+      ),
+    ),
+  ]
+}
+
+export function campusIntent(query: string): CampusIntent | undefined {
+  const text = normalize(query).trim()
+  if (/расписани|следующ.{0,12}пар/u.test(text)) return undefined
+  const navigation =
+    /^(?:а\s+)?(?:как\s+(?:пройти|дойти|добраться|доехать|попасть|найти)|где|на\s+каком\s+этаже|покажи|найди|построй\s+маршрут|маршрут|аудитори)/u
+  if (
+    navigation.test(text) &&
+    (/аудитори/u.test(text) || roomLabels(text).some((label) => campusCodeForRoom(label)))
+  ) {
+    return {
+      name: 'get_campus_details',
+      query: text,
+      all: false,
+      roomLookup: true,
+    }
+  }
   const hasName = Boolean(findCampuses(text).length)
   const relevant =
     /корпус|кампус/u.test(text) ||
     (/где|адрес|добраться|маршрут|найди|покажи/u.test(text) && hasName)
   if (!relevant) return undefined
-  if (/расписани|следующ.{0,12}пар/u.test(text)) return undefined
   const all =
     /какие.{0,18}(?:корпуса|кампусы)|список.{0,15}(?:корпусов|кампусов)|все\s+(?:учебные\s+)?корпуса/u.test(
       text,
@@ -89,7 +117,18 @@ export function campusIntent(text: string): CampusIntent | undefined {
 }
 
 export function campusAnswer(intent: CampusIntent) {
-  const campuses = intent.all ? verifiedCampuses : findCampuses(intent.query)
+  const labels = intent.roomLookup ? roomLabels(intent.query) : []
+  const roomCode =
+    labels.length === 1 ? campusCodeForRoom(labels[0] ?? '') : undefined
+  if (intent.roomLookup && !roomCode)
+    return {
+      text: 'Уточни полное обозначение одной аудитории с префиксом корпуса (например, ПК610). Без него я не могу подтвердить адрес или этаж.',
+    }
+  const campuses = intent.roomLookup
+    ? verifiedCampuses.filter(({ code }) => code === roomCode)
+    : intent.all
+      ? verifiedCampuses
+      : findCampuses(intent.query)
   const broad = !words(intent.query).some((word) => !filler.has(word))
   if (!campuses.length)
     return {
@@ -128,18 +167,23 @@ export function campusAnswer(intent: CampusIntent) {
   const campus = campuses[0]
   const guidance = intent.travelTime
     ? ' Время в пути зависит от точки отправления и маршрута.'
-    : /вход|этаж|аудитори/u.test(intent.query)
-      ? ' Вход, этаж и внутренний маршрут по этим данным не подтверждены.'
-      : ''
+    : intent.roomLookup
+      ? ' Наличие аудитории, вход, этаж и внутренний маршрут по этим данным не подтверждены.'
+      : /вход|этаж|аудитори/u.test(intent.query)
+        ? ' Вход, этаж и внутренний маршрут по этим данным не подтверждены.'
+        : ''
   return {
     text: intent.all
       ? 'В справочнике есть ' +
         campuses.length +
         ' учебных площадок. Адреса и маршруты — в карточках.'
-      : campus?.name +
+      : (intent.roomLookup ? 'По обозначению аудитории: ' : '') +
+        campus?.name +
         ' — ' +
         campus?.address +
-        '. Маршрут можно построить из карточки.' +
+        (intent.roomLookup
+          ? '. Маршрут до здания можно построить из карточки.'
+          : '. Маршрут можно построить из карточки.') +
         guidance,
     metadata,
   }
