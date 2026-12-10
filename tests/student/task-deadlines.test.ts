@@ -5,9 +5,10 @@ import { isTaskViewHref, taskViewHref } from '../../src/shared/lib/task-view-lin
 import { filtersForTaskView, makeStudyPlan } from '../../src/entities/task/model/study-plan.ts'
 import { localizedTaskReminderBody, readTaskReminder } from '../../src/entities/notification/model/task-reminder.ts'
 import { taskIntent } from '../../server/ai/student/tasks.ts'
+import type { StudentTask } from '../../src/entities/task/model/task.ts'
 
 const now = Date.parse('2026-12-11T19:00:00Z')
-const task = (offset: number | null, status = 'pending') => ({
+const task = (offset: number | null, status: StudentTask['status'] = 'pending'): Pick<StudentTask, 'status' | 'due_at' | 'title' | 'priority'> => ({
   status, due_at: offset === null ? null : new Date(now + offset).toISOString(), title: String(offset), priority: 'normal',
 })
 test('rolling deadline window is inclusive at the upper boundary, not at the current instant', () => {
