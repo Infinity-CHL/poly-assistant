@@ -33,6 +33,10 @@ for (const theme of ['light', 'dark']) {
           animations: 'disabled',
         })
       }
+      const wave = page.locator('[data-voice-wave]').first()
+      await expect(wave).toBeVisible()
+      await expect(wave).toHaveAttribute('aria-hidden', 'true')
+      await expect(wave.locator('span').first()).toHaveCSS('animation-name', 'none')
       const navigation = page.getByRole('navigation', { name: 'Основная навигация' })
       for (const name of ['Поли', 'Главная', 'Пары', 'Задачи', 'Ещё']) {
         const tab = navigation.getByRole('link', { name, exact: true })

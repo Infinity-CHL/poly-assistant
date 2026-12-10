@@ -7,6 +7,8 @@ import {
   type VoiceState,
 } from './speech-recognition'
 
+import { speechLocales, useLanguage } from '@/shared/i18n'
+
 const privacyKey = 'poly-voice-privacy-seen'
 let explainedInTab = false
 
@@ -41,13 +43,15 @@ export function useVoiceInput({
   scope?: string | null
 }) {
   const id = useId()
+  const { language } = useLanguage()
   const [state, setState] = useState<VoiceState>({ phase: 'idle' })
-  const [binding, setBinding] = useState({ scope, disabled })
-  if (binding.scope !== scope || binding.disabled !== disabled) {
-    setBinding({ scope, disabled })
+  const [binding, setBinding] = useState({ scope, disabled, language })
+  if (binding.scope !== scope || binding.disabled !== disabled || binding.language !== language) {
+    setBinding({ scope, disabled, language })
     setState({ phase: 'idle' })
   }
   const session = useRef<VoiceSession>(null)
+  const originalDraft = useRef(value)
 
   const release = useCallback(() => {
     session.current?.abort()
@@ -75,7 +79,7 @@ export function useVoiceInput({
       document.removeEventListener('visibilitychange', stopOnHide)
       window.removeEventListener('pagehide', stopOnPageHide)
     }
-  }, [cancel, disabled, release, scope])
+  }, [cancel, disabled, release, scope, language])
 
   function start() {
     if (disabled || document.hidden || session.current) return
@@ -91,6 +95,7 @@ export function useVoiceInput({
       return
     }
     const initialText = value
+    originalDraft.current = value
     const current = createVoiceSession(
       Recognition,
       (next) => {
@@ -107,6 +112,7 @@ export function useVoiceInput({
         if (session.current === current)
           onChange(appendDictation(initialText, transcript, maxLength))
       },
+      speechLocales[language],
     )
     session.current = current
     current.start()
@@ -125,6 +131,10 @@ export function useVoiceInput({
       start()
     },
     cancel,
+    discard: () => {
+      if (session.current) onChange(originalDraft.current)
+      cancel()
+    },
     edit: (text: string) => {
       if (session.current || state.phase !== 'idle') cancel()
       onChange(text)
