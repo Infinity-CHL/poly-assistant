@@ -1,19 +1,26 @@
 import { validCalendarDate, validTimestamp } from '@/shared/lib/data-validation'
 import { moscowDay } from '@/shared/lib/student-date'
 
-const compactDate = new Intl.DateTimeFormat('ru-RU', {
+function dateFormats(locale: string) {
+const compact = new Intl.DateTimeFormat(locale, {
   day: 'numeric',
   month: 'short',
   timeZone: 'UTC',
 })
-const fullDate = new Intl.DateTimeFormat('ru-RU', {
+const full = new Intl.DateTimeFormat(locale, {
   day: 'numeric',
   month: 'short',
   year: 'numeric',
   timeZone: 'UTC',
 })
 
-export function lessonPeriodLabels(periods: unknown, startsAt: unknown) {
+return { compact, full }
+}
+
+const periodFormats = { ru: dateFormats('ru-RU'), en: dateFormats('en-GB') }
+
+export function lessonPeriodLabels(periods: unknown, startsAt: unknown, language: 'ru' | 'en' = 'ru') {
+  const { compact, full } = periodFormats[language]
   if (!Array.isArray(periods) || !validTimestamp(startsAt)) return []
   const day = moscowDay(new Date(startsAt))
   const labels = new Map<string, string>()
@@ -28,7 +35,7 @@ export function lessonPeriodLabels(periods: unknown, startsAt: unknown) {
     )
       continue
     const format =
-      from.slice(0, 4) === through.slice(0, 4) ? compactDate : fullDate
+      from.slice(0, 4) === through.slice(0, 4) ? compact : full
     const start = format.format(new Date(from + 'T00:00:00Z'))
     const end = format.format(new Date(through + 'T00:00:00Z'))
     labels.set(

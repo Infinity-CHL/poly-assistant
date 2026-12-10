@@ -38,11 +38,23 @@ const ambiguous = {
 } as const
 
 function followText(query: string) {
-  return normalize(query)
+  const text = normalize(query)
     .trim()
     .replace(/[?!.]+$/u, '')
     .replace(/^а\s+/u, '')
     .trim()
+  const english = text.replace(/^(?:and |what about )/u, '')
+  switch (english) {
+    case 'tomorrow': return 'завтра'
+    case 'today': return 'сегодня'
+    case 'the day after tomorrow': return 'послезавтра'
+    case 'what time is the second class':
+    case 'what time is the second one': return 'во сколько вторая пара'
+    case 'how do i get there': return 'как туда добраться'
+    case 'tell me more': return 'подробнее'
+    case 'how do i get it': return 'как ее получить'
+    default: return text
+  }
 }
 
 function taskFilter(text: string): TaskIntent | undefined {
@@ -97,6 +109,7 @@ export function resolveFollowUp(
   query: string,
   previous: PreviousTurn | undefined,
   now: Date,
+  language: 'ru' | 'en' = 'ru',
 ): FollowUp | undefined {
   const text = followText(query)
   const metadata = previous?.metadata
@@ -140,7 +153,7 @@ export function resolveFollowUp(
             kind: 'student',
             input: { task: { name: 'get_tasks', filter: 'all' }, scope },
           }
-        : { kind: 'clarify', text: 'Уточни, о какой задаче идёт речь.' }
+        : { kind: 'clarify', text: (language === 'en' ? "Which task do you mean?" : 'Уточни, о какой задаче идёт речь.') }
     }
   }
   if (topic === 'campus' && travel.test(text)) {
@@ -162,7 +175,7 @@ export function resolveFollowUp(
       }
     return {
       kind: 'clarify',
-      text: 'Уточни, до какого корпуса построить маршрут.',
+      text: (language === 'en' ? "Which building do you need directions to?" : 'Уточни, до какого корпуса построить маршрут.'),
     }
   }
   if (topic === 'document' && documentDetails.test(text)) {
@@ -176,7 +189,7 @@ export function resolveFollowUp(
       return { kind: 'document', reference: id ? { id } : { title } }
     return {
       kind: 'clarify',
-      text: 'Уточни, о какой справке или инструкции рассказать подробнее.',
+      text: (language === 'en' ? "Which certificate or guide do you want to know more about?" : 'Уточни, о какой справке или инструкции рассказать подробнее.'),
     }
   }
   if (topic && scheduleTopics.has(topic)) {
@@ -257,6 +270,6 @@ export function resolveFollowUp(
     taskObject.test(text) ||
     (taskFilter(text) && text.includes('из них'))
   )
-    return ambiguous
+    return language === 'en' ? { kind: 'clarify', text: 'Which date, task, campus or guide do you mean?' } : ambiguous
   return undefined
 }

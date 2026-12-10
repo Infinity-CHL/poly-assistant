@@ -93,7 +93,10 @@ function LanguageDropdown({ compact, short }: { compact: boolean; short: boolean
         aria-description={compact || short ? t('language') + ': ' + names[language] : undefined}
         aria-expanded={open}
         aria-controls={open ? id : undefined}
-        onClick={() => setOpen((value) => !value)}
+        onClick={(event) => {
+          event.currentTarget.focus({ preventScroll: true })
+          setOpen((value) => !value)
+        }}
       >
         {!compact && !short && <svg
           aria-hidden="true"

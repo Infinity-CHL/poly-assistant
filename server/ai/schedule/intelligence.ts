@@ -73,6 +73,7 @@ export function createScheduleIntelligence(
     signal: AbortSignal,
     previous?: AssistantMetadata['context'],
     reference?: { intent: ScheduleIntent; selection?: LessonSelection },
+    language: 'ru' | 'en' = 'ru',
   ): Promise<ScheduleAnswer | undefined> {
     const now = new Date()
     const intent = reference?.intent ?? scheduleIntent(query, now, previous)
@@ -90,18 +91,18 @@ export function createScheduleIntelligence(
     try {
       if (intent === 'clarify')
         return {
-          text: 'Уточни дату или день недели. Сейчас я показываю расписание группы из твоего профиля.',
+          text: (language === 'en' ? "Which date or day of the week? I use the academic group in your profile." : 'Уточни дату или день недели. Сейчас я показываю расписание группы из твоего профиля.'),
         }
 
       const student = await studentSchedule(client, owner, signal)
       if (!student)
         return {
-          text: 'Чтобы я мог показать расписание, выбери учебную группу в профиле.',
+          text: (language === 'en' ? "Choose an academic group in your profile to view its schedule." : 'Чтобы я мог показать расписание, выбери учебную группу в профиле.'),
           metadata: {
             blocks: [
               {
                 type: 'schedule',
-                title: 'Выбрать учебную группу',
+                title: (language === 'en' ? "Choose an academic group" : 'Выбрать учебную группу'),
                 href: '/profile',
               },
             ],
@@ -132,11 +133,13 @@ export function createScheduleIntelligence(
         student,
         now,
         reference?.selection,
+        false,
+        language,
       )
     } catch {
       signal.throwIfAborted()
       return {
-        text: 'Не удалось загрузить расписание из-за сбоя подключения. Попробуй чуть позже или открой раздел «Пары».',
+        text: (language === 'en' ? "I couldn’t load the schedule. Try again later or open Classes." : 'Не удалось загрузить расписание из-за сбоя подключения. Попробуй чуть позже или открой раздел «Пары».'),
       }
     }
   }

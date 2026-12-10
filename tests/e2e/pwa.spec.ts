@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test'
 import { scanAccessibility } from './axe'
 import { test, expect } from './fixtures'
-import { emailFor, password } from './data'
+import { emailFor, nextVersion, password } from './data'
 
 async function waitForControl(page: Page) {
   await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined))
@@ -170,4 +170,27 @@ test('waiting worker never reloads a partially typed OTP challenge', async ({
   ).toBeDisabled()
   await expect(code).toHaveValue('12')
   await scanAccessibility(page)
+})
+
+test('one click upgrades a controlled page from build A to build B', async ({ page, qa }) => {
+  test.skip(process.env.QA_TWO_BUILDS !== 'true', 'The fixture needs two real builds')
+  await qa.useSession()
+  await page.goto('/settings#about')
+  await waitForControl(page)
+  const before = page.getByText(/Запущенная сборка · 0\.5\./)
+  await expect(before).toBeVisible()
+  await expect(before).not.toContainText(nextVersion)
+  await qa.state({ release: true, holdWorker: true })
+  await page.reload()
+  const update = page.getByRole('button', { name: 'Обновить приложение' })
+  await expect(update).toBeEnabled()
+  await expect(before).not.toContainText(nextVersion)
+  expect(await page.evaluate(async () => Boolean((await navigator.serviceWorker.getRegistration())?.waiting))).toBe(false)
+  let reloads = 0
+  page.on('framenavigated', (frame) => {
+    if (frame === page.mainFrame()) reloads++
+  })
+  await update.click()
+  await expect(before).toContainText(nextVersion, { timeout: 28_000 })
+  expect(reloads).toBe(1)
 })

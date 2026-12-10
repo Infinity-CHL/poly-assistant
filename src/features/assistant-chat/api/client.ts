@@ -50,6 +50,33 @@ const errors = {
 
 type ErrorCode = keyof typeof errors
 
+const errorsEn: Record<ErrorCode, string> = {
+  unauthorized: 'Your session expired. Sign in again.',
+  forbidden: 'Your account does not have chat access.',
+  invalid_request: 'Check the length of your message and try again.',
+  rate_limited: 'Poly is still processing a request. Try again shortly.',
+  quota_exceeded: 'You reached your daily chat limit. Try again tomorrow.',
+  server_quota_exceeded: 'The assistant reached its daily limit. Try again tomorrow.',
+  model_quota_exceeded: 'The model reached its daily limit. Try again tomorrow.',
+  queue_full: 'The assistant queue is full. Try again shortly.',
+  queue_timeout: 'Waiting for the assistant took too long. Try again.',
+  timeout: 'Poly couldn’t answer in time. Try again.',
+  provider_unavailable: 'Poly can’t answer right now. Try again later.',
+  missing_configuration: 'Chat is currently unavailable.',
+  chat_not_found: 'Conversation not found.',
+  chat_limit: 'You reached the conversation limit. Continue an existing chat or delete one you no longer need.',
+  message_limit: 'This conversation reached its message limit. Start a new chat.',
+  context_limit: 'Your message is too long for Poly. Shorten it and try again.',
+  storage_unavailable: 'We couldn’t save the conversation. Try again later.',
+  backend_starting: 'Poly is still starting. Try again shortly.',
+  backend_unavailable: 'We couldn’t reach Poly. Try again shortly.',
+  offline: 'You are offline. Check your connection and try again.',
+}
+
+export function assistantErrorMessage(code: ErrorCode, language: 'ru' | 'en') {
+  return (language === 'en' ? errorsEn : errors)[code]
+}
+
 export class AssistantRequestError extends Error {
   readonly code: ErrorCode
 

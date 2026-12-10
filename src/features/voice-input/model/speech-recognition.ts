@@ -78,7 +78,8 @@ export function appendDictation(
   if (!text || draft.length >= limit) return draft
   const separator = draft && !/\s$/u.test(draft) ? ' ' : ''
   const addition = (separator + text).slice(0, limit - draft.length).trimEnd()
-  return draft + addition
+  // A text field limit is expressed in UTF-16 units. Avoid leaving half a pair.
+  return draft + addition.replace(/[\uD800-\uDBFF]$/u, '').trimEnd()
 }
 
 export function createVoiceSession(

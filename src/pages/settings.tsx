@@ -262,7 +262,7 @@ export default function SettingsPage() {
                 <Badge tone="brand">Beta</Badge>
               </span>
               <br />
-              {t('settingsVersion', { version })}
+              {t('runningBuild', { version })}
             </p>
             <p>{t('settingsBetaNotice')}</p>
             <p>
@@ -381,7 +381,6 @@ export default function SettingsPage() {
           to="#updates"
           title={t(sectionTitles.updates)}
           icon="history"
-          value={t('settingsVersion', { version })}
         />
         <SettingsRow to="#privacy" title={t(sectionTitles.privacy)} icon="info" />
       </SettingsGroup>

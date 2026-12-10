@@ -70,7 +70,11 @@ test('starts a dialog, streams an observable partial answer, persists history an
   await expect(send(page)).toBeVisible()
   await page.reload()
   await expect(page.getByText('Первая часть.', { exact: false })).toBeVisible()
-  await page.getByRole('button', { name: 'Диалог Альфы', exact: true }).click()
+  const savedChat = page.getByRole('button', { name: 'Диалог Альфы', exact: true })
+  if (!(await savedChat.isVisible())) {
+    await page.getByRole('button', { name: 'Диалоги', exact: true }).click()
+  }
+  await savedChat.click()
   await expect(page).toHaveURL(new RegExp(existingChat + '$'))
   await expect(page.getByText('История первого аккаунта')).toBeVisible()
   await page.goto(created)

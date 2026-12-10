@@ -84,7 +84,7 @@ test('Sunday exam and lesson appear in the week and a failure preserves the last
   const status = main.getByRole('status', { name: 'Статус расписания' })
   await expect(status).toContainText('Данные устарели')
   const checkedTime = status.getByText(/^Проверено /).locator('time')
-  const changedTime = status.getByText(/^Обновлено /).locator('time')
+  const changedTime = status.getByText(/^Расписание изменилось /).locator('time')
   const checkedAt = await checkedTime.getAttribute('datetime')
   const changedAt = await changedTime.getAttribute('datetime')
   expect(checkedAt).toBeTruthy()

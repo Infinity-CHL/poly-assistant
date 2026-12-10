@@ -11,7 +11,7 @@ const normalize = (value: string) =>
   value.normalize('NFKC').toLowerCase().replaceAll('ё', 'е')
 const words = (value: string) => normalize(value).match(/[\p{L}\d]+/gu) ?? []
 const filler = new Set(
-  'где находится находятся расположение расположен расположена как добраться дойти до на по в у это этот есть покажи найди дай скажи какой какого какие учебные учебного корпус корпуса корпусе корпусов адрес название московского политеха политех политехе москва улица улицу ул дом кампус кампуса кампусе кампусов кампусы вход входа этаж этажа аудитория аудитории маршрут на карте ли мне пожалуйста'.split(
+  'где находится находятся расположение расположен расположена как добраться дойти до на по в у это этот есть покажи найди дай скажи какой какого какие учебные учебного корпус корпуса корпусе корпусов адрес название московского политеха политех политехе москва улица улицу ул дом кампус кампуса кампусе кампусов кампусы вход входа этаж этажа аудитория аудитории маршрут на карте ли мне пожалуйста where is what which how do i get to the a show find list all campuses campus buildings building room classroom floor address entrance directions route in at'.split(
     ' ',
   ),
 )
@@ -86,6 +86,11 @@ function roomLabels(query: string) {
 export function campusIntent(query: string): CampusIntent | undefined {
   const text = normalize(query).trim()
   if (/расписани|следующ.{0,12}пар/u.test(text)) return undefined
+  if (/\b(?:room|classroom|floor)\b/u.test(text) && /^(?:where|which|what|how|find|show|room)/u.test(text)) return { name: 'get_campus_details', query: text, all: false, roomLookup: true }
+  if (/\b(?:campus|campuses|buildings?)\b/u.test(text) && /^(?:where|which|what|how|show|list|find|campus)/u.test(text)) {
+    const all = /\b(?:list|all|which|what)\b/u.test(text) && /\b(?:campuses|buildings)\b/u.test(text)
+    return { name: all ? 'find_campus' : 'get_campus_details', query: text, all, travelTime: /\bhow long\b/u.test(text) }
+  }
   const navigation =
     /^(?:а\s+)?(?:как\s+(?:пройти|дойти|добраться|доехать|попасть|найти)|где|на\s+каком\s+этаже|покажи|найди|построй\s+маршрут|маршрут|аудитори)/u
   if (
@@ -116,13 +121,13 @@ export function campusIntent(query: string): CampusIntent | undefined {
   }
 }
 
-export function campusAnswer(intent: CampusIntent) {
+export function campusAnswer(intent: CampusIntent, language: 'ru' | 'en' = 'ru') {
   const labels = intent.roomLookup ? roomLabels(intent.query) : []
   const roomCode =
     labels.length === 1 ? campusCodeForRoom(labels[0] ?? '') : undefined
   if (intent.roomLookup && !roomCode)
     return {
-      text: 'Уточни полное обозначение одной аудитории с префиксом корпуса (например, ПК610). Без него я не могу подтвердить адрес или этаж.',
+      text: (language === 'en' ? "Provide the complete room code with its building prefix, such as ПК610. I need it to check the address." : 'Уточни полное обозначение одной аудитории с префиксом корпуса (например, ПК610). Без него я не могу подтвердить адрес или этаж.'),
     }
   const campuses = intent.roomLookup
     ? verifiedCampuses.filter(({ code }) => code === roomCode)
@@ -133,15 +138,15 @@ export function campusAnswer(intent: CampusIntent) {
   if (!campuses.length)
     return {
       text: broad
-        ? 'Уточни, какой корпус нужен. Можно указать улицу или обозначение корпуса.'
-        : 'В справочнике не нашлось такого корпуса. Уточни название, адрес или обозначение.',
+        ? (language === 'en' ? "Which building do you mean? Enter its street name or code." : 'Уточни, какой корпус нужен. Можно указать улицу или обозначение корпуса.')
+        : (language === 'en' ? "I couldn’t find that building. Check its name, address or code." : 'В справочнике не нашлось такого корпуса. Уточни название, адрес или обозначение.'),
     }
   if (campuses.length > 1 && !intent.all)
     return {
       text:
-        'Подходят несколько корпусов: ' +
+        (language === 'en' ? "Several buildings match: " : 'Подходят несколько корпусов: ') +
         campuses.map(({ name }) => name).join(', ') +
-        '. Какой из них нужен?',
+        (language === 'en' ? ". Which one do you mean?" : '. Какой из них нужен?'),
     }
   const metadata: AssistantMetadata = {
     blocks: campuses.map((campus) => ({
@@ -154,7 +159,7 @@ export function campusAnswer(intent: CampusIntent) {
     })),
     sources: [
       {
-        title: 'Адреса и контакты Московского Политеха',
+        title: (language === 'en' ? "Moscow Polytech addresses and contacts" : 'Адреса и контакты Московского Политеха'),
         url: universityLinks.campusAddresses,
       },
     ],
@@ -166,24 +171,24 @@ export function campusAnswer(intent: CampusIntent) {
   }
   const campus = campuses[0]
   const guidance = intent.travelTime
-    ? ' Время в пути зависит от точки отправления и маршрута.'
+    ? (language === 'en' ? " Travel time depends on where you start and the route you take." : ' Время в пути зависит от точки отправления и маршрута.')
     : intent.roomLookup
-      ? ' Наличие аудитории, вход, этаж и внутренний маршрут по этим данным не подтверждены.'
+      ? (language === 'en' ? " These records do not confirm the room, entrance, floor or indoor route." : ' Наличие аудитории, вход, этаж и внутренний маршрут по этим данным не подтверждены.')
       : /вход|этаж|аудитори/u.test(intent.query)
-        ? ' Вход, этаж и внутренний маршрут по этим данным не подтверждены.'
+        ? (language === 'en' ? " These records do not confirm the entrance, floor or indoor route." : ' Вход, этаж и внутренний маршрут по этим данным не подтверждены.')
         : ''
   return {
     text: intent.all
-      ? 'В справочнике есть ' +
+      ? (language === 'en' ? "The directory lists " : 'В справочнике есть ') +
         campuses.length +
-        ' учебных площадок. Адреса и маршруты — в карточках.'
-      : (intent.roomLookup ? 'По обозначению аудитории: ' : '') +
+        (language === 'en' ? " campus locations. See the cards for addresses and routes." : ' учебных площадок. Адреса и маршруты — в карточках.')
+      : (intent.roomLookup ? (language === 'en' ? "Building from the room code: " : 'По обозначению аудитории: ') : '') +
         campus?.name +
         ' — ' +
         campus?.address +
         (intent.roomLookup
-          ? '. Маршрут до здания можно построить из карточки.'
-          : '. Маршрут можно построить из карточки.') +
+          ? (language === 'en' ? ". Open the card for directions to the building." : '. Маршрут до здания можно построить из карточки.')
+          : (language === 'en' ? ". Open the card for directions." : '. Маршрут можно построить из карточки.')) +
         guidance,
     metadata,
   }

@@ -69,21 +69,7 @@ test('Pioneer collection renders in both themes and reduced motion disables anim
     'The test build must enable the Pioneer preview',
   )
   await qa.useSession()
-  await page.route('**/rest/v1/achievement_awards?*', (route) =>
-    route.fulfill({
-      json:
-        route.request().url().includes('celebrated_at') ||
-        route.request().url().includes('displayed')
-          ? null
-          : [
-              {
-                edition_id: 'poly-pioneer-2026',
-                serial: 1,
-                awarded_at: new Date().toISOString(),
-              },
-            ],
-    }),
-  )
+  await qa.state({ pioneer: true })
   const dir = 'docs/screenshots/v0.4.0'
   await page.setViewportSize({ width: 390, height: 960 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
@@ -153,28 +139,7 @@ test('owned profile badge can be displayed and hidden after reload', async ({
 }) => {
   test.skip(process.env.QA_PIONEER !== 'true', 'Pioneer preview required')
   await qa.useSession()
-  let displayed = false
-  await page.route('**/rest/v1/achievement_awards?*', (route) => {
-    const url = route.request().url()
-    const award = {
-      edition_id: 'poly-pioneer-2026',
-      serial: 1,
-      awarded_at: new Date().toISOString(),
-    }
-    return route.fulfill({
-      json: url.includes('celebrated_at')
-        ? null
-        : url.includes('displayed')
-          ? displayed
-            ? award
-            : null
-          : [award],
-    })
-  })
-  await page.route('**/rest/v1/rpc/select_profile_badge', (route) => {
-    displayed = route.request().postDataJSON().p_edition !== null
-    return route.fulfill({ json: true })
-  })
+  await qa.state({ pioneer: true })
   await page.setViewportSize({ width: 320, height: 900 })
   await page.goto('/profile')
   const trigger = page.getByRole('button', { name: 'Выбрать значок профиля' })
@@ -182,7 +147,7 @@ test('owned profile badge can be displayed and hidden after reload', async ({
   await expect(page.getByRole('button', { name: 'Показывать рядом с именем' })).toHaveCount(0)
   await trigger.click()
   await dialog.getByRole('button', { name: 'Poly Pioneer', exact: true }).click()
-  expect(displayed).toBe(false)
+  expect((await qa.state()).pioneerDisplayed).toBe(false)
   await dialog.getByRole('button', { name: 'Применить' }).click()
   await expect(dialog).toBeHidden()
   await expect(trigger.locator('.pioneer-badge')).toBeVisible()
@@ -197,7 +162,7 @@ test('owned profile badge can be displayed and hidden after reload', async ({
   await dialog.getByRole('button', { name: 'Скрыть значок' }).click()
   await page.keyboard.press('Escape')
   await expect(dialog).toBeHidden()
-  expect(displayed).toBe(true)
+  expect((await qa.state()).pioneerDisplayed).toBe(true)
   await expect(trigger).toBeFocused()
   await trigger.click()
   await dialog.getByRole('button', { name: 'Скрыть значок' }).click()

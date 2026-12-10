@@ -48,3 +48,13 @@ test('unresponsive update fails within the deadline', async () => {
     clearTimeout(keepAlive)
   }
 })
+
+test('a draft created while the worker installs prevents promotion', async () => {
+  const container = { controller: {} } as ServiceWorkerContainer
+  let promoted = false
+  const registration = {
+    waiting: { state: 'installed', postMessage() { promoted = true } },
+  } as unknown as ServiceWorkerRegistration
+  await assert.rejects(activateWaitingWorker(container, registration, AbortSignal.timeout(1000), false, () => false), /deferred/)
+  assert.equal(promoted, false)
+})
