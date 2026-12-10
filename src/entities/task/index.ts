@@ -12,6 +12,7 @@ export {
 export { tasksKey, refreshTasks } from './model/task-cache'
 export {
   defaultStudyPlanFilters,
+  filtersForTaskView,
   makeStudyPlan,
   taskGroups,
   type StudyPlanFilters,

@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import type { AssistantMetadata } from '@/shared/lib/assistant-response'
 import { isScheduleHref, scheduleHref } from '@/shared/lib/schedule-link'
+import { isTaskViewHref } from '@/shared/lib/task-view-link'
 import { ButtonLink } from '@/shared/ui/button'
 import { Icon } from '@/shared/ui/icon'
 
@@ -80,7 +81,7 @@ export function StudentCards({ metadata }: { metadata: AssistantMetadata }) {
           )}
           {block.href && (isScheduleHref(block.href) ||
             block.href === '/profile' ||
-            block.href === '/tasks' ||
+            (block.type === 'tasks' && isTaskViewHref(block.href)) ||
             block.href === '/navigation') && (
             <Link
               to={block.href === '/schedule' ? scheduleHref(metadata.context.date) : block.href}
@@ -88,7 +89,7 @@ export function StudentCards({ metadata }: { metadata: AssistantMetadata }) {
             >
               {block.href === '/profile'
                 ? t('openProfile')
-                : block.href === '/tasks'
+                : isTaskViewHref(block.href)
                   ? t('openStudyPlan')
                   : block.href === '/navigation'
                     ? t('openCampuses')

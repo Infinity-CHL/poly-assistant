@@ -287,3 +287,17 @@ test('fallback receives no earlier private text or task IDs and grounds EN value
   assert.equal(action?.target, 'it')
   assert.deepEqual(action?.patch, { priority: 'high', dueAt: '2026-12-18T20:59:00.000Z' })
 })
+
+test('English task commands ask for an unspecified date and support an explicit cleared deadline', () => {
+  assert.equal(taskCommand('Add a task: Network report', now)?.needsDate, true)
+  const undated = taskCommand('Add a task: Network report with no deadline', now)
+  assert.equal(undated?.needsDate, false)
+  assert.equal(undated?.patch.title, 'Network report')
+  assert.equal(undated?.patch.dueAt, null)
+  const clear = taskCommand('Clear the deadline for task Network report', now)
+  assert.equal(clear?.kind, 'update_task')
+  assert.equal(clear?.target, 'Network report')
+  assert.equal(clear?.patch.dueAt, null)
+  assert.equal(taskCommand('Clear its deadline', now)?.target, 'it')
+  assert.equal(taskCommand('How do I clear its deadline?', now), undefined)
+})

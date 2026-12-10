@@ -172,7 +172,7 @@ test('уточнение справки повторно читает тольк
           id: 'enrollment-certificate',
           title: 'Справка об обучении',
           verified_on: '2026-11-29',
-          published_at: '2026-11-29',
+          published_at: '2026-11-29T00:00:00Z',
           source_id: 'mfc',
           source_title: 'МФЦ',
           source_url: 'https://mospolytech.ru/',

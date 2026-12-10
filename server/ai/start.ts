@@ -216,6 +216,9 @@ const server = createAssistantServer(
   dependencies?.allowedOrigins ?? scheduleImport?.allowedOrigins ?? new Set(),
   hostedName,
   scheduleImport,
+  production && process.env.ASSISTANT_REQUEST_LOGS_ENABLED !== 'false'
+    ? (event) => console.info(JSON.stringify(event))
+    : undefined,
 )
 server.on('error', () => {
   console.error(

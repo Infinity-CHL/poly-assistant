@@ -193,5 +193,5 @@ test('чтение личных задач использует подтверж
   const restored = readAssistantMetadata(
     JSON.parse(JSON.stringify(overdue?.metadata)),
   )
-  assert.equal(restored?.blocks[0]?.href, '/tasks')
+  assert.equal(restored?.blocks[0]?.href, '/tasks?view=overdue')
 })

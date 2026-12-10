@@ -56,6 +56,7 @@ const tasks = [
     'week',
     'next_week',
     'upcoming',
+    'next_24h',
   ]),
   definition('get_overdue_tasks', 'Уже просроченные незавершённые задачи'),
 ]
@@ -124,9 +125,9 @@ export function createStudentIntelligence(
 
     const requested = task?.name ?? campus?.name
     const toolSignal = AbortSignal.any([signal, AbortSignal.timeout(8_000)])
-    const choice = await provider
-      .selectFunction(model, campus ? campuses : tasks, prompt, toolSignal)
-      .catch(() => undefined)
+    const choice = task?.name === 'get_upcoming_deadlines' && task.range === 'next_24h'
+      ? undefined
+      : await provider.selectFunction(model, campus ? campuses : tasks, prompt, toolSignal).catch(() => undefined)
     signal.throwIfAborted()
     const args = object(choice?.args)
     // The model may select the tool. Scope and filters remain bound to the server's parsed request.

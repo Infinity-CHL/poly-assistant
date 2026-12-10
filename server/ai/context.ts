@@ -18,6 +18,11 @@ const send =
 
 export function unsupportedExternalAction(query: string, language: 'ru' | 'en' = 'ru') {
   const text = query.normalize('NFKC').toLocaleLowerCase('ru').trim()
+  const reminder = /^(?:(?:пожалуйста[, ]+|можешь\s+|please[, ]+|(?:can|could|would) you\s+))*?(?:напомни(?:те)?(?:\s|$)|(?:поставь|создай|установи)\s+напоминание(?:\s|$)|remind me(?:\s|$)|(?:set|create|schedule) (?:a )?reminder(?:\s|$))/u
+  if (reminder.test(text))
+    return language === 'en'
+      ? 'Scheduled reminders in chat are not available yet. You can create a task with a deadline; the app shows deadline notifications while it is open.'
+      : 'Отдельные напоминания через чат пока недоступны. Можно создать задачу с дедлайном: уведомления о сроках появляются в открытом приложении.'
   if (!/^(?:а\s+)?как\s+/u.test(text) && send.test(text))
     return (language === 'en' ? "I can explain the process. Submitting applications, ordering certificates and setting reminders are unavailable in chat." : 'Я могу подсказать порядок действий. Отправка заявлений, заказ справок и настройка напоминаний через чат пока недоступны.')
 }

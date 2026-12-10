@@ -140,10 +140,13 @@ function englishTaskCommand(query: string, now: Date): Command | undefined {
   const study = /^(?:add|create|(?:i (?:need|have) to)\s+(?:do|finish|submit|prepare|review))\s+(.+)$/iu.exec(text)
   if (create || (study?.[1] && englishStudy.test(study[1]) && !/[?]/u.test(query))) {
     const body = (create?.[1] ?? study?.[1] ?? '').replace(/^(?:called|named)\s+/iu, '')
-    const marker = /\s+\b(?:by|due)\s+(.+)$/iu.exec(body)
-    const title = body.slice(0, marker?.index).trim().replace(/^["“]|["”]$/gu, '')
+    const noDeadline = /\s+(?:with\s+)?(?:no\s+|without (?:a )?)(?:due date|deadline)$/iu.test(body)
+    // Strip only an explicit, unquoted suffix. Keep arbitrary titles intact.
+    const clean = noDeadline ? body.replace(/\s+(?:with\s+)?(?:no\s+|without (?:a )?)(?:due date|deadline)$/iu, '') : body
+    const marker = /\s+\b(?:by|due)\s+(.+)$/iu.exec(clean)
+    const title = clean.slice(0, marker?.index).trim().replace(/^["“]|["”]$/gu, '')
     const date = marker ? englishDueAt(marker[1] ?? '', now) : null
-    return { kind: 'create_task', target: '', patch: { title, dueAt: date ?? null, priority: 'normal', status: 'pending' }, needsDate: Boolean(marker && date === undefined) }
+    return { kind: 'create_task', target: '', patch: { title, dueAt: date ?? null, priority: 'normal', status: 'pending' }, needsDate: marker ? noDeadline || date === undefined : !noDeadline }
   }
   const move = /^(?:move|update|change) (?:the )?deadline (?:for|of) (?:task )?(.+?) (?:to|by) (.+)$/iu.exec(text)
     ?? /^(?:move|reschedule) (it|this task|that task) (?:to|by) (.+)$/iu.exec(text)
@@ -151,6 +154,9 @@ function englishTaskCommand(query: string, now: Date): Command | undefined {
     const date = englishDueAt(move[2], now)
     return { kind: 'update_task', target: move[1], patch: { dueAt: date }, needsDate: date === undefined }
   }
+  const clearDeadline = /^(?:remove|clear) (?:the )?(?:deadline|due date) (?:for|from|of) (?:the )?(?:task )?(.+)$/iu.exec(text)
+    ?? /^(?:remove|clear) (?:its|this task's|that task's) (?:deadline|due date)$/iu.exec(text)
+  if (clearDeadline) return { kind: 'update_task', target: clearDeadline[1] ?? 'it', patch: { dueAt: null } }
   const remove = /^(?:delete|remove) (?:(?:my |the )?task (.+)|(it|this task|that task))$/iu.exec(text)
   if (remove) return { kind: 'delete_task', target: remove[1] ?? remove[2] ?? '', patch: {} }
   const priority = /^set (?:the )?priority (?:of|for) (?:task )?(.+?) to (high|normal|low)$/iu.exec(text)

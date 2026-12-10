@@ -13,6 +13,8 @@ import {
   type TaskPriority,
 } from '../../../src/entities/task/model/task.ts'
 import { readTaskTitle } from '../../../src/shared/lib/task-values.ts'
+import { taskReminderWindowMs } from '../../../src/shared/lib/task-deadlines.ts'
+import { taskViewHref, type TaskView } from '../../../src/shared/lib/task-view-link.ts'
 import { moscowDate } from '../schedule/intent.ts'
 
 type Filter = 'active' | 'completed' | 'all' | 'urgent' | 'undated'
@@ -21,7 +23,7 @@ export type TaskIntent =
   | { name: 'get_overdue_tasks' }
   | {
       name: 'get_upcoming_deadlines'
-      range: 'today' | 'tomorrow' | 'week' | 'next_week' | 'upcoming'
+      range: 'today' | 'tomorrow' | 'week' | 'next_week' | 'upcoming' | 'next_24h'
     }
 
 export interface TaskScope {
@@ -31,7 +33,7 @@ export interface TaskScope {
 }
 
 function deadlineScope(intent: TaskIntent, now: Date): TaskScope | undefined {
-  if (intent.name !== 'get_upcoming_deadlines' || intent.range === 'upcoming')
+  if (intent.name !== 'get_upcoming_deadlines' || intent.range === 'upcoming' || intent.range === 'next_24h')
     return undefined
   const date = moscowDate(now)
   const week = intent.range === 'week' || intent.range === 'next_week'
@@ -53,7 +55,13 @@ const taskClock = (locale: string) => new Intl.DateTimeFormat(locale, {
 const rank: Record<TaskPriority, number> = { high: 0, normal: 1, low: 2 }
 
 export function taskIntent(text: string): TaskIntent | undefined {
-  if (/^(?:add|create|delete|update|complete|mark|move|rename)\b/u.test(text)) return undefined
+  if (/^(?:add|create|delete|update|complete|mark|move|rename|remove|clear|set|remind)\b/u.test(text)) return undefined
+  const rollingWindow = /(?:ближайш\p{L}*|следующ\p{L}*)\s+(?:24\s*час\p{L}*|сутки)|\b(?:next|coming)\s+24\s*(?:hours?|hrs?)\b/u
+  if (rollingWindow.test(text) && /задач|дедлайн|сдать|срок|\b(?:tasks?|deadlines?|due)\b/u.test(text)) {
+    if (/поступлен|общежити|документ|заявлен|\b(?:admissions?|dormitory|application|documents?)\b/u.test(text) &&
+      !/мо[ияе]\s+задач|у меня|\bmy tasks?\b/u.test(text)) return undefined
+    return { name: 'get_upcoming_deadlines', range: 'next_24h' }
+  }
   const englishSearch = /^\s*(?:find|show) (?:my )?task (.+)$/iu.exec(text)
   const title = englishSearch && readTaskTitle(englishSearch[1]?.replace(/^[«"“]|[»"”.?!]+$/gu, ''))
   if (title) return { name: 'get_tasks', filter: 'all', search: title }
@@ -147,7 +155,9 @@ export async function readTasks(
     query.eq('status', 'pending').lte('due_at', nowIso)
   } else if (intent.name === 'get_upcoming_deadlines') {
     query.eq('status', 'pending')
-    if (intent.range === 'upcoming') query.gte('due_at', nowIso)
+    if (intent.range === 'upcoming') query.gt('due_at', nowIso)
+    if (intent.range === 'next_24h')
+      query.gt('due_at', nowIso).lte('due_at', new Date(now.getTime() + taskReminderWindowMs).toISOString())
   } else if (intent.filter !== 'all') {
     query.eq('status', intent.filter === 'completed' ? 'completed' : 'pending')
     if (intent.filter === 'undated') query.is('due_at', null)
@@ -200,7 +210,7 @@ export function taskAnswer(
     intent.name === 'get_overdue_tasks'
       ? (language === 'en' ? "Overdue tasks" : 'Просроченные задачи')
       : intent.name === 'get_upcoming_deadlines'
-        ? (language === 'en' ? "Deadlines" : 'Дедлайны')
+        ? (intent.range === 'next_24h' ? (language === 'en' ? 'Deadlines in the next 24 hours' : 'Дедлайны в ближайшие 24 часа') : (language === 'en' ? "Deadlines" : 'Дедлайны'))
         : urgency
           ? (language === 'en' ? "Priority tasks" : 'Приоритетные задачи')
           : (language === 'en' ? "My tasks" : 'Мои задачи')
@@ -228,8 +238,18 @@ export function taskAnswer(
           : (language === 'en' ? "Active" : 'Активна'),
     ].join(' · '),
   }))
+  // Relative views are evaluated again when opened. Never imply that a
+  // historical card is an immutable list, and do not encode task titles in URLs.
+  let view: TaskView | undefined
+  if (!scope?.start && !scope?.id) {
+    if (intent.name === 'get_overdue_tasks') view = 'overdue'
+    else if (intent.name === 'get_upcoming_deadlines' && intent.range === 'next_24h') view = 'soon'
+    else if (intent.name === 'get_tasks' && !intent.search &&
+      (intent.filter === 'active' || intent.filter === 'completed' || intent.filter === 'undated'))
+      view = intent.filter
+  }
   const metadata: AssistantMetadata = {
-    blocks: [{ type: 'tasks', title, items, href: '/tasks' }],
+    blocks: [{ type: 'tasks', title, items, href: taskViewHref(view) }],
     sources: [],
     context: {
       topic: 'tasks',
