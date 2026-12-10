@@ -1,5 +1,7 @@
 import { yandexMapsLink } from './yandex-maps.ts'
-import { readTaskAction, type TaskAction } from './task-action.ts'
+import { readTaskAction, type TaskAction, type TaskActionKind, type TaskProposalChanges } from './task-action.ts'
+import { validTimestamp } from './data-validation.ts'
+import { isTaskPriority, readTaskTitle } from './task-values.ts'
 import { isScheduleHref } from './schedule-link.ts'
 
 export type BlockKind =
@@ -69,7 +71,8 @@ export interface AssistantMetadata {
     subjects?: string[]
     taskIds?: string[]
     taskClarification?: 'date' | 'title' | 'target' | 'subject'
-    taskDraft?: { title: string; priority: 'low' | 'normal' | 'high'; dueAt: string | null; needsDate: boolean }
+    taskDraft?: { title: string; priority: 'low' | 'normal' | 'high'; dueAt: string | null; needsDate: boolean; subjectResolved?: boolean }
+    taskChange?: { kind: Exclude<TaskActionKind, 'create_task'>; target: string; patch: Partial<TaskProposalChanges> }
     documentIds?: string[]
   }
 }
@@ -206,10 +209,28 @@ export function readAssistantMetadata(
   const draft = object(context.taskDraft)
   const draftTitle = short(draft.title, 240)
   const draftPriority = draft.priority
-  const taskDraft = draftTitle && (draftPriority === 'low' || draftPriority === 'normal' || draftPriority === 'high')
+  const taskDraft = (draftTitle !== undefined && (draftTitle.length > 0 || context.taskClarification === 'title')) && (draftPriority === 'low' || draftPriority === 'normal' || draftPriority === 'high')
     ? { title: draftTitle, priority: draftPriority,
         dueAt: typeof draft.dueAt === 'string' && /^\d{4}-\d{2}-\d{2}T/.test(draft.dueAt) && Number.isFinite(Date.parse(draft.dueAt)) ? draft.dueAt : null,
-        needsDate: draft.needsDate !== false } as const
+        needsDate: draft.needsDate !== false,
+        ...(typeof draft.subjectResolved === 'boolean' && { subjectResolved: draft.subjectResolved }) } as const
+    : undefined
+  const change = object(context.taskChange)
+  const changeTarget = short(change.target, 240)
+  const patch = object(change.patch)
+  const title = readTaskTitle(patch.title)
+  const taskChange = (context.taskClarification === 'date' || context.taskClarification === 'target') &&
+    (change.kind === 'update_task' || change.kind === 'complete_task' || change.kind === 'delete_task') &&
+    changeTarget !== undefined
+    ? {
+        kind: change.kind,
+        target: changeTarget,
+        patch: change.kind === 'update_task' ? {
+          ...(title && { title }),
+          ...(patch.dueAt === null || validTimestamp(patch.dueAt) ? { dueAt: patch.dueAt } : {}),
+          ...(isTaskPriority(patch.priority) && { priority: patch.priority }),
+        } : {},
+      } as const
     : undefined
   const taskActions =
     Array.isArray(data.taskActions) && data.taskActions.length <= 4
@@ -240,6 +261,7 @@ export function readAssistantMetadata(
       subjects: list(context.subjects, 240, 16),
       taskIds: list(context.taskIds, 80, 12),
       taskDraft,
+      ...(taskChange && { taskChange }),
       taskClarification:
         context.taskClarification === 'date' ||
         context.taskClarification === 'title' ||
