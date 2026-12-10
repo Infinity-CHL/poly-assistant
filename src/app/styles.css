@@ -225,10 +225,20 @@
 }
 
 @media (max-width: 63.99rem) {
-  :root:not([data-text-scale='100']) .app-header :is(a, button) {
+  :root:not([data-text-scale='100']) .app-header [data-header-leading] > button,
+  :root:not([data-text-scale='100']) .app-header [data-header-actions] > a,
+  :root:not([data-text-scale='100']) .app-header [data-header-actions] > div > button {
     width: 44px;
     height: 44px;
     min-height: 44px;
+  }
+  :root:not([data-text-scale='100']) .app-header [data-header-actions] > div > button[data-compact-language] {
+    width: auto;
+    min-width: 44px;
+    height: auto;
+  }
+  :root:not([data-text-scale='100']) .app-header [data-compact-language] svg {
+    display: none;
   }
   :root:not([data-text-scale='100']) .app-header a > span[aria-hidden='true'] {
     width: 36px;

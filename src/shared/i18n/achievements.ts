@@ -1,6 +1,11 @@
 export const achievements = {
   ru: {
     collection: 'Коллекция',
+    collectionHint: 'Полученные значки. Управление — рядом с именем.',
+    chooseBadge: 'Выбрать значок профиля',
+    badgePickerHint: 'Выбери полученный значок или скрой его рядом с именем.',
+    applyBadge: 'Применить',
+    loadSelectionError: 'Не удалось загрузить выбранный значок.',
     showBadge: 'Показывать рядом с именем',
     hideBadge: 'Скрыть значок',
     badgeError: 'Не удалось сохранить выбор значка.',
@@ -20,6 +25,11 @@ export const achievements = {
   },
   en: {
     collection: 'Collection',
+    collectionHint: 'Earned badges. Change your displayed badge next to your name.',
+    chooseBadge: 'Choose profile badge',
+    badgePickerHint: 'Choose an earned badge or hide it next to your name.',
+    applyBadge: 'Apply',
+    loadSelectionError: 'Could not load the selected badge.',
     showBadge: 'Show next to name',
     hideBadge: 'Hide badge',
     badgeError: 'Could not save your badge selection.',
