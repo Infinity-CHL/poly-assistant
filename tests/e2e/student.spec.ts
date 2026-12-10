@@ -152,7 +152,8 @@ test('task form retains draft on network error, supports Moscow deadline, filter
   await page.getByRole('button', { name: /Фильтры/ }).click()
   await expect(page.getByRole('dialog')).toBeVisible()
   await page.keyboard.press('Escape')
-  await page.getByRole('button', { name: 'Редактировать задачу' }).click()
+  await page.getByRole('button', { name: 'Действия с задачей' }).click()
+  await page.getByRole('dialog', { name: 'Действия с задачей' }).getByRole('button', { name: 'Редактировать задачу' }).click()
   await title.fill('QA отредактированная')
   await save.click()
   await page
@@ -162,7 +163,8 @@ test('task form retains draft on network error, supports Moscow deadline, filter
   await expect(
     page.getByRole('button', { name: 'Вернуть в активные' }),
   ).toBeVisible()
-  await page.getByRole('button', { name: 'Удалить задачу' }).click()
+  await page.getByRole('button', { name: 'Действия с задачей' }).click()
+  await page.getByRole('dialog', { name: 'Действия с задачей' }).getByRole('button', { name: 'Удалить задачу' }).click()
   await page
     .getByRole('dialog')
     .getByRole('button', { name: 'Удалить задачу', exact: true })

@@ -62,7 +62,7 @@ test('week omits an empty Sunday, date picker crosses months and years', async (
   ).toBeVisible()
 })
 
-test('Sunday exam and lesson appear in the week and a failure preserves the last check', async ({
+test('Sunday exam and lesson appear in the week and failure preserves data without the update card', async ({
   qa,
   page,
 }) => {
@@ -83,12 +83,8 @@ test('Sunday exam and lesson appear in the week and a failure preserves the last
   await expect(main.getByText('Воскресный экзамен')).toBeVisible()
   const status = main.getByRole('status', { name: 'Статус расписания' })
   await expect(status).toContainText('Данные устарели')
-  const checkedTime = status.getByText(/^Проверено /).locator('time')
-  const changedTime = status.getByText(/^Расписание изменилось /).locator('time')
-  const checkedAt = await checkedTime.getAttribute('datetime')
-  const changedAt = await changedTime.getAttribute('datetime')
-  expect(checkedAt).toBeTruthy()
-  expect(changedAt).toBeTruthy()
+  await expect(status.locator('time')).toHaveCount(0)
+  await expect(status).toContainText('Показаны последние доступные данные')
 
   await qa.state({ failedSchedule: true })
   await page.clock.fastForward(31_000)
@@ -101,8 +97,8 @@ test('Sunday exam and lesson appear in the week and a failure preserves the last
     'Связь с сервером прервалась',
   )
   await expect(main.getByText('Воскресный экзамен')).toBeVisible()
-  await expect(checkedTime).toHaveAttribute('datetime', checkedAt!)
-  await expect(changedTime).toHaveAttribute('datetime', changedAt!)
+  await expect(main.getByText(/^Проверено /)).toHaveCount(0)
+  await expect(main.getByText(/^Расписание изменилось /)).toHaveCount(0)
   await expect(
     main.getByRole('link', { name: 'Официальное расписание' }),
   ).toHaveAttribute('href', 'https://rasp.dmami.ru/')
@@ -136,7 +132,8 @@ for (const theme of ['light', 'dark']) {
       await expect(main.getByText('Системное моделирование')).toBeVisible()
       await expect(
         main.getByRole('status', { name: 'Статус расписания' }),
-      ).toContainText('Актуально')
+      ).toHaveCount(0)
+      await expect(main.getByRole('link', { name: 'Официальное расписание' })).toBeVisible()
       const overflow = await main.evaluate((el) =>
         Math.max(
           el.scrollWidth - el.clientWidth,
