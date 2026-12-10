@@ -1,8 +1,24 @@
 import type { ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Spinner } from './spinner'
 import { Button } from './button'
 import { Icon, type IconName } from './icon'
 import { PolyPersona } from './poly-persona'
+
+export function FormNotice({ tone, id, children }: {
+  tone: 'error' | 'success'
+  id?: string
+  children: ReactNode
+}) {
+  return (
+    <p id={id} role={tone === 'error' ? 'alert' : 'status'}
+      className={tone === 'error'
+        ? 'motion-notice rounded-md bg-destructive-surface p-3 text-destructive wrap-anywhere'
+        : 'motion-notice rounded-md bg-success-surface p-3 text-success wrap-anywhere'}>
+      {children}
+    </p>
+  )
+}
 
 export function LoadingState({ label = 'Загрузка…' }: { label?: string }) {
   return (
@@ -50,6 +66,7 @@ export function ErrorState({
   message: string
   retry?: () => void
 }) {
+  const { t } = useTranslation()
   return (
     <div className="motion-notice rounded-lg bg-destructive-surface p-4 text-destructive">
       <p role="alert" className="flex items-start gap-2 wrap-anywhere">
@@ -58,7 +75,7 @@ export function ErrorState({
       </p>
       {retry && (
         <Button variant="outline" className="mt-3" onClick={retry}>
-          Повторить
+          {t('retry')}
         </Button>
       )}
     </div>

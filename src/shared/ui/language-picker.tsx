@@ -85,6 +85,7 @@ function LanguageDropdown({ compact }: { compact: boolean }) {
         ref={trigger}
         type="button"
         variant="outline"
+        data-compact-language={compact || undefined}
         className={compact ? 'min-h-11 gap-1 px-2' : 'gap-2 px-3'}
         aria-label={compact ? undefined : t('language') + ': ' + names[language]}
         aria-description={compact ? t('language') + ': ' + names[language] : undefined}

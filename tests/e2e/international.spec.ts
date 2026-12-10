@@ -170,18 +170,37 @@ test('owned profile badge can be displayed and hidden after reload', async ({
   })
   await page.setViewportSize({ width: 320, height: 900 })
   await page.goto('/profile')
-  await page.getByRole('button', { name: 'Показывать рядом с именем' }).click()
-  await expect(
-    page.getByRole('img', { name: 'Poly Pioneer № 001' }),
-  ).toBeVisible()
+  const trigger = page.getByRole('button', { name: 'Выбрать значок профиля' })
+  const dialog = page.getByRole('dialog', { name: 'Выбрать значок профиля' })
+  await expect(page.getByRole('button', { name: 'Показывать рядом с именем' })).toHaveCount(0)
+  await trigger.click()
+  await dialog.getByRole('button', { name: 'Poly Pioneer', exact: true }).click()
+  expect(displayed).toBe(false)
+  await dialog.getByRole('button', { name: 'Применить' }).click()
+  await expect(dialog).toBeHidden()
+  await expect(trigger.locator('.pioneer-badge')).toBeVisible()
+  await page.goto('/')
+  await expect(page.getByRole('img', { name: 'Poly Pioneer № 001' })).toBeVisible()
+  await page.goto('/more')
+  await expect(page.getByRole('img', { name: 'Poly Pioneer № 001' })).toBeVisible()
+  await page.goto('/profile')
   await page.reload()
-  await expect(
-    page.getByRole('img', { name: 'Poly Pioneer № 001' }),
-  ).toBeVisible()
-  await page.getByRole('button', { name: 'Скрыть значок' }).click()
-  await expect(
-    page.getByRole('img', { name: 'Poly Pioneer № 001' }),
-  ).toHaveCount(0)
+  await expect(trigger.locator('.pioneer-badge')).toBeVisible()
+  await trigger.click()
+  await dialog.getByRole('button', { name: 'Скрыть значок' }).click()
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
+  expect(displayed).toBe(true)
+  await expect(trigger).toBeFocused()
+  await trigger.click()
+  await dialog.getByRole('button', { name: 'Скрыть значок' }).click()
+  await dialog.getByRole('button', { name: 'Применить' }).click()
+  await expect(dialog).toBeHidden()
+  await expect(trigger.locator('.pioneer-badge')).toHaveCount(0)
+  await page.goto('/')
+  await expect(page.getByRole('img', { name: 'Poly Pioneer № 001' })).toHaveCount(0)
+  await page.goto('/profile')
+  await expect(trigger).toBeVisible()
 })
 
 test('invalid Pioneer award never blocks the app', async ({ qa, page }) => {
