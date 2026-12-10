@@ -1,6 +1,6 @@
 {
   "name": "poly-assistant",
-  "version": "0.4.9",
+  "version": "0.5.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -26,7 +26,9 @@
     "knowledge:dry-run": "node server/knowledge/cli.ts dry-run",
     "test:e2e": "playwright test",
     "ui:kit": "vite --config tools/ui-kit/vite.config.ts",
-    "test:ui-kit": "playwright test --config playwright.ui-kit.config.ts"
+    "test:ui-kit": "playwright test --config playwright.ui-kit.config.ts",
+    "audit:architecture": "node scripts/architecture-audit.mjs",
+    "report:bundle": "node scripts/bundle-report.mjs"
   },
   "dependencies": {
     "@fontsource-variable/onest": "5.3.1",

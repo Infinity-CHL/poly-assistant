@@ -15,7 +15,7 @@ import {
   type TaskPriority,
 } from '@/entities/task'
 import { StudyCalendar } from '@/features/study-calendar'
-import { TaskFilters } from '@/widgets/study-plan/ui/task-filters'
+import { TaskFilters } from '@/widgets/study-plan'
 import type { ScheduleSelection } from '@/entities/schedule'
 import { moscowDay } from '@/shared/lib/student-date'
 import { validTimestamp } from '@/shared/lib/data-validation'

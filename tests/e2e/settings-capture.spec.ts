@@ -18,7 +18,7 @@ for (const theme of ['light', 'dark']) {
     const dir = 'docs/screenshots/settings/' + stage
     await mkdir(dir, { recursive: true })
     const screens = [
-      ['more', '/more', 'Документы и справки'],
+      ['more', '/more', 'База знаний'],
       [
         'settings',
         '/settings',

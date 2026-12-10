@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useReleases } from '@/entities/release'
 import { ReleaseInbox } from '@/widgets/release-updates'
@@ -14,13 +15,12 @@ import { Badge, Card } from '@/shared/ui/surfaces'
 import { Skeleton, SkeletonStatus } from '@/shared/ui/skeleton'
 import { EmptyState, ErrorState } from '@/shared/ui/states'
 
-const formatDate = new Intl.DateTimeFormat('ru-RU', {
-  dateStyle: 'medium',
-  timeStyle: 'short',
-  timeZone: 'Europe/Moscow',
-})
-
 export default function NotificationsPage() {
+  const { t, i18n } = useTranslation()
+  const language = i18n.resolvedLanguage === 'en' ? 'en' : 'ru'
+  const formatDate = new Intl.DateTimeFormat(language === 'en' ? 'en-GB' : 'ru-RU', {
+    dateStyle: 'medium', timeStyle: 'short', timeZone: 'Europe/Moscow',
+  })
   const owner = useAuth().user?.id ?? ''
   const client = useQueryClient()
   const inbox = useQuery({ ...inboxQuery(owner), enabled: Boolean(owner) })
@@ -41,13 +41,13 @@ export default function NotificationsPage() {
             onClick={() => read.mutate(undefined)}
           >
             <Icon name="check" />
-            Прочитать все
+            {t('markAllRead')}
           </Button>
         </div>
       )}
       {inbox.isPending && (
         <SkeletonStatus
-          label="Загружаем уведомления…"
+          label={t('notificationsLoading')}
           className="grid max-w-3xl gap-3"
         >
           {[0, 1, 2].map((index) => (
@@ -64,27 +64,27 @@ export default function NotificationsPage() {
       )}
       {inbox.isError && (
         <ErrorState
-          message={queryErrorMessage(inbox.error, 'Не удалось загрузить уведомления.', Boolean(data?.items.length))}
+          message={queryErrorMessage(inbox.error, t('notificationsError'), Boolean(data?.items.length), language)}
           retry={() => void inbox.refetch()}
         />
       )}
       {read.isError && (
         <ErrorState
-          message="Не удалось отметить уведомления."
+          message={t('notificationsMarkError')}
           retry={() => read.mutate(read.variables)}
         />
       )}
       {!inbox.isError && data?.refreshError && (
         <ErrorState
-          message="Не удалось проверить новые события."
+          message={t('notificationsRefreshError')}
           retry={() => void inbox.refetch()}
         />
       )}
       {!inbox.isError && data && !data.items.length && !published.length && (
         <EmptyState
           icon="notifications"
-          title="Уведомлений пока нет"
-          description="Здесь появятся напоминания о дедлайнах и подтверждённые изменения расписания."
+          title={t('notificationsEmpty')}
+          description={t('notificationsEmptyHint')}
         />
       )}
       {data?.items.length ? (
@@ -94,7 +94,7 @@ export default function NotificationsPage() {
               <Card>
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <h2 className="min-w-0 wrap-anywhere text-h3 font-semibold">{item.title}</h2>
-                  {!item.read_at && <Badge tone="brand">Новое</Badge>}
+                  {!item.read_at && <Badge tone="brand">{t('newNotification')}</Badge>}
                 </div>
                 <p className="mt-1 wrap-anywhere">{item.body}</p>
                 <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
@@ -110,7 +110,7 @@ export default function NotificationsPage() {
                       disabled={read.isPending}
                       onClick={() => read.mutate(item.id)}
                     >
-                      Прочитано
+                      {t('markRead')}
                     </Button>
                   )}
                 </div>

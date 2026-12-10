@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import {
   VoiceInputButton,
@@ -38,6 +39,7 @@ export function ChatComposer({
   cancel: () => Promise<void>
   retry: () => void
 }) {
+  const { t } = useTranslation()
   const voiceEnabled = useTheme().preferences.voice
   const voice = useVoiceInput({
     value: draft,
@@ -106,7 +108,7 @@ export function ChatComposer({
               retry()
             }}
           >
-            Повторить запрос
+            {t('retryQuestion')}
           </Button>
         )}
       </div>
@@ -116,7 +118,7 @@ export function ChatComposer({
         className="a11y-field flex min-w-0 items-end gap-1 rounded-xl border border-control-border bg-surface p-1.5 sm:p-2"
       >
         <label htmlFor="assistant-message" className="sr-only">
-          Сообщение Поли
+          {t('chatMessage')}
         </label>
         <Textarea
           ref={textarea}
@@ -126,7 +128,7 @@ export function ChatComposer({
           onChange={(event) => voice.edit(event.target.value)}
           maxLength={maxMessageLength}
           disabled={disabled}
-          placeholder="Напиши Поли…"
+          placeholder={t('chatPlaceholder')}
           className="chat-composer-field flex-1 resize-none border-0 bg-transparent py-2.5 [field-sizing:content]"
           onKeyDown={(event) => {
             if (
@@ -150,8 +152,8 @@ export function ChatComposer({
         {waiting ? (
           <IconButton
             type="button"
-            aria-label="Остановить генерацию"
-            title="Остановить генерацию"
+            aria-label={t('stopGeneration')}
+            title={t('stopGeneration')}
             variant="outline"
             disabled={stopping}
             onClick={(event) => {
@@ -165,8 +167,8 @@ export function ChatComposer({
         ) : (
           <IconButton
             type="submit"
-            aria-label="Отправить сообщение"
-            title="Отправить сообщение"
+            aria-label={t('sendMessage')}
+            title={t('sendMessage')}
             variant="default"
             className="bg-primary text-white"
             disabled={disabled || !draft.trim()}

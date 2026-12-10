@@ -20,14 +20,15 @@ export function FormNotice({ tone, id, children }: {
   )
 }
 
-export function LoadingState({ label = 'Загрузка…' }: { label?: string }) {
+export function LoadingState({ label }: { label?: string }) {
+  const { t } = useTranslation()
   return (
     <p
       role="status"
       className="flex min-h-11 items-center gap-3 text-sm text-muted-foreground"
     >
       <Spinner />
-      {label}
+      {label ?? t('loading')}
     </p>
   )
 }
@@ -83,13 +84,14 @@ export function ErrorState({
 }
 
 export function OfflineState() {
+  const { t } = useTranslation()
   return (
     <p
       role="status"
       className="motion-notice flex items-center gap-2 rounded-md bg-warning-surface px-3 py-2 text-sm text-warning"
     >
       <Icon name="wifi" />
-      Нет сети. Доступна оболочка приложения.
+      {t('offline')}
     </p>
   )
 }

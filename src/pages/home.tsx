@@ -1,4 +1,6 @@
 import { useLanguage } from '@/shared/i18n'
+import { useTranslation } from 'react-i18next'
+import type { common } from '@/shared/i18n/common'
 import { winterActive } from '@/shared/theme/winter-season'
 import { ProfileBadge } from '@/entities/achievement'
 import type { ReactNode } from 'react'
@@ -17,7 +19,6 @@ import { normalizeProfileName } from '@/shared/lib/profile-name'
 import { inboxQuery } from '@/entities/notification'
 import { nearestDeadlines, tasksQuery } from '@/entities/task'
 import { scheduleQueries } from '@/entities/schedule'
-import { brand } from '@/shared/config/brand'
 import { routes } from '@/shared/config/routes'
 import { addCalendarDays } from '@/shared/lib/moscow-date'
 import {
@@ -39,35 +40,36 @@ import { Skeleton, SkeletonStatus } from '@/shared/ui/skeleton'
 
 const shortcuts: {
   to: string
-  title: string
-  description: string
+  title: keyof typeof common.ru
+  description: keyof typeof common.ru
   icon: IconName
   color: string
 }[] = [
   {
     to: routes.tasks,
-    title: 'Задачи',
-    description: 'Учебные дела',
+    title: 'tasks',
+    description: 'homeStudyTasks',
     icon: 'tasks',
     color: 'bg-tasks-surface text-tasks-foreground',
   },
   {
     to: routes.documents,
-    title: 'Документы',
-    description: 'Справки и инструкции',
+    title: 'documents',
+    description: 'homeGuidance',
     icon: 'documents',
     color: 'bg-documents-surface text-documents-foreground',
   },
   {
     to: routes.navigation,
-    title: 'Навигация',
-    description: 'Корпуса и аудитории',
+    title: 'campuses',
+    description: 'homeRooms',
     icon: 'navigation',
     color: 'bg-navigation-surface text-navigation-foreground',
   },
 ]
 
 export default function HomePage() {
+  const { t } = useTranslation()
   const { user, profile } = useAuth()
   const name = normalizeProfileName(profile?.display_name ?? '')
   const navigate = useNavigate()
@@ -127,10 +129,10 @@ export default function HomePage() {
             dateTime={moscowDay(now)}
             className="mb-2 block text-sm font-medium text-muted-foreground first-letter:uppercase"
           >
-            {moscowDateLabel(now)}
+            {moscowDateLabel(now, language)}
           </time>
           <h1 className="text-display font-semibold tracking-tight wrap-anywhere">
-            {greetStudent(now)}
+            {greetStudent(now, language)}
             {name ? ', ' + name : ''}
             <ProfileBadge owner={user?.id} />
           </h1>
@@ -138,13 +140,13 @@ export default function HomePage() {
             <Badge tone="brand" className="max-w-full wrap-anywhere">
               {group.isPending && groupId ? (
                 <span role="status">
-                  <span className="sr-only">Загружаем группу…</span>
+                  <span className="sr-only">{t('profileGroupLoading')}</span>
                   <Skeleton className="w-24" />
                 </span>
               ) : groupData ? (
-                'Группа ' + groupData.code
+                t('profileGroup', { code: groupData.code })
               ) : (
-                'Группа недоступна'
+                t('profileGroupUnavailable')
               )}
             </Badge>
           </div>
@@ -177,10 +179,10 @@ export default function HomePage() {
       >
         <div className="min-w-0 max-w-lg">
           <h2 className="text-h1 font-semibold tracking-tight">
-            {brand.assistantName} рядом
+            {t('homeAssistant')}
           </h2>
           <p className="mt-2 max-w-[31ch] text-sm text-foreground sm:text-base">
-            Пары, справки и жизнь в Политехе в одном месте.
+            {t('homeIntro')}
           </p>
           <form
             className="mt-4 grid gap-2"
@@ -192,11 +194,11 @@ export default function HomePage() {
           >
             <div className="a11y-field flex min-w-0 items-center rounded-full border border-control-border bg-surface p-1">
               <label htmlFor="home-assistant-draft" className="sr-only">
-                Вопрос Поли
+                {t('homeQuestion')}
               </label>
               <Input
                 id="home-assistant-draft"
-                placeholder="Напиши вопрос…"
+                placeholder={t('homeQuestionPlaceholder')}
                 className="flex-1 rounded-full border-0 bg-transparent"
                 value={draft}
                 maxLength={maxMessageLength}
@@ -206,7 +208,7 @@ export default function HomePage() {
               <IconButton
                 type="submit"
                 variant="default"
-                aria-label="Отправить вопрос Поли"
+                aria-label={t('homeSend')}
               >
                 <Icon name="send" />
               </IconButton>
@@ -217,13 +219,13 @@ export default function HomePage() {
       </section>
       <section>
         <SectionHeader
-          title="Твой день"
+          title={t('homeDay')}
           action={
             <Link
               className="inline-flex min-h-11 items-center gap-1 rounded-md text-sm font-semibold text-accent-foreground hover:underline"
               to={routes.schedule}
             >
-              Все пары <Icon name="right" className="size-4" />
+              {t('homeAllClasses')} <Icon name="right" className="size-4" />
             </Link>
           }
         />
@@ -232,10 +234,10 @@ export default function HomePage() {
             <Icon name="schedule" variant="bold-duotone" className="size-6" />
           </span>
           <div className="min-w-0 space-y-1 wrap-anywhere">
-            <h3 className="text-h3 font-semibold">Ближайшее занятие</h3>
+            <h3 className="text-h3 font-semibold">{t('homeNextClass')}</h3>
             {next.isPending && groupId ? (
               <SkeletonStatus
-                label="Загружаем расписание…"
+                label={t('homeLoadingClasses')}
                 className="grid gap-1"
               >
                 <div className="flex h-11 items-center">
@@ -248,7 +250,7 @@ export default function HomePage() {
                 <p role="alert">
                   {queryErrorMessage(
                     next.error,
-                    'Не удалось загрузить расписание.',
+                    t('homeClassError'), false, language,
                   )}
                 </p>
                 <Button
@@ -256,7 +258,7 @@ export default function HomePage() {
                   className="mt-2"
                   onClick={() => void next.refetch()}
                 >
-                  Повторить
+                  {t('retry')}
                 </Button>
               </div>
             ) : lesson ? (
@@ -270,25 +272,25 @@ export default function HomePage() {
                       : '')
                   }
                 >
-                  {lesson.subject_name ?? 'Занятие'}
+                  {lesson.subject_name ?? t('homeClass')}
                 </Link>
                 {next.isError && (
                   <div>
                     <p role="status" className="text-sm text-muted-foreground">
                       {queryErrorMessage(
                         next.error,
-                        'Не удалось обновить расписание.',
-                        true,
+                        t('homeClassRefreshError'),
+                        true, language,
                       )}
                     </p>
                     <Button variant="ghost" onClick={() => void next.refetch()}>
-                      Повторить
+                      {t('retry')}
                     </Button>
                   </div>
                 )}
                 {lesson.starts_at && (
                   <p className="text-sm text-muted-foreground tabular-nums">
-                    {moscowDateLabel(new Date(lesson.starts_at))},{' '}
+                    {moscowDateLabel(new Date(lesson.starts_at), language)},{' '}
                     {moscowClock(lesson.starts_at)}
                   </p>
                 )}
@@ -296,13 +298,13 @@ export default function HomePage() {
             ) : (
               <>
                 <p className="text-sm text-muted-foreground">
-                  Данные о ближайшей паре пока не загружены.
+                  {t('homeNoNext')}
                 </p>
                 <a
                   href={universityLinks.schedule}
                   className="inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-accent-foreground hover:underline"
                 >
-                  Официальное расписание{' '}
+                  {t('homeOfficial')}{' '}
                   <Icon name="external" className="size-4" />
                 </a>
               </>
@@ -314,11 +316,11 @@ export default function HomePage() {
         <div className="grid gap-2 sm:grid-cols-3">
           <StatusLink
             to={routes.schedule}
-            title="Пар сегодня"
+            title={t('homeToday')}
             value={
               (todaysLessons.isError && lessonData === undefined) ||
               (todayCoverage.isError && coverageData === undefined) ? (
-                'Не удалось загрузить'
+                t('homeLoadError')
               ) : groupId &&
                 (todaysLessons.isPending || todayCoverage.isPending) ? (
                 <StatusSkeleton />
@@ -328,16 +330,16 @@ export default function HomePage() {
                     .length ?? 0,
                 )
               ) : (
-                'Данных пока нет'
+                t('homeNoData')
               )
             }
           />
           <StatusLink
             to={routes.tasks}
-            title="Активные задачи"
+            title={t('homeActive')}
             value={
               tasks.isError && taskData === undefined ? (
-                'Не удалось загрузить'
+                t('homeLoadError')
               ) : active ? (
                 String(active.length)
               ) : (
@@ -347,10 +349,10 @@ export default function HomePage() {
           />
           <StatusLink
             to={routes.notifications}
-            title="Непрочитанные"
+            title={t('homeUnread')}
             value={
               inbox.isError && inboxData === undefined ? (
-                'Не удалось загрузить'
+                t('homeLoadError')
               ) : inboxData ? (
                 String(inboxData.unread)
               ) : (
@@ -362,19 +364,19 @@ export default function HomePage() {
       </section>
       <section>
         <SectionHeader
-          title="Дедлайны"
+          title={t('homeDeadlines')}
           action={
             <Link
               to={routes.tasks}
               className="inline-flex min-h-11 items-center font-semibold text-accent-foreground"
             >
-              Все задачи
+              {t('homeAllTasks')}
             </Link>
           }
         />
         <Card>
           {tasks.isPending ? (
-            <SkeletonStatus label="Загружаем задачи…" className="grid gap-2">
+            <SkeletonStatus label={t('homeLoadingTasks')} className="grid gap-2">
               {[0, 1, 2].map((index) => (
                 <div
                   key={index}
@@ -387,9 +389,9 @@ export default function HomePage() {
             </SkeletonStatus>
           ) : tasks.isError && taskData === undefined ? (
             <p role="alert">
-              Не удалось загрузить дедлайны.{' '}
+              {t('homeDeadlineError')}{' '}
               <Button variant="outline" onClick={() => void tasks.refetch()}>
-                Повторить
+                {t('retry')}
               </Button>
             </p>
           ) : deadlines?.length ? (
@@ -417,13 +419,13 @@ export default function HomePage() {
             </ul>
           ) : (
             <p className="text-muted-foreground">
-              У активных задач пока нет дедлайнов.
+              {t('homeNoDeadlines')}
             </p>
           )}
         </Card>
       </section>
       <section>
-        <SectionHeader title="Быстрый доступ" />
+        <SectionHeader title={t('homeShortcuts')} />
         <ul className="grid gap-2 sm:grid-cols-3 sm:gap-3">
           {shortcuts.map(({ to, title, description, icon, color }) => (
             <li key={to} className="min-w-0">
@@ -441,9 +443,9 @@ export default function HomePage() {
                   <Icon name={icon} variant="bold-duotone" className="size-6" />
                 </span>
                 <span className="min-w-0 flex-1 wrap-anywhere">
-                  <span className="block font-semibold">{title}</span>
+                  <span className="block font-semibold">{t(title)}</span>
                   <span className="block text-sm text-muted-foreground">
-                    {description}
+                    {t(description)}
                   </span>
                 </span>
                 <Icon
@@ -461,9 +463,10 @@ export default function HomePage() {
 }
 
 function StatusSkeleton() {
+  const { t } = useTranslation()
   return (
     <span role="status">
-      <span className="sr-only">Загрузка…</span>
+      <span className="sr-only">{t('loading')}</span>
       <Skeleton className="h-6 w-8" />
     </span>
   )

@@ -7,7 +7,6 @@ import { inboxQuery } from '@/entities/notification'
 import {
   Suspense,
   useCallback,
-  useEffect,
   useLayoutEffect,
   useRef,
   useSyncExternalStore,
@@ -238,9 +237,6 @@ export function AppLayout() {
     : pageTitles[path]
       ? t(pageTitles[path])
       : brand.displayName
-  useEffect(() => {
-    document.title = title + ' · ' + brand.displayName
-  }, [title])
   const hasContentHeading =
     path === routes.home ||
     path === routes.tasks ||
