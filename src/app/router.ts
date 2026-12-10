@@ -1,8 +1,7 @@
-import { createElement, lazy } from 'react'
+import { lazy } from 'react'
 import { RouteTitle } from './route-title'
 import { createBrowserRouter, type RouteObject } from 'react-router'
 import { routes } from '@/shared/config/routes'
-import { PreAuthInstallOffer } from '@/features/pwa-install'
 import {
   AuthLayout,
   OnboardingGuard,
@@ -24,10 +23,7 @@ const children: RouteObject[] = [
     Component: lazy(() => import('@/pages/international')),
   },
   {
-    Component: () =>
-      createElement(AuthLayout, {
-        beforeEntry: createElement(PreAuthInstallOffer),
-      }),
+    Component: AuthLayout,
     children: [
       {
         Component: PublicOnlyRoute,

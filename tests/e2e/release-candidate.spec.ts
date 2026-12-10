@@ -1,21 +1,25 @@
 import { test, expect } from './fixtures'
 
-test('manual PWA install remains available after browser dismissal and reload', async ({ page, qa }) => {
+test('PWA promotion is after sign in, dismissible, and manual install stays in settings', async ({ page, qa }) => {
   await qa.state()
   await page.goto('/login')
-  const offer = page.getByRole('region', { name: 'Поли на главном экране' })
-  await offer.getByRole('button', { name: 'Продолжить в браузере' }).click()
-  await expect(offer.getByRole('button', { name: 'Продолжить в браузере' })).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: 'Поли всегда под рукой' })).toHaveCount(0)
+  await expect(page.getByRole('link', { name: 'О приложении Поли', exact: true })).toHaveCount(0)
+  await qa.signIn()
+  await expect(page.getByRole('heading', { name: 'Поли всегда под рукой' })).toBeVisible()
+  await page.getByRole('button', { name: 'Позже', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Поли всегда под рукой' })).toHaveCount(0)
   await page.reload()
-  await expect(offer.getByRole('button', { name: 'Установить', exact: true })).toBeVisible()
-  await expect(offer.getByRole('button', { name: 'Продолжить в браузере' })).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: 'Поли всегда под рукой' })).toHaveCount(0)
+  await page.goto('/settings#installation')
+  await expect(page.getByRole('button', { name: 'Установить приложение', exact: true })).toBeVisible()
 })
 
 test('public titles follow route and language after leaving sign in', async ({ page, qa }) => {
   await qa.state()
   await page.goto('/login')
   await expect(page).toHaveTitle('Вход · Поли')
-  await page.getByRole('button', { name: /Язык:/ }).click()
+  await page.getByRole('button', { name: 'RU', exact: true }).click()
   await page.getByRole('button', { name: 'English', exact: true }).click()
   await expect(page).toHaveTitle('Sign in · Поли')
   await page.goto('/welcome')
@@ -34,4 +38,22 @@ test('knowledge base keeps its URL and localizes the controls', async ({ page, q
   await expect(page.getByRole('searchbox', { name: 'Search', exact: true })).toBeVisible()
   await expect(page.getByRole('combobox', { name: 'Category' })).toBeVisible()
   await expect(page).toHaveURL(/\/documents$/)
+})
+
+
+test('task controls and mobile header are localized after switching language', async ({ page, qa }) => {
+  await qa.useSession()
+  await page.setViewportSize({ width: 320, height: 900 })
+  await page.goto('/tasks')
+  await expect(page.getByRole('heading', { name: 'Мои задачи' })).toBeVisible()
+  await page.getByRole('button', { name: 'RU', exact: true }).click()
+  await page.getByRole('button', { name: 'English', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'My tasks' })).toBeVisible()
+  await expect(page.getByRole('searchbox', { name: 'Search by title' })).toBeVisible()
+  await page.getByRole('button', { name: 'New task' }).click()
+  await expect(page.getByLabel('Title', { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Save task' })).toBeVisible()
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click()
+  await page.locator('header.app-header').getByRole('link', { name: 'Поли — Home' }).click()
+  await expect(page).toHaveURL(/\/$/)
 })

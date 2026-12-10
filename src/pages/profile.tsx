@@ -10,6 +10,7 @@ import { scheduleQueries } from '@/entities/schedule'
 import { useAuth } from '@/features/auth'
 import { normalizeProfileName } from '@/shared/lib/profile-name'
 import { Badge, Card } from '@/shared/ui/surfaces'
+import { AccountSignOut } from '@/widgets/account-sign-out'
 
 export default function ProfilePage() {
   const { t } = useTranslation()
@@ -67,6 +68,7 @@ export default function ProfilePage() {
       {badgesEnabled && auth.user && (
         <AchievementCollection key={auth.user.id} owner={auth.user.id} />
       )}
+      <div className="grid"><AccountSignOut /></div>
     </div>
   )
 }

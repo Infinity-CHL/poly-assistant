@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { i18n, languages, useLanguage } from '@/shared/i18n'
+import { confirmLanguage, languages, useLanguage } from '@/shared/i18n'
 import { Button } from './button'
 import { Icon } from './icon'
 
@@ -9,11 +9,13 @@ const names = { ru: 'Русский', en: 'English' }
 export function LanguagePicker({
   dropdown = false,
   compact = false,
+  short = false,
 }: {
   dropdown?: boolean
   compact?: boolean
+  short?: boolean
 }) {
-  if (dropdown) return <LanguageDropdown compact={compact} />
+  if (dropdown) return <LanguageDropdown compact={compact} short={short} />
   return <LanguageButtons />
 }
 
@@ -33,7 +35,7 @@ function LanguageButtons() {
           variant={language === option ? 'secondary' : 'ghost'}
           aria-pressed={language === option}
           lang={option}
-          onClick={() => void i18n.changeLanguage(option)}
+          onClick={() => void confirmLanguage(option)}
         >
           {names[option]}
         </Button>
@@ -42,7 +44,7 @@ function LanguageButtons() {
   )
 }
 
-function LanguageDropdown({ compact }: { compact: boolean }) {
+function LanguageDropdown({ compact, short }: { compact: boolean; short: boolean }) {
   const { t } = useTranslation()
   const { language: resolvedLanguage } = useLanguage()
   const language = resolvedLanguage === 'en' ? 'en' : 'ru'
@@ -84,16 +86,16 @@ function LanguageDropdown({ compact }: { compact: boolean }) {
       <Button
         ref={trigger}
         type="button"
-        variant="outline"
+        variant={compact || short ? 'ghost' : 'outline'}
         data-compact-language={compact || undefined}
-        className={compact ? 'min-h-11 gap-1 px-2' : 'gap-2 px-3'}
-        aria-label={compact ? undefined : t('language') + ': ' + names[language]}
-        aria-description={compact ? t('language') + ': ' + names[language] : undefined}
+        className={compact || short ? 'min-w-11 min-h-11 gap-1 px-2 tabular-nums' : 'gap-2 px-3'}
+        aria-label={compact || short ? undefined : t('language') + ': ' + names[language]}
+        aria-description={compact || short ? t('language') + ': ' + names[language] : undefined}
         aria-expanded={open}
         aria-controls={open ? id : undefined}
         onClick={() => setOpen((value) => !value)}
       >
-        <svg
+        {!compact && !short && <svg
           aria-hidden="true"
           focusable="false"
           className="size-5 shrink-0 text-accent-foreground"
@@ -106,11 +108,11 @@ function LanguageDropdown({ compact }: { compact: boolean }) {
           <circle cx="12" cy="12" r="9" />
           <ellipse cx="12" cy="12" rx="4" ry="9" />
           <path d="M3 12h18" />
-        </svg>
+        </svg>}
         <span lang={language}>
-          {compact ? language.toUpperCase() : names[language]}
+          {compact || short ? language.toUpperCase() : names[language]}
         </span>
-        {!compact && (
+        {!compact && !short && (
           <Icon
             name="down"
             className={
@@ -139,7 +141,7 @@ function LanguageDropdown({ compact }: { compact: boolean }) {
               lang={option}
               onClick={() => {
                 setOpen(false)
-                void i18n.changeLanguage(option)
+                void confirmLanguage(option)
                 trigger.current?.focus()
               }}
             >

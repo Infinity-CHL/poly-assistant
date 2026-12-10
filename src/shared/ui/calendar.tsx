@@ -1,3 +1,5 @@
+import { useTranslation } from 'react-i18next'
+import { useLanguage } from '@/shared/i18n'
 import {
   useId,
   useLayoutEffect,
@@ -22,33 +24,19 @@ import { Select } from './fields'
 import { Icon } from './icon'
 
 export type CalendarMark = 'lesson' | 'exam' | 'deadline'
-const markLabels = { lesson: 'Занятия', exam: 'Экзамены', deadline: 'Дедлайны' }
+const markKeys = { lesson: 'calendarLessons', exam: 'calendarExams', deadline: 'calendarDeadlines' } as const
 const marks = {
   lesson: 'bg-schedule-foreground',
   exam: 'bg-warning',
   deadline: 'bg-tasks-foreground',
 }
-const format = new Intl.DateTimeFormat('ru-RU', {
-  dateStyle: 'full',
-  timeZone: 'UTC',
-})
-const shortFormat = new Intl.DateTimeFormat('ru-RU', {
-  dateStyle: 'short',
-  timeZone: 'UTC',
-})
-const monthFormat = new Intl.DateTimeFormat('ru-RU', {
-  month: 'long',
-  timeZone: 'UTC',
-})
-const week = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс']
-
 export function Calendar({
   value,
   today,
   onChange,
   onMonth,
   indicators,
-  label = 'Выбрать дату',
+  label: customLabel,
   compact = false,
 }: {
   value?: string
@@ -59,6 +47,13 @@ export function Calendar({
   label?: string
   compact?: boolean
 }) {
+  const { t } = useTranslation()
+  const { language, locale } = useLanguage()
+  const label = customLabel ?? t('calendarChoose')
+  const format = new Intl.DateTimeFormat(locale, { dateStyle: 'full', timeZone: 'UTC' })
+  const shortFormat = new Intl.DateTimeFormat(locale, { dateStyle: 'short', timeZone: 'UTC' })
+  const monthFormat = new Intl.DateTimeFormat(locale, { month: 'long', timeZone: 'UTC' })
+  const week = language === 'en' ? ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] : ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс']
   const id = useId()
   const anchor = useRef<HTMLButtonElement>(null)
   const initialDay = useRef(value ?? today)
@@ -157,19 +152,19 @@ export function Calendar({
         id={id}
         open={open}
         onClose={close}
-        title="Календарь"
+        title={t('calendarTitle')}
         anchor={anchor}
       >
         <div className="mt-2 grid gap-2">
           <div className="grid min-w-0 grid-cols-[auto_minmax(0,1.3fr)_minmax(0,1fr)_auto] items-center gap-1">
             <IconButton
-              aria-label="Предыдущий месяц"
+              aria-label={t('calendarPrevious')}
               onClick={() => view(shiftCalendarMonth(cursor, -1))}
             >
               <Icon name="left" />
             </IconButton>
             <Select
-              aria-label="Месяц"
+              aria-label={t('calendarMonth')}
               className="px-1 capitalize"
               value={month.slice(5, 7)}
               onChange={(event) =>
@@ -192,7 +187,7 @@ export function Calendar({
               })}
             </Select>
             <Select
-              aria-label="Год"
+              aria-label={t('calendarYear')}
               className="px-1"
               value={year}
               onChange={(event) =>
@@ -214,7 +209,7 @@ export function Calendar({
               ))}
             </Select>
             <IconButton
-              aria-label="Следующий месяц"
+              aria-label={t('calendarNext')}
               onClick={() => view(shiftCalendarMonth(cursor, 1))}
             >
               <Icon name="right" />
@@ -222,7 +217,7 @@ export function Calendar({
           </div>
           <table
             role="grid"
-            aria-label="Дни месяца"
+            aria-label={t('calendarDays')}
             className="w-full table-fixed text-center text-xs"
           >
             <thead>
@@ -254,7 +249,7 @@ export function Calendar({
                             format.format(parseCalendarDate(day)) +
                             (set.length
                               ? '. ' +
-                                set.map((kind) => markLabels[kind]).join(', ')
+                                set.map((kind) => t(markKeys[kind])).join(', ')
                               : '')
                           }
                           className={cn(
@@ -301,7 +296,7 @@ export function Calendar({
                       aria-hidden="true"
                       className={cn('size-1.5 rounded-full', marks[kind])}
                     />
-                    {markLabels[kind]}
+                    {t(markKeys[kind])}
                   </li>
                 ))}
               </ul>
@@ -311,7 +306,7 @@ export function Calendar({
               variant="ghost"
               onClick={() => select(today)}
             >
-              Сегодня
+              {t('taskToday')}
             </Button>
           </div>
         </div>

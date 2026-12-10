@@ -2,7 +2,10 @@ import { mkdir } from 'node:fs/promises'
 import { test, expect } from './fixtures'
 import { scanAccessibility } from './axe'
 
-test('language follows the device, survives reload and switching keeps the sign-up form intact', async ({
+test.describe('first visit language choice', () => {
+  test.use({ firstLanguageVisit: true })
+
+  test('language follows the device, survives reload and switching keeps the sign-up form intact', async ({
   page,
 }) => {
   await page.addInitScript(() => {
@@ -10,11 +13,14 @@ test('language follows the device, survives reload and switching keeps the sign-
   })
   await page.setViewportSize({ width: 320, height: 900 })
   await page.goto('/register')
+  await expect(page.getByRole('heading', { name: 'Choose your app language' })).toBeVisible()
+  await expect(page.getByLabel('Name', { exact: true })).toHaveCount(0)
+  await page.getByRole('button', { name: 'English', exact: true }).click()
   await expect(
     page.getByRole('heading', { name: 'Registration' }),
   ).toBeVisible()
   await page.getByLabel('Name', { exact: true }).fill('Amélie O’Neill')
-  const picker = page.getByRole('button', { name: /^(Language|Язык):/ })
+  const picker = page.getByRole('button', { name: /^(RU|EN)$/ })
   await picker.click()
   await expect(page.getByText('More languages')).toBeVisible()
   await page.keyboard.press('Escape')
@@ -51,6 +57,7 @@ test('language follows the device, survives reload and switching keeps the sign-
       animations: 'disabled',
     })
   }
+})
 })
 
 test('Pioneer collection renders in both themes and reduced motion disables animation', async ({

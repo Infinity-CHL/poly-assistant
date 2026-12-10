@@ -1,3 +1,5 @@
+import { useTranslation } from 'react-i18next'
+import { useLanguage } from '@/shared/i18n'
 import { useBlockAppUpdate } from '@/shared/lib/update-safety'
 import { useId, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -39,11 +41,9 @@ import { Badge, Card } from '@/shared/ui/surfaces'
 import { Skeleton, SkeletonStatus } from '@/shared/ui/skeleton'
 import { EmptyState, ErrorState } from '@/shared/ui/states'
 
-const dateDisplay = new Intl.DateTimeFormat('ru-RU', {
-  timeZone: 'Europe/Moscow',
-  dateStyle: 'medium',
-  timeStyle: 'short',
-})
+const taskFieldErrors = { title: 'taskTitleError', description: 'taskDescriptionError', priority: 'taskPriorityError', 'due-time': 'taskDateError' } as const
+const priorityKeys = { low: 'taskLow', normal: 'taskNormal', high: 'taskHigh' } as const
+const groupKeys = { overdue: 'taskGroupOverdue', today: 'taskToday', tomorrow: 'taskTomorrow', upcoming: 'taskUpcoming', undated: 'taskUndated', completed: 'taskGroupDone' } as const
 const editDisplay = new Intl.DateTimeFormat('sv-SE', {
   timeZone: 'Europe/Moscow',
   year: 'numeric',
@@ -77,6 +77,7 @@ function TaskEditor({
   cancel: () => void
   save: (draft: TaskDraft) => void
 }) {
+  const { t } = useTranslation()
   const [error, setError] =
     useState<Extract<ReturnType<typeof parseTaskEditor>, { error: string }>>()
   const errorId = useId()
@@ -119,17 +120,17 @@ function TaskEditor({
   return (
     <Card className="motion-reveal mb-5 max-w-2xl">
       <h2 className="mb-4 text-h3 font-semibold">
-        {task ? 'Редактировать задачу' : 'Новая задача'}
+        {task ? t('taskEdit') : t('taskNew')}
       </h2>
       {error && (
         <p id={errorId} role="alert" className="mb-3 text-destructive">
-          {error.error}
+          {t(taskFieldErrors[error.field])}
         </p>
       )}
       <form noValidate onChange={() => setError(undefined)} onSubmit={submit}>
         <fieldset disabled={busy} className="grid min-w-0 gap-3">
           <label className="grid gap-1">
-            Название
+            {t('taskTitle')}
             <Input
               ref={name}
               name="title"
@@ -140,7 +141,7 @@ function TaskEditor({
             />
           </label>
           <label className="grid gap-1">
-            Описание
+            {t('taskDescription')}
             <Textarea
               name="description"
               {...fieldState('description')}
@@ -151,7 +152,7 @@ function TaskEditor({
           </label>
           <div className="grid min-w-0 gap-3 sm:grid-cols-2">
             <div className="grid min-w-0 gap-1">
-              <span className="text-sm font-medium">Дедлайн (МСК)</span>
+              <span className="text-sm font-medium">{t('taskDue')}</span>
               <div className="flex min-w-0 flex-wrap items-center gap-1">
                 <StudyCalendar
                   owner={owner}
@@ -162,11 +163,11 @@ function TaskEditor({
                     setDueDate(date)
                     setError(undefined)
                   }}
-                  label="Выбрать дедлайн"
+                  label={t('taskChooseDue')}
                 />
                 {dueDate && (
                   <IconButton
-                    aria-label="Убрать дедлайн"
+                    aria-label={t('taskClearDue')}
                     onClick={() => setDueDate('')}
                   >
                     <Icon name="close" />
@@ -175,7 +176,7 @@ function TaskEditor({
               </div>
               {dueDate && (
                 <Input
-                  aria-label="Время дедлайна (МСК)"
+                  aria-label={t('taskDueTime')}
                   name="due-time"
                   type="time"
                   {...fieldState('due-time')}
@@ -185,15 +186,15 @@ function TaskEditor({
               )}
             </div>
             <label className="grid gap-1">
-              Приоритет
+              {t('taskPriority')}
               <Select
                 {...fieldState('priority')}
                 name="priority"
                 defaultValue={task?.priority ?? 'normal'}
               >
-                {Object.entries(taskPriorities).map(([value, text]) => (
+                {Object.keys(taskPriorities).map((value) => (
                   <option key={value} value={value}>
-                    {text}
+                    {t(priorityKeys[value as TaskPriority])}
                   </option>
                 ))}
               </Select>
@@ -201,10 +202,10 @@ function TaskEditor({
           </div>
           <div className="flex flex-wrap gap-2">
             <Button type="submit" loading={busy} disabled={submitBlocked}>
-              {busy ? 'Сохраняем…' : 'Сохранить задачу'}
+              {busy ? t('taskSaving') : t('taskSave')}
             </Button>
             <Button variant="ghost" onClick={cancel}>
-              Отмена
+              {t('taskCancel')}
             </Button>
           </div>
         </fieldset>
@@ -226,6 +227,7 @@ function DeleteDialog({
   onClose: () => void
   onConfirm: () => void
 }) {
+  const { t } = useTranslation()
   const [lastTitle, setLastTitle] = useState(title)
   if (title !== undefined && title !== lastTitle) setLastTitle(title)
   return (
@@ -236,20 +238,20 @@ function DeleteDialog({
       className="fixed m-auto w-[calc(100%_-_2rem)] max-w-md rounded-xl border border-border bg-surface p-5 text-foreground backdrop:bg-background/75"
     >
       <h2 id="delete-title" className="text-h3 font-semibold">
-        Удалить задачу?
+        {t('taskDeleteConfirm')}
       </h2>
       <p className="mt-2 wrap-anywhere">{lastTitle}</p>
       {failed && (
         <p role="alert" className="text-destructive">
-          Не удалось удалить задачу. Попробуй ещё раз.
+          {t('taskDeleteFailed')}
         </p>
       )}
       <div className="mt-4 flex flex-wrap gap-2">
         <Button variant="outline" autoFocus disabled={busy} onClick={onClose}>
-          Отмена
+          {t('taskCancel')}
         </Button>
         <Button variant="destructive" disabled={busy} onClick={onConfirm}>
-          Удалить задачу
+          {t('taskDelete')}
         </Button>
       </div>
     </MotionDialog>
@@ -257,6 +259,8 @@ function DeleteDialog({
 }
 
 export default function TasksPage() {
+  const { t } = useTranslation()
+  const { language } = useLanguage()
   const { user, profile } = useAuth()
   const owner = user?.id ?? ''
   const selection = profile?.group_id
@@ -331,7 +335,7 @@ export default function TasksPage() {
   return (
     <>
       <PageHeader
-        title="Мои задачи"
+        title={t('taskMine')}
         action={
           <Button
             disabled={action.isPending || uncertainCreate}
@@ -340,7 +344,7 @@ export default function TasksPage() {
               setEdit('new')
             }}
           >
-            <Icon name="tasks" /> Новая задача
+            <Icon name="tasks" /> {t('taskNew')}
           </Button>
         }
       />
@@ -349,8 +353,8 @@ export default function TasksPage() {
           <ErrorState
             message={
               uncertainCreate
-                ? 'Связь прервалась при создании. Проверь список задач перед повторным сохранением.'
-                : 'Не удалось изменить задачу.'
+                ? t('taskUncertain')
+                : t('taskChangeFailed')
             }
             retry={
               uncertainCreate
@@ -367,7 +371,7 @@ export default function TasksPage() {
               loading={checkingCreate}
               onClick={() => void checkCreate()}
             >
-              Проверить список задач
+              {t('taskCheckList')}
             </Button>
           )}
         </div>
@@ -393,7 +397,7 @@ export default function TasksPage() {
       )}
       {query.isPending ? (
         <SkeletonStatus
-          label="Загружаем сводку…"
+          label={t('taskLoadingSummary')}
           className="mb-3 grid max-w-3xl grid-cols-3 gap-2"
         >
           {[0, 1, 2].map((index) => (
@@ -403,14 +407,14 @@ export default function TasksPage() {
       ) : (
         tasks && (
           <dl
-            aria-label="Сводка по задачам"
+            aria-label={t('taskSummary')}
             className="mb-3 grid max-w-3xl grid-cols-3 gap-1 rounded-lg border border-border bg-surface px-2 py-1.5 sm:px-3"
           >
             {(
               [
-                ['Активные', counts.active],
-                ['Просрочено', counts.overdue],
-                ['Выполнено', counts.completed],
+                [t('taskCountActive'), counts.active],
+                [t('taskCountOverdue'), counts.overdue],
+                [t('taskCountDone'), counts.completed],
               ] as const
             ).map(([label, count]) => (
               <div key={label} className="min-w-0 rounded-md px-1">
@@ -420,7 +424,7 @@ export default function TasksPage() {
                 <dd
                   className={
                     'text-base font-semibold tabular-nums ' +
-                    (label === 'Просрочено' && count ? 'text-destructive' : '')
+                    (label === t('taskCountOverdue') && count ? 'text-destructive' : '')
                   }
                 >
                   {count}
@@ -433,7 +437,7 @@ export default function TasksPage() {
       <TaskFilters value={filters} onChange={setFilters} />
       {query.isPending && (
         <SkeletonStatus
-          label="Загружаем задачи…"
+          label={t('taskLoading')}
           className="grid max-w-3xl gap-3"
         >
           {[0, 1, 2].map((index) => (
@@ -453,8 +457,9 @@ export default function TasksPage() {
         <ErrorState
           message={queryErrorMessage(
             query.error,
-            'Не удалось загрузить задачи.',
+            t('taskLoadFailed'),
             Boolean(tasks?.length),
+            language,
           )}
           retry={() => void query.refetch()}
         />
@@ -462,11 +467,11 @@ export default function TasksPage() {
       {!query.isError && tasks && !groups.length && (
         <EmptyState
           icon="tasks"
-          title={tasks.length ? 'Задачи не найдены' : 'Задач пока нет'}
+          title={tasks.length ? t('taskNoResults') : t('taskEmpty')}
           description={
             tasks.length
-              ? 'Измени запрос или сбрось фильтры.'
-              : 'Добавь задачу, чтобы следить за её дедлайном.'
+              ? t('taskNoResultsHint')
+              : t('taskEmptyHint')
           }
           action={
             filtered && (
@@ -474,7 +479,7 @@ export default function TasksPage() {
                 variant="outline"
                 onClick={() => setFilters(defaultStudyPlanFilters)}
               >
-                Сбросить фильтры
+                {t('taskResetFilters')}
               </Button>
             )
           }
@@ -488,7 +493,7 @@ export default function TasksPage() {
                 id={'task-group-' + group.id}
                 className="mb-2 text-h3 font-semibold"
               >
-                {group.title}
+                {t(groupKeys[group.id])}
               </h2>
               <ul className="grid gap-2">
                 {group.tasks.map((task) => (
@@ -542,6 +547,9 @@ function TaskCard({
   onEdit: () => void
   onRemove: () => void
 }) {
+  const { t } = useTranslation()
+  const { locale } = useLanguage()
+  const dateDisplay = new Intl.DateTimeFormat(locale, { timeZone: 'Europe/Moscow', dateStyle: 'medium', timeStyle: 'short' })
   const completed = task.status === 'completed'
   return (
     <Card
@@ -563,7 +571,7 @@ function TaskCard({
         </div>
         <IconButton
           variant="secondary"
-          aria-label={completed ? 'Вернуть в активные' : 'Завершить задачу'}
+          aria-label={completed ? t('taskReopen') : t('taskComplete')}
           disabled={busy}
           onClick={onStatus}
         >
@@ -581,31 +589,29 @@ function TaskCard({
                   : 'tabular-nums'
               }
             >
-              {dateDisplay.format(new Date(task.due_at))} МСК
+              {dateDisplay.format(new Date(task.due_at))} {t('taskMoscow')}
             </time>
           ) : (
-            <span className="text-muted-foreground">Без срока</span>
+            <span className="text-muted-foreground">{t('taskUndated')}</span>
           )}
           <Badge tone={task.priority === 'high' ? 'warning' : 'neutral'}>
-            {taskPriorities[task.priority as TaskPriority] ??
-              taskPriorities.normal}{' '}
-            приоритет
+            {t(priorityKeys[task.priority as TaskPriority] ?? priorityKeys.normal)}{' '}{t('taskPrioritySuffix')}
           </Badge>
           <Badge
             tone={completed ? 'success' : overdue ? 'destructive' : 'neutral'}
           >
-            {completed ? 'Выполнена' : overdue ? 'Просрочена' : 'Активна'}
+            {completed ? t('taskCompleted') : overdue ? t('taskOverdue') : t('taskActive')}
           </Badge>
         </div>
         <IconButton
-          aria-label="Редактировать задачу"
+          aria-label={t('taskEdit')}
           disabled={busy}
           onClick={onEdit}
         >
           <Icon name="pen" />
         </IconButton>
         <IconButton
-          aria-label="Удалить задачу"
+          aria-label={t('taskDelete')}
           className="text-destructive"
           disabled={busy}
           onClick={onRemove}

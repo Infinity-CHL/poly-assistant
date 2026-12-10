@@ -1,3 +1,4 @@
+import { useLanguage } from '@/shared/i18n'
 import { readText, readUuid } from '@/shared/lib/data-validation'
 import { useBlockAppUpdate } from '@/shared/lib/update-safety'
 import { useLayoutEffect, useRef, useState } from 'react'
@@ -40,6 +41,7 @@ interface LiveTurn {
 }
 
 export function useChat(ownerId: string, accessToken: string | undefined) {
+  const { language } = useLanguage()
   const navigate = useNavigate()
   const { pathname } = useLocation()
   const rawChatId = matchPath(routes.chat, pathname)?.params.chatId
@@ -104,6 +106,7 @@ export function useChat(ownerId: string, accessToken: string | undefined) {
 
   async function submit(turn: TurnRequest) {
     if (active.current) return
+    turn = { ...turn, language }
     const controller = new AbortController()
     const request = { controller, turn }
     active.current = request
