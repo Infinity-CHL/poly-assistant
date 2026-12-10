@@ -1,7 +1,6 @@
-import { i18n } from '@/shared/i18n'
 import { useTranslation } from 'react-i18next'
 import { LanguagePicker } from '@/shared/ui/language-picker'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Navigate, Outlet, useLocation } from 'react-router'
 import { Button } from '@/shared/ui/button'
 import { PolyPersona } from '@/shared/ui/poly-persona'
@@ -68,26 +67,8 @@ function AuthCard({
   )
 }
 
-function authTitles(): Record<string, string> {
-  return {
-    [routes.login]: i18n.t('loginTitle', { ns: 'auth' }),
-    [routes.register]: i18n.t('registerTitle', { ns: 'auth' }),
-    [routes.forgotPassword]: i18n.t('passwordRecovery', { ns: 'auth' }),
-    [routes.resetPassword]: i18n.t('newPassword', { ns: 'auth' }),
-    [routes.authCallback]: i18n.t('verifyAccount', { ns: 'auth' }),
-    [routes.onboarding]: i18n.t('profileSetup', { ns: 'auth' }),
-  }
-}
-
 export function AuthLayout({ beforeEntry }: { beforeEntry?: ReactNode }) {
-  const { t: localT } = useTranslation('auth')
   const { pathname } = useLocation()
-  useEffect(() => {
-    document.title =
-      (authTitles()[pathname] ?? localT('missingPage')) +
-      ' · ' +
-      brand.displayName
-  }, [pathname, localT])
   return (
     <main className="auth-layout grid place-items-center">
       <AuthCard key={pathname} pathname={pathname} beforeEntry={beforeEntry} />

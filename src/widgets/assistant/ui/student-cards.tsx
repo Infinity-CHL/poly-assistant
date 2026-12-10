@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import type { AssistantMetadata } from '@/shared/lib/assistant-response'
 import { isScheduleHref, scheduleHref } from '@/shared/lib/schedule-link'
@@ -5,6 +6,7 @@ import { ButtonLink } from '@/shared/ui/button'
 import { Icon } from '@/shared/ui/icon'
 
 export function StudentCards({ metadata }: { metadata: AssistantMetadata }) {
+  const { t } = useTranslation()
   const blocks = metadata.blocks.filter(
     ({ type }) =>
       type === 'schedule' ||
@@ -61,7 +63,7 @@ export function StudentCards({ metadata }: { metadata: AssistantMetadata }) {
                   target="_blank"
                   rel="noopener noreferrer"
                 >
-                  На карте <Icon name="external" className="size-4" />
+                  {t('mapAction')} <Icon name="external" className="size-4" />
                 </ButtonLink>
               )}
               {block.routeHref && (
@@ -71,7 +73,7 @@ export function StudentCards({ metadata }: { metadata: AssistantMetadata }) {
                   target="_blank"
                   rel="noopener noreferrer"
                 >
-                  Построить маршрут <Icon name="external" className="size-4" />
+                  {t('routeAction')} <Icon name="external" className="size-4" />
                 </ButtonLink>
               )}
             </div>
@@ -85,12 +87,12 @@ export function StudentCards({ metadata }: { metadata: AssistantMetadata }) {
               className="assistant-card-link mt-2 inline-block"
             >
               {block.href === '/profile'
-                ? 'Открыть профиль'
+                ? t('openProfile')
                 : block.href === '/tasks'
-                  ? 'Открыть учебный план'
+                  ? t('openStudyPlan')
                   : block.href === '/navigation'
-                    ? 'Открыть раздел «Кампусы»'
-                    : 'Открыть раздел «Пары»'}
+                    ? t('openCampuses')
+                    : t('openClasses')}
             </Link>
           )}
         </section>

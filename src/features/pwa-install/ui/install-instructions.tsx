@@ -1,62 +1,65 @@
 import { useId } from 'react'
+import type { common } from '@/shared/i18n/common'
+import { useTranslation } from 'react-i18next'
 import { Button } from '@/shared/ui/button'
 import { Icon, type IconName } from '@/shared/ui/icon'
 import { MotionDialog } from '@/shared/ui/motion-dialog'
 import { installPlatform } from '../model/install-state'
 
 const iosSteps = [
-  ['external', 'Открой Поли в Safari.'],
+  ['external', 'installStep1'],
   [
     'external',
-    'Нажми «Поделиться». Кнопка может быть на панели Safari или в меню страницы.',
+    'installStep2',
   ],
   [
     'home',
-    'Выбери «На экран „Домой“». Если пункта нет, найди его в списке «Редактировать действия».',
+    'installStep3',
   ],
   [
     'check',
-    'Включи «Открыть как веб-приложение», если видишь такой переключатель.',
+    'installStep4',
   ],
-  ['check', 'Нажми «Добавить».'],
-] as const satisfies ReadonlyArray<readonly [IconName, string]>
+  ['check', 'installStep5'],
+] as const satisfies ReadonlyArray<readonly [IconName, keyof typeof common.ru]>
 
 const androidSteps = [
-  ['external', 'Открой Поли в Chrome.'],
+  ['external', 'installStep6'],
   [
     'more',
-    'Открой меню ⋮ и выбери «Установить и создать ярлык» или «Добавить на главный экран».',
+    'installStep7',
   ],
   [
     'check',
-    'Выбери «Установить», если браузер предлагает несколько вариантов, и подтверди.',
+    'installStep8',
   ],
-] as const satisfies ReadonlyArray<readonly [IconName, string]>
+] as const satisfies ReadonlyArray<readonly [IconName, keyof typeof common.ru]>
 
 const desktopSteps = [
-  ['external', 'Открой Поли во внешнем браузере.'],
+  ['external', 'installStep9'],
   [
     'monitor',
-    'Нажми значок установки в адресной строке. Если его нет, проверь пункт установки приложения в меню браузера.',
+    'installStep10',
   ],
   [
     'check',
-    'Подтверди установку. Если браузер её не поддерживает, продолжай пользоваться Поли на этой странице.',
+    'installStep11',
   ],
-] as const satisfies ReadonlyArray<readonly [IconName, string]>
+] as const satisfies ReadonlyArray<readonly [IconName, keyof typeof common.ru]>
 
 function Steps({
   items,
 }: {
-  items: ReadonlyArray<readonly [IconName, string]>
+  items: ReadonlyArray<readonly [IconName, keyof typeof common.ru]>
 }) {
+  const { t } = useTranslation()
   return (
     <ol className="space-y-2">
       {items.map(([icon, step], index) => (
         <li key={step} className="flex items-start gap-2 leading-snug">
           <Icon name={icon} className="mt-0.5 size-5 text-accent-foreground" />
           <span>
-            <span className="font-medium">{index + 1}.</span> {step}
+            <span className="font-medium">{index + 1}.</span> {t(step)}
           </span>
         </li>
       ))}
@@ -71,6 +74,7 @@ export function InstallInstructions({
   open: boolean
   onDismiss: () => void
 }) {
+  const { t } = useTranslation()
   const title = useId()
   const { platform, embedded } = installPlatform(
     navigator.userAgent,
@@ -84,18 +88,17 @@ export function InstallInstructions({
       className="pwa-install-sheet overflow-y-auto rounded-t-xl border border-border bg-surface text-foreground shadow-lg backdrop:bg-black/45 sm:rounded-xl"
     >
       <h2 id={title} className="text-h3 font-semibold">
-        Установить приложение
+        {t('installTitle')}
       </h2>
       <div className="mt-3 space-y-4 text-sm">
         {embedded && (
           <p className="text-muted-foreground">
-            Открой ссылку во внешнем браузере через меню мессенджера или
-            скопируй её в Safari или Chrome.
+            {t('installEmbedded')}
           </p>
         )}
         {platform === 'ios' && (
-          <section className="space-y-2" aria-label="iPhone или iPad">
-            <h3 className="font-semibold">iPhone и iPad</h3>
+          <section className="space-y-2" aria-label="iPhone / iPad">
+            <h3 className="font-semibold">iPhone / iPad</h3>
             <Steps items={iosSteps} />
           </section>
         )}
@@ -112,7 +115,7 @@ export function InstallInstructions({
         className="mt-4 w-full sm:w-auto"
         onClick={onDismiss}
       >
-        Закрыть
+        {t('close')}
       </Button>
     </MotionDialog>
   )

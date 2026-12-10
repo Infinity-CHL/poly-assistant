@@ -19,7 +19,7 @@ export default function MorePage() {
   const { user, profile } = useAuth()
   const userId = user?.id ?? ''
   const groupId = profile?.group_id
-  const name = normalizeProfileName(profile?.display_name ?? '') ?? 'Студент'
+  const name = normalizeProfileName(profile?.display_name ?? '') ?? t('profileStudent')
   const group = useQuery({
     ...scheduleQueries.groups(userId),
     enabled: Boolean(userId && groupId),
@@ -45,12 +45,12 @@ export default function MorePage() {
       : null
   const code = readableQueryData(group)?.code
   const groupLabel = code
-    ? 'Группа ' + code
+    ? t('profileGroup', { code })
     : !groupId
-      ? 'Группа не выбрана'
+      ? t('profileGroupMissing')
       : group.isPending
-        ? 'Загружаем группу…'
-        : 'Группа недоступна'
+        ? t('profileGroupLoading')
+        : t('profileGroupUnavailable')
 
   return (
     <div className="mx-auto grid max-w-3xl gap-5">
@@ -66,7 +66,7 @@ export default function MorePage() {
           className="size-11 text-base"
         />
         <span className="min-w-0 flex-1">
-          <span className="sr-only">Профиль</span>
+          <span className="sr-only">{t('profile')}</span>
           <span className="block font-semibold wrap-anywhere">
             {name}
             <ProfileBadge owner={user?.id} />
@@ -78,7 +78,7 @@ export default function MorePage() {
         <Icon name="right" className="size-4 text-muted-foreground" />
       </Link>
       <div className="grid min-w-0 items-start gap-5 sm:grid-cols-2">
-        <SettingsGroup title="Университет">
+        <SettingsGroup title={t('universitySection')}>
           <SettingsRow
             to={routes.internationalApp}
             title={t('support')}
@@ -86,49 +86,49 @@ export default function MorePage() {
           />
           <SettingsRow
             to={routes.documents}
-            title="Документы и справки"
+            title={t('documents')}
             icon="documents"
           />
           <SettingsRow
             to={routes.navigation}
-            title="Кампусы"
+            title={t('campuses')}
             icon="navigation"
           />
           <SettingsRow
             to={routes.notifications}
-            title="Уведомления"
+            title={t('notifications')}
             icon="notifications"
           />
         </SettingsGroup>
-        <SettingsGroup title="Приложение">
-          <SettingsRow to={routes.settings} title="Настройки" icon="settings" />
+        <SettingsGroup title={t('appSection')}>
+          <SettingsRow to={routes.settings} title={t('settings')} icon="settings" />
           <SettingsRow
             to={routes.settings + '#' + settingsSections.feedback}
-            title="Помощь и обратная связь"
+            title={t('feedbackSection')}
             icon="feedback"
           />
           <SettingsRow
             to={routes.settings + '#' + settingsSections.about}
-            title="О Поли"
+            title={t('welcomeTitle')}
             icon="info"
           />
         </SettingsGroup>
       </div>
       {staffPage && (
-        <SettingsGroup title="Рабочие разделы">
+        <SettingsGroup title={t('staffSection')}>
           <SettingsRow
             to={staffPage}
             title={
               staffPage === routes.admin
-                ? 'Администрирование'
-                : 'Кабинет куратора'
+                ? t('adminTitle')
+                : t('curatorTitle')
             }
             icon="settings"
           />
         </SettingsGroup>
       )}
       <footer className="flex items-center gap-2 px-1 text-xs text-muted-foreground">
-        <span>Версия {version}</span>
+        <span>{t('versionLabel')} {version}</span>
         <Badge tone="brand">Beta</Badge>
       </footer>
     </div>

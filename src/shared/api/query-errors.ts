@@ -29,7 +29,14 @@ export function shouldRetryQuery(failureCount: number, error: unknown) {
   return failureCount < 2 && isTemporaryQueryError(error)
 }
 
-export function queryErrorMessage(error: unknown, fallback: string, hasCachedData = false) {
+export function queryErrorMessage(error: unknown, fallback: string, hasCachedData = false, language: 'ru' | 'en' = 'ru') {
+  if (language === 'en') {
+    if (isAccessError(error)) return 'Access denied. Check that you are signed in.'
+    if (!isTemporaryQueryError(error)) return fallback
+    return hasCachedData
+      ? 'Connection lost. Showing the last loaded data.'
+      : 'Connection lost. Check your connection and try again.'
+  }
   if (isAccessError(error)) return 'Нет доступа к данным. Проверь, выполнен ли вход.'
   if (!isTemporaryQueryError(error)) return fallback
   return hasCachedData

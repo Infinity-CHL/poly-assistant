@@ -1,8 +1,10 @@
+import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import type { AssistantMetadata } from '@/shared/lib/assistant-response'
 import { Icon } from '@/shared/ui/icon'
 
 export function KnowledgeCards({ metadata }: { metadata: AssistantMetadata }) {
+  const { t } = useTranslation()
   const documents = metadata.blocks.filter((block) => block.type === 'document')
   if (!documents.length && !metadata.sources.length) return null
   return (
@@ -26,14 +28,14 @@ export function KnowledgeCards({ metadata }: { metadata: AssistantMetadata }) {
               className="assistant-card-link mt-2 inline-block"
               to={block.href}
             >
-              Открыть раздел «Документы»
+              {t('openKnowledge')}
             </Link>
           )}
         </details>
       ))}
       {!!metadata.sources.length && (
         <ul
-          aria-label="Официальные источники"
+          aria-label={t('officialSources')}
           className="grid min-w-0 gap-2 rounded-lg bg-surface px-3 py-2 text-xs wrap-anywhere text-muted-foreground"
         >
           {metadata.sources.map((source) => (
@@ -49,7 +51,7 @@ export function KnowledgeCards({ metadata }: { metadata: AssistantMetadata }) {
               {source.verifiedOn && (
                 <>
                   <span className="block">
-                    Проверено{' '}
+                    {t('knowledgeVerified')}{' '}
                     <time dateTime={source.verifiedOn}>
                       {source.verifiedOn.split('-').reverse().join('.')}
                     </time>

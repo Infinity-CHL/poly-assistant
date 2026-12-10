@@ -1,4 +1,5 @@
 import { useId, useState, type ComponentProps } from 'react'
+import { useTranslation } from 'react-i18next'
 import { cn } from '@/shared/lib/utils'
 import { Icon } from './icon'
 
@@ -36,10 +37,13 @@ export function PasswordInput({
   confirmation?: boolean
   onVisibilityChange?: (visible: boolean) => void
 }) {
+  const { t } = useTranslation()
   const [visible, setVisible] = useState(false)
   const fallbackId = useId()
   const fieldId = id ?? fallbackId
-  const password = confirmation ? 'повтор пароля' : 'пароль'
+  const visibilityLabel = confirmation
+    ? visible ? 'hideConfirmation' : 'showConfirmation'
+    : visible ? 'hidePassword' : 'showPassword'
   return (
     <div className="grid min-w-0 gap-1">
       <label htmlFor={fieldId}>{label}</label>
@@ -53,7 +57,7 @@ export function PasswordInput({
         <button
           type="button"
           className="motion-item absolute inset-y-0 right-0 grid min-h-11 w-11 place-items-center rounded-md text-muted-foreground hover:text-foreground"
-          aria-label={(visible ? 'Скрыть ' : 'Показать ') + password}
+          aria-label={t(visibilityLabel)}
           onClick={() => {
             setVisible(!visible)
             onVisibilityChange?.(!visible)

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Button } from '@/shared/ui/button'
 import { Icon } from '@/shared/ui/icon'
 import { Card } from '@/shared/ui/surfaces'
@@ -13,6 +14,7 @@ export function InstallEntry({
 }) {
   const { state, dismiss, requestInstall } = usePwaInstall()
   const [instructions, setInstructions] = useState(false)
+  const { t } = useTranslation()
   const home = placement === 'home'
   if (home && !showInstallOffer(state)) return null
 
@@ -28,7 +30,7 @@ export function InstallEntry({
       onClick={() => void install()}
     >
       <Icon name="monitor" className="size-4" />
-      {state.prompting ? 'Ожидаем выбора…' : 'Установить приложение'}
+      {state.prompting ? t('installWait') : t('installTitle')}
     </Button>
   )
 
@@ -37,10 +39,9 @@ export function InstallEntry({
       {home ? (
         <Card className="motion-reveal flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-0">
-            <h2 className="text-h3 font-semibold">Поли всегда под рукой</h2>
+            <h2 className="text-h3 font-semibold">{t('installHomeTitle')}</h2>
             <p className="mt-1 text-sm text-muted-foreground">
-              Добавь Поли на главный экран и открывай расписание, задачи и
-              ассистента одним касанием
+              {t('installHomeText')}
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -50,7 +51,7 @@ export function InstallEntry({
               disabled={state.prompting}
               onClick={dismiss}
             >
-              Позже
+              {t('installLater')}
             </Button>
           </div>
         </Card>
@@ -62,7 +63,7 @@ export function InstallEntry({
               className="flex min-h-11 items-center gap-2 font-semibold"
             >
               <Icon name="check" className="size-4 text-success" />
-              Приложение установлено
+              {t('installed')}
             </p>
           ) : (
             action

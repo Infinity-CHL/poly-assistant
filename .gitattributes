@@ -8,3 +8,4 @@
 *.svg text eol=lf
 *.woff2 binary
 *.png binary
+.github/workflows/release.yml text eol=lf

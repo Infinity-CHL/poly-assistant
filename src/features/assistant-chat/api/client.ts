@@ -15,9 +15,9 @@ import type {
   ChatErrorCode,
   ChatEvent,
   TurnRequest,
-} from '../../../../server/ai/types.ts'
+} from '../../../shared/lib/chat-contract.ts'
 
-export type { ChatEvent, TurnRequest } from '../../../../server/ai/types.ts'
+export type { ChatEvent, TurnRequest } from '../../../shared/lib/chat-contract.ts'
 
 const errors = {
   unauthorized: 'Сессия истекла. Войди в аккаунт снова.',

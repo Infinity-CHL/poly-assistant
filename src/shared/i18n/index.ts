@@ -10,6 +10,7 @@ import {
   intlLocales,
   isLanguage,
   languageStorageKey,
+  type Language,
 } from './language'
 
 export {
@@ -81,6 +82,6 @@ i18n.on('languageChanged', (language) => {
 
 export function useLanguage() {
   const { i18n: instance } = useTranslation()
-  const language = instance.resolvedLanguage === 'en' ? 'en' : 'ru'
+  const language: Language = instance.resolvedLanguage === 'en' ? 'en' : 'ru'
   return { language, locale: intlLocales[language] }
 }
