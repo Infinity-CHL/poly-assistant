@@ -166,7 +166,7 @@ test('task form retains draft on network error, supports Moscow deadline, filter
   await page.getByRole('button', { name: 'Действия с задачей' }).click()
   await page.getByRole('dialog', { name: 'Действия с задачей' }).getByRole('button', { name: 'Удалить задачу' }).click()
   await page
-    .getByRole('dialog')
+    .getByRole('dialog', { name: 'Удалить задачу?', exact: true })
     .getByRole('button', { name: 'Удалить задачу', exact: true })
     .click()
   await expect(

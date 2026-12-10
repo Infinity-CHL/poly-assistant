@@ -635,10 +635,12 @@ function TaskCard({
         <Icon name="more" />
       </IconButton>
       <AdaptivePanel id={menuId} open={menuOpen} onClose={() => setMenuOpen(false)} title={t('taskActions')} anchor={anchor}>
-        <div className="grid gap-2">
-          <Button variant="outline" disabled={busy} onClick={() => { setMenuOpen(false); onEdit() }}><Icon name="pen" /> {t('taskEdit')}</Button>
-          <Button variant="ghost" className="text-destructive" disabled={busy} onClick={() => { setMenuOpen(false); onRemove() }}><Icon name="trash" /> {t('taskDelete')}</Button>
-        </div>
+        {menuOpen && (
+          <div className="grid gap-2">
+            <Button variant="outline" disabled={busy} onClick={() => { setMenuOpen(false); onEdit() }}><Icon name="pen" /> {t('taskEdit')}</Button>
+            <Button variant="ghost" className="text-destructive" disabled={busy} onClick={() => { setMenuOpen(false); onRemove() }}><Icon name="trash" /> {t('taskDelete')}</Button>
+          </div>
+        )}
       </AdaptivePanel>
     </Card>
   )

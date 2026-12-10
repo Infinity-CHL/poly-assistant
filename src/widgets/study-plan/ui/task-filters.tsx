@@ -92,6 +92,7 @@ export function TaskFilters({
           <label className="grid gap-1 text-sm font-medium">
             {t('taskDeadline')}
             <Select
+              aria-label={t('taskDeadline')}
               value={value.deadline}
               onChange={(event) => {
                 const deadline = event.currentTarget.value as StudyPlanFilters['deadline']
