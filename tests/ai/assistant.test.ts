@@ -1,3 +1,4 @@
+import { createKnowledgeRetrieval } from '../../server/ai/knowledge/rag.ts'
 import { randomUUID } from 'node:crypto'
 import { get } from 'node:http'
 import {
@@ -1507,4 +1508,34 @@ test('QA-002/004: вопросы о сдаче и присутствии обх�
     lookups,
     questions.map(([question]) => question),
   )
+})
+
+test('International questions and ambiguous deadlines are resolved by RAG before the model or schedule', async (t) => {
+  const base = mockStore(async () => {})
+  const post = await start(t, () => assert.fail('Unexpected model generation'), {
+    ...base,
+    async begin(owner, turn) {
+      return { ...(await base.begin(owner, turn)), history: [{ role: 'user', content: turn.text ?? '' }] }
+    },
+    async previous() {
+      return { question: 'Что подготовить по визе?', answer: 'Проверь документы.', metadata: {
+        blocks: [], sources: [], context: { topic: 'document', document: 'international-documents' },
+      } }
+    },
+  }, {
+    schedule: async () => assert.fail('Not a schedule question'),
+    crossDomain: async () => assert.fail('Not a cross-domain question'),
+    taskActions: async () => assert.fail('No task proposal expected'),
+    interpretTask: async () => assert.fail('Unexpected semantic intent request'),
+    retrieveKnowledge: createKnowledgeRetrieval(new URL('https://knowledge.invalid'), 'fixture'),
+  })
+  for (const [question, language] of [['А когда мне продлить?', 'ru'], ['When should I renew my student visa?', 'en']] as const) {
+    const frames = await framesOf(await post({ ...input, newChat: false, text: question, language }))
+    const answer = frames.flatMap((frame) => frame.type === 'delta' ? frame.text : []).join('')
+    assert.match(answer, /уточни|which procedure/i)
+    const end = frames.at(-1)
+    assert(end?.type === 'end')
+    assert.equal(end.metadata?.context.document, 'international-documents')
+    assert.equal(end.metadata?.sources[0]?.verifiedOn, '2026-12-11')
+  }
 })

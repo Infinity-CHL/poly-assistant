@@ -1,3 +1,4 @@
+import { isInternationalGuideHref } from './international-categories.ts'
 import { yandexMapsLink } from './yandex-maps.ts'
 import { readTaskAction, type TaskAction, type TaskActionKind, type TaskProposalChanges } from './task-action.ts'
 import { validTimestamp } from './data-validation.ts'
@@ -178,7 +179,8 @@ export function readAssistantMetadata(
         typeof href === 'string'
           ? routes.has(href) ||
             (['schedule', 'lesson', 'free_time'].includes(type) && isScheduleHref(href)) ||
-            (type === 'tasks' && isTaskViewHref(href))
+            (type === 'tasks' && isTaskViewHref(href)) ||
+            (type === 'document' && isInternationalGuideHref(href))
             ? href
             : verifiedHttps(href)
           : undefined,

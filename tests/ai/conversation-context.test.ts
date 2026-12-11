@@ -199,6 +199,21 @@ test('уточнение справки повторно читает тольк
   assert.equal(retrieved?.metadata.context.document, 'enrollment-certificate')
 })
 
+test('English task follow-ups preserve the period and clarify ambiguous references', () => {
+  const earlier = previous({ topic: 'tasks', ...week, taskIds: ['first', 'second'] })
+  assert.deepEqual(resolveFollowUp('And the urgent ones?', earlier, now, 'en'), {
+    kind: 'student',
+    input: {
+      task: { name: 'get_tasks', filter: 'urgent' },
+      scope: { start: week.date, end: week.periodEnd },
+    },
+  })
+  assert.deepEqual(resolveFollowUp('When is it due?', earlier, now, 'en'), {
+    kind: 'clarify',
+    text: 'Which task do you mean?',
+  })
+})
+
 test('срочные и просроченные задачи перечитываются внутри предыдущего периода; ссылка на одну задачу требует однозначности', async (t) => {
   const earlier = previous({
     topic: 'tasks',

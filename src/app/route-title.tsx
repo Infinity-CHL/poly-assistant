@@ -1,10 +1,10 @@
 import { useEffect } from 'react'
-import { Outlet, useLocation } from 'react-router'
+import { matchPath, Outlet, useLocation } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { brand } from '@/shared/config/brand'
+import { readInternationalCategory } from '@/shared/lib/international-categories'
 import { routes } from '@/shared/config/routes'
 import type { common } from '@/shared/i18n/common'
-import type { auth } from '@/shared/i18n/auth'
 
 const commonTitles: Record<string, keyof typeof common.ru> = {
   [routes.home]: 'home', [routes.welcome]: 'welcomeTitle',
@@ -15,20 +15,24 @@ const commonTitles: Record<string, keyof typeof common.ru> = {
   [routes.profile]: 'profile', [routes.more]: 'more', [routes.settings]: 'settings',
   [routes.admin]: 'adminTitle', [routes.curator]: 'curatorTitle',
 }
-const authTitles: Record<string, keyof typeof auth.ru> = {
+const authTitles = {
   [routes.login]: 'loginTitle', [routes.register]: 'registerTitle',
   [routes.forgotPassword]: 'passwordRecovery', [routes.resetPassword]: 'newPassword',
   [routes.authCallback]: 'verifyAccount', [routes.onboarding]: 'profileSetup',
-}
+} as const
 
 export function RouteTitle() {
   const { pathname } = useLocation()
   const { t } = useTranslation('common')
   const { t: authT } = useTranslation('auth')
+  const { t: internationalT } = useTranslation('international')
   const path = pathname.replace(/\/+$/, '') || '/'
-  const authKey = authTitles[path]
+  const authKey = authTitles[path as keyof typeof authTitles]
   const commonKey = commonTitles[path]
-  const title = authKey ? authT(authKey) : commonKey ? t(commonKey)
+  const hub = matchPath(routes.international + '/:category', path)
+    ?? matchPath(routes.internationalApp + '/:category', path)
+  const category = readInternationalCategory(hub?.params.category)
+  const title = category ? internationalT(category) : authKey ? authT(authKey) : commonKey ? t(commonKey)
     : path.startsWith(routes.assistant + '/') ? t('assistantTitle') : t('notFound')
   useEffect(() => {
     document.title = title + ' · ' + brand.displayName

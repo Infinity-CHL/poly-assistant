@@ -1,7 +1,10 @@
+import { useSearchParams } from 'react-router'
+import { internationalGuides } from '@/shared/lib/international-guides'
+import { readInternationalCategory } from '@/shared/lib/international-categories'
 import { useTranslation } from 'react-i18next'
 import { useLanguage } from '@/shared/i18n'
 import { queryErrorMessage, readableQueryData } from '@/shared/api/query-errors'
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   SpeechControls,
   useAnswerSpeech,
@@ -32,7 +35,10 @@ import type {
   TaskActionDecision,
   TaskProposalChanges,
 } from '@/shared/lib/task-action'
-import { AssistantMarkdown } from './markdown'
+
+const AssistantMarkdown = lazy(() =>
+  import('./markdown').then(({ AssistantMarkdown }) => ({ default: AssistantMarkdown })),
+)
 
 const listeningGaze: PersonaGaze = { direction: 'input', position: 0.5 }
 
@@ -130,7 +136,11 @@ function Answer({
           : ''
   return (
     <PolyMessage persona={persona} listening={listening}>
-      {content && <AssistantMarkdown text={content} />}
+      {content && (
+        <Suspense fallback={<div className="whitespace-pre-wrap wrap-anywhere">{content}</div>}>
+          <AssistantMarkdown text={content} />
+        </Suspense>
+      )}
       {metadata && (
         <>
           <StudentCards metadata={metadata} />
@@ -193,6 +203,10 @@ function Answer({
 export function AssistantView() {
   const { t } = useTranslation()
   const { language } = useLanguage()
+  const [params] = useSearchParams()
+  const topic = readInternationalCategory(params.get('topic'))
+  const topicQuestion = topic ? internationalGuides[topic][language].question : undefined
+  const { t: intlT } = useTranslation('international')
   const suggested = language === 'en' ? suggestedEn : suggestedRu
   const {
     chatId,
@@ -390,6 +404,14 @@ export function AssistantView() {
                   />
                   <h2 className="text-h2 font-semibold">{t('chatWelcome')}</h2>
                   <ul className="flex flex-wrap justify-center gap-2">
+                    {topicQuestion && (
+                      <li>
+                        <Button variant="secondary" className="text-left"
+                          title={intlT('useTopicQuestion')} onClick={() => setDraft(topicQuestion)}>
+                          {topicQuestion}
+                        </Button>
+                      </li>
+                    )}
                     {suggested.map((text) => (
                       <li key={text}>
                         <Button

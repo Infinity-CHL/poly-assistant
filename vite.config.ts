@@ -54,6 +54,7 @@ export default defineConfig(({ command, mode }) => {
         output: {
           manualChunks(id) {
             if (id.includes('/node_modules/@supabase/')) return 'supabase'
+            if (/\/node_modules\/(?:react|react-dom|scheduler)\//.test(id)) return 'react-runtime'
           },
         },
       },

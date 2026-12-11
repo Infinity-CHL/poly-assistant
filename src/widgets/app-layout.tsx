@@ -222,7 +222,8 @@ export function AppLayout() {
     subscribeConnection,
     () => navigator.onLine,
   )
-  const title = isAssistant
+  const internationalCategory = path.startsWith(routes.internationalApp + '/')
+  const title = internationalCategory ? t('support') : isAssistant
     ? t('assistantTitle')
     : pageTitles[path]
       ? t(pageTitles[path])
@@ -231,7 +232,7 @@ export function AppLayout() {
     path === routes.home ||
     path === routes.tasks ||
     path === routes.navigation ||
-    path === routes.internationalApp ||
+    (path === routes.internationalApp || internationalCategory) ||
     (path === routes.schedule && Boolean(profile?.group_id))
   const HeaderTitle = hasContentHeading ? 'span' : 'h1'
 
@@ -270,7 +271,9 @@ export function AppLayout() {
               fallback={
                 path === routes.settings && location.hash
                   ? routes.settings
-                  : backFrom.has(path)
+                  : internationalCategory
+                    ? routes.internationalApp
+                    : backFrom.has(path)
                     ? routes.more
                     : undefined
               }

@@ -202,11 +202,11 @@ export default function WelcomePage() {
                   width={width}
                   height={height}
                   loading="lazy"
-                  alt={title + ', интерфейс на демонстрационных данных'}
+                  alt={t('welcomeDemoAlt', { title, ns: 'common' })}
                   className="w-full rounded-xl border border-border object-contain"
                 />
                 <figcaption className="text-sm text-muted-foreground">
-                  {title}. Демонстрационные данные.
+                  {t('welcomeDemoCaption', { title, ns: 'common' })}
                 </figcaption>
               </figure>
             ))}

@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { requireSupabaseClient } from '@/shared/api/supabase'
 import { Button } from '@/shared/ui/button'
@@ -12,14 +13,15 @@ import {
 } from '@/shared/lib/browser-push'
 
 const pushKey = readPushKey(import.meta.env.VITE_WEB_PUSH_PUBLIC_KEY)
-const labels: Record<PushTopic, string> = {
-  tasks: 'Дедлайны задач',
-  schedule: 'Подтверждённые изменения расписания',
-  announcements: 'Важные объявления',
-  updates: 'Обновления приложения',
-}
+const labels = {
+  tasks: 'pushTasks',
+  schedule: 'pushSchedule',
+  announcements: 'pushAnnouncements',
+  updates: 'pushUpdates',
+} as const satisfies Record<PushTopic, string>
 
 export function PushSettings({ owner }: { owner: string }) {
+  const { t } = useTranslation()
   const cache = useQueryClient()
   const supported = supportsBrowserPush()
   const queryKey = ['push-topics', owner]
@@ -98,17 +100,17 @@ export function PushSettings({ owner }: { owner: string }) {
       aria-labelledby="push-settings-heading"
     >
       <h2 id="push-settings-heading" className="font-semibold">
-        Уведомления на этом устройстве
+        {t('pushHeading')}
       </h2>
       {!supported || !pushKey ? (
         <p className="text-sm text-muted-foreground">
-          На этом устройстве доступны уведомления внутри Поли.
+          {t('pushInAppOnly')}
         </p>
       ) : (
         <>
           <PreferenceToggle
-            title="Разрешить Web Push"
-            description="Для этого устройства браузер запросит разрешение."
+            title={t('pushAllow')}
+            description={t('pushPermission')}
             checked={selected.length > 0}
             onChange={(enabled) => {
               if (!change.isPending && !current.isPending)
@@ -119,7 +121,7 @@ export function PushSettings({ owner }: { owner: string }) {
             pushTopics.map((topic) => (
               <PreferenceToggle
                 key={topic}
-                title={labels[topic]}
+                title={t(labels[topic])}
                 checked={selected.includes(topic)}
                 onChange={(enabled) => {
                   if (!change.isPending)
@@ -131,16 +133,15 @@ export function PushSettings({ owner }: { owner: string }) {
                 }}
               />
             ))}
-          {change.isPending && <p role="status">Сохраняем настройки…</p>}
+          {change.isPending && <p role="status">{t('pushSaving')}</p>}
           {current.isError && (
             <Button variant="outline" onClick={() => void current.refetch()}>
-              Повторить загрузку настроек
+              {t('pushRetry')}
             </Button>
           )}
           {change.isError && (
             <p role="alert" className="text-sm text-destructive">
-              Не удалось изменить подписку. Проверь разрешения браузера и
-              подключение.
+              {t('pushFailed')}
             </p>
           )}
         </>

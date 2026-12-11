@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import { useBlockAppUpdate } from '@/shared/lib/update-safety'
 import { useEffect, useId, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
@@ -7,6 +8,7 @@ import { Button, IconButton } from '@/shared/ui/button'
 import { Icon } from '@/shared/ui/icon'
 import { MotionDialog } from '@/shared/ui/motion-dialog'
 import {
+  AvatarInputError,
   compressAvatar,
   cropSquare,
   initialCrop,
@@ -14,7 +16,10 @@ import {
   validAvatarDimensions,
 } from '../model/avatar-crop'
 
+type AvatarError = AvatarInputError['key'] | 'avatarFileUnreadable' | 'avatarSaveFailed'
+
 export function AvatarEditor() {
+  const { t } = useTranslation()
   const { user, profile } = useAuth()
   const cache = useQueryClient()
   const owner = user?.id
@@ -24,10 +29,10 @@ export function AvatarEditor() {
   const [crop, setCrop] = useState(initialCrop)
   const [busy, setBusy] = useState(false)
   useBlockAppUpdate(open || busy)
-  const [error, setError] = useState('')
+  const [error, setError] = useState<AvatarError | ''>('')
   const [invalidFile, setInvalidFile] = useState(false)
   const errorId = useId()
-  const [notice, setNotice] = useState('')
+  const [notice, setNotice] = useState<'avatarCleanupFailed' | 'avatarRemoved' | 'avatarSaved' | ''>('')
   const [confirmRemoval, setConfirmRemoval] = useState(false)
   const urls = useRef<string | undefined>(undefined)
   const alive = useRef(true)
@@ -67,12 +72,10 @@ export function AvatarEditor() {
       url = URL.createObjectURL(file)
       const photo = new Image()
       photo.src = url
-      await photo.decode().catch(() => {
-        throw new Error('Не удалось открыть изображение.')
-      })
+      await photo.decode()
       if (!alive.current) return
       if (!validAvatarDimensions(photo.naturalWidth, photo.naturalHeight))
-        throw new Error('Слишком большое или повреждённое изображение.')
+        throw new AvatarInputError('avatarFileDimensions')
       clearImage()
       urls.current = url
       setImage(photo)
@@ -82,9 +85,7 @@ export function AvatarEditor() {
       if (alive.current) {
         setInvalidFile(true)
         setError(
-          problem instanceof Error
-            ? problem.message
-            : 'Не удалось открыть изображение.',
+          problem instanceof AvatarInputError ? problem.key : 'avatarFileUnreadable',
         )
       }
     } finally {
@@ -116,17 +117,17 @@ export function AvatarEditor() {
         cache.removeQueries({ queryKey: avatarKey(owner, path), exact: true })
       setNotice(
         result.cleanupFailed
-          ? 'Аватар обновлён. Не удалось удалить предыдущий файл.'
+          ? 'avatarCleanupFailed'
           : remove
-            ? 'Аватар удалён.'
-            : 'Аватар обновлён.',
+            ? 'avatarRemoved'
+            : 'avatarSaved',
       )
       locked.current = false
       dismiss()
     } catch {
       if (alive.current)
         setError(
-          'Не удалось сохранить аватар. Проверьте соединение и повторите.',
+          'avatarSaveFailed',
         )
     } finally {
       locked.current = false
@@ -172,7 +173,7 @@ export function AvatarEditor() {
           className="size-24 text-2xl sm:size-28"
         />
         <IconButton
-          aria-label="Редактировать аватар"
+          aria-label={t('avatarEdit')}
           variant="secondary"
           className="absolute -right-1 -bottom-1 border border-border"
           onClick={() => {
@@ -189,7 +190,7 @@ export function AvatarEditor() {
           className="mt-2 max-w-36 text-xs text-muted-foreground"
           role="status"
         >
-          {notice}
+          {notice && t(notice)}
         </p>
       )}
       <MotionDialog
@@ -200,14 +201,14 @@ export function AvatarEditor() {
       >
         <div className="flex items-center justify-between gap-2">
           <h2 id="avatar-title" className="text-h3 font-semibold">
-            Аватар
+            {t('avatarTitle')}
           </h2>
-          <IconButton aria-label="Закрыть" onClick={dismiss} disabled={busy}>
+          <IconButton aria-label={t('close')} onClick={dismiss} disabled={busy}>
             <Icon name="close" />
           </IconButton>
         </div>
         <label className="grid gap-1 text-sm font-medium">
-          Фото с устройства
+          {t('avatarChoose')}
           <input
             type="file"
             aria-invalid={(invalidFile && Boolean(error)) || undefined}
@@ -226,7 +227,7 @@ export function AvatarEditor() {
           <>
             <div
               role="group"
-              aria-label="Обрезка фото. Перемещайте изображение стрелками или перетаскиванием."
+              aria-label={t('avatarCrop')}
               tabIndex={0}
               className="relative mx-auto mt-3 aspect-square w-full max-w-64 touch-none overflow-hidden rounded-lg border border-border"
               onPointerDown={(event) => {
@@ -277,7 +278,7 @@ export function AvatarEditor() {
               />
             </div>
             <label className="mt-3 grid gap-1 text-sm">
-              Масштаб
+              {t('avatarZoom')}
               <input
                 type="range"
                 min="1"
@@ -299,16 +300,16 @@ export function AvatarEditor() {
             role="alert"
             className="mt-3 text-sm text-destructive"
           >
-            {error}
+            {error && t(error)}
           </p>
         )}
         {confirmRemoval && (
-          <p className="mt-3 text-sm">Удалить фотографию профиля?</p>
+          <p className="mt-3 text-sm">{t('avatarRemoveConfirm')}</p>
         )}
         <div className="mt-3 flex flex-wrap gap-2">
           {image && !confirmRemoval && (
             <Button loading={busy} onClick={() => void save(false)}>
-              Сохранить фото
+              {t('avatarSave')}
             </Button>
           )}
           {path &&
@@ -319,20 +320,20 @@ export function AvatarEditor() {
                   loading={busy}
                   onClick={() => void save(true)}
                 >
-                  Удалить фото
+                  {t('avatarRemovePhoto')}
                 </Button>
                 <Button
                   variant="ghost"
                   disabled={busy}
                   onClick={() => setConfirmRemoval(false)}
                 >
-                  Отмена
+                  {t('taskCancel')}
                 </Button>
               </>
             ) : (
               <IconButton
                 variant="outline"
-                aria-label="Удалить аватар"
+                aria-label={t('avatarRemove')}
                 disabled={busy}
                 onClick={() => setConfirmRemoval(true)}
               >

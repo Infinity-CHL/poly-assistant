@@ -1,3 +1,4 @@
+import { validCalendarDate } from './data-validation.ts'
 const moscow = 'Europe/Moscow'
 const dayKey = new Intl.DateTimeFormat('sv-SE', {
   timeZone: moscow,
@@ -47,4 +48,12 @@ export function greetStudent(date: Date, language: 'ru' | 'en' = 'ru') {
 
 export function moscowClock(instant: string) {
   return clock.format(new Date(instant))
+}
+
+export function calendarDateLabel(day: string, language: 'ru' | 'en' = 'ru') {
+  if (!validCalendarDate(day)) return day
+  return new Intl.DateTimeFormat(language === 'en' ? 'en-GB' : 'ru-RU', {
+    dateStyle: 'medium',
+    timeZone: 'UTC',
+  }).format(new Date(day))
 }

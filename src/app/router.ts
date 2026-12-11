@@ -3,11 +3,16 @@ import { RouteTitle } from './route-title'
 import { createBrowserRouter, type RouteObject } from 'react-router'
 import { routes } from '@/shared/config/routes'
 import {
-  AuthLayout,
   OnboardingGuard,
   ProtectedRoute,
   PublicOnlyRoute,
 } from '@/features/auth'
+
+const InternationalPage = lazy(() => import('@/pages/international'))
+
+const AuthLayout = lazy(() =>
+  import('@/features/auth/auth-layout').then(({ AuthLayout }) => ({ default: AuthLayout })),
+)
 
 const AppLayout = lazy(() =>
   import('@/widgets/app-layout').then(({ AppLayout }) => ({ default: AppLayout })),
@@ -19,8 +24,8 @@ const StaffLayout = lazy(() =>
 const children: RouteObject[] = [
   { path: routes.welcome, Component: lazy(() => import('@/pages/welcome')) },
   {
-    path: routes.international,
-    Component: lazy(() => import('@/pages/international')),
+    path: routes.international + '/:category?',
+    Component: InternationalPage,
   },
   {
     Component: AuthLayout,
@@ -86,8 +91,8 @@ const children: RouteObject[] = [
         Component: AppLayout,
         children: [
           {
-            path: routes.internationalApp,
-            Component: lazy(() => import('@/pages/international')),
+            path: routes.internationalApp + '/:category?',
+            Component: InternationalPage,
           },
           { path: routes.home, Component: lazy(() => import('@/pages/home')) },
           {

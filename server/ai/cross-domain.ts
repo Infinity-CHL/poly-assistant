@@ -52,7 +52,7 @@ const purpose: Record<Mode, string> = {
 }
 
 export function crossDomainPlan(query: string, now: Date) {
-  if (unsupportedAction(query)) return undefined
+  if (unsupportedAction(query) || /^(?:(?:please|(?:can|could) you)\s+)*(?:add|create|update|delete|complete|move|mark)\b/u.test(normalize(query))) return undefined
   const text = normalize(query)
   if (
     /(?:добавь|создай|измени|перенеси|удали|отметь).{0,30}(?:задач|дедлайн|пар[уы])/u.test(
@@ -61,26 +61,26 @@ export function crossDomainPlan(query: string, now: Date) {
   )
     return undefined
   const classes =
-    /(?:^|[^\p{L}])пар(?:а|ы|у|е|ой|ами)?(?=$|[^\p{L}])|заняти|расписани|экзамен|сесси/u.test(
+    /(?:^|[^\p{L}])пар(?:а|ы|у|е|ой|ами)?(?=$|[^\p{L}])|заняти|расписани|экзамен|сесси|\b(?:classes|lessons?|schedule|exams?)\b/u.test(
       text,
     )
-  const date = /сегодня|завтра|недел|\b\d{4}-\d{2}-\d{2}\b/u.test(text)
+  const date = /сегодня|завтра|недел|\b(?:today|tomorrow|week)\b|\b\d{4}-\d{2}-\d{2}\b/u.test(text)
   const windows =
-    /окн|свободн.{0,15}(?:врем|промежут)|между\s+(?:пар|заняти)|когда.{0,20}(?:найти время|будет время)/u.test(
+    /окн|свободн.{0,15}(?:врем|промежут)|между\s+(?:пар|заняти)|когда.{0,20}(?:найти время|будет время)|\b(?:free time|free slots?|gaps?|between classes)\b/u.test(
       text,
     )
-  const campus = /где|аудитори|корпус|кампус|добраться|маршрут/u.test(text)
-  const next = /(?:следующ|ближайш)\p{L}*\s+(?:(?:моя|мое|мои)\s+)?(?:пар[ауые]|заняти[ея])/u.test(text)
-  const document = /справк|студенческ.{0,10}билет|дубликат.{0,12}диплом/u.test(
+  const campus = /где|аудитори|корпус|кампус|добраться|маршрут|\b(?:where|rooms?|buildings?|campus(?:es)?|directions)\b/u.test(text)
+  const next = /(?:следующ|ближайш)\p{L}*\s+(?:(?:моя|мое|мои)\s+)?(?:пар[ауые]|заняти[ея])|\bnext (?:class|lesson)\b/u.test(text)
+  const document = /справк|студенческ.{0,10}билет|дубликат.{0,12}диплом|\b(?:certificates?|student id|diploma)\b/u.test(
     text,
   )
-  const task = /дедлайн|задач|задани|лабораторн|курсов/u.test(text)
+  const task = /дедлайн|задач|задани|лабораторн|курсов|\b(?:tasks?|deadlines?|assignments?|coursework)\b/u.test(text)
   let mode: Mode
-  if (document && (windows || (classes && /когда|время/u.test(text))))
+  if (document && (windows || (classes && /когда|время|\b(?:when|time)\b/u.test(text))))
     mode = 'document_window'
   else if (
     campus &&
-    ((classes && (next || /корпус|кампус/u.test(text))) ||
+    ((classes && (next || /корпус|кампус|\b(?:buildings?|campus(?:es)?)\b/u.test(text))) ||
       (date && /менять\s+(?:корпус|кампус)/u.test(text)))
   )
     mode = next ? 'next_campus' : 'campus_day'
@@ -92,7 +92,7 @@ export function crossDomainPlan(query: string, now: Date) {
   else if (
     (classes && task) ||
     (date &&
-      /(?:спланир|распланир|что (?:меня ждет|у меня)|по учебе)/u.test(text))
+      /(?:спланир|распланир|что (?:меня ждет|у меня)|по учебе)|\b(?:plan my (?:day|week|studies))\b/u.test(text))
   )
     mode = 'agenda'
   else if (/^(?:а\s+)?что (?:у меня|меня ждет)\s*[?!.]*$/u.test(text.trim()))
@@ -104,7 +104,7 @@ export function crossDomainPlan(query: string, now: Date) {
   const start = parsed?.args.start ?? moscowDate(now)
   let end = parsed?.args.end ?? addCalendarDays(start, 1)
   // Composition is deliberately bounded to one day or one calendar week.
-  if (!/недел/u.test(text)) end = addCalendarDays(start, 1)
+  if (!/недел|\bweek\b/u.test(text)) end = addCalendarDays(start, 1)
   const schedule: ScheduleTool =
     mode === 'next_campus'
       ? 'get_next_lesson'
@@ -133,16 +133,6 @@ const activeIntent = {
   name: 'get_tasks',
   filter: 'active',
 } as const satisfies TaskIntent
-const rangeClock = new Intl.DateTimeFormat('ru-RU', {
-  timeZone: 'Europe/Moscow',
-  hour: '2-digit',
-  minute: '2-digit',
-})
-const rangeDay = new Intl.DateTimeFormat('ru-RU', {
-  timeZone: 'Europe/Moscow',
-  day: 'numeric',
-  month: 'long',
-})
 
 function taskChoice(rows: TaskRows, text: string) {
   const topic = /лабораторн|курсов/u.exec(text)?.[0]
@@ -167,6 +157,9 @@ function taskWindows(
   language: 'ru' | 'en',
 ): AssistantBlock | undefined {
   if (!facts) return undefined
+  const locale = language === 'en' ? 'en-GB' : 'ru-RU'
+  const rangeClock = new Intl.DateTimeFormat(locale, { timeZone: 'Europe/Moscow', hour: '2-digit', minute: '2-digit' })
+  const rangeDay = new Intl.DateTimeFormat(locale, { timeZone: 'Europe/Moscow', day: 'numeric', month: 'long' })
   const until = deadline ? Date.parse(deadline) : Infinity
   const items = facts.windows
     .flatMap((window) => {

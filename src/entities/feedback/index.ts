@@ -1,5 +1,6 @@
 export {
   feedbackCategories,
+  FeedbackSubmissionError,
   submitFeedback,
   adminFeedbackQuery,
   reviewFeedback,
