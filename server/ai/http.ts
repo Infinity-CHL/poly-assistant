@@ -587,6 +587,7 @@ export function createAssistantServer(
               query,
               signal,
               language,
+              previous?.metadata?.context,
             )
             if (combined) {
               metadata = combined.metadata

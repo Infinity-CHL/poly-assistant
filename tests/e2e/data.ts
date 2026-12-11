@@ -220,7 +220,7 @@ export function lesson(
     starts_at,
     ends_at,
     status: 'scheduled',
-    audience: 'all',
+    audience: 'group',
     lesson_type: in_session ? 'Экзамен' : 'Лекция',
     location_label: 'А101',
     teacher_name: 'Тестовый преподаватель',
@@ -234,9 +234,10 @@ export function lesson(
   }
 }
 
-const { version } = JSON.parse(
+const { version }: { version: string } = JSON.parse(
   readFileSync(new URL('../../package.json', import.meta.url), 'utf8'),
 )
+export const currentVersion = version
 const [major = 0, minor = 0, patch = 0] = version.split('.').map(Number)
 export const nextVersion = [major, minor, patch + 1].join('.')
 export const mockRelease = {

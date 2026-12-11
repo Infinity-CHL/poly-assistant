@@ -19,6 +19,7 @@ export default defineConfig({
     '**/localization.spec.ts',
     '**/release-candidate.spec.ts',
     '**/route-loading.spec.ts',
+    '**/smart-day.spec.ts',
     '**/assistant.spec.ts',
     '**/application-reliability.spec.ts',
     '**/pwa.spec.ts',

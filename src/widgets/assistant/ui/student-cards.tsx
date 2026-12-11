@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
+import { routes } from '@/shared/config/routes'
 import type { AssistantMetadata } from '@/shared/lib/assistant-response'
 import { isScheduleHref, scheduleHref } from '@/shared/lib/schedule-link'
 import { isTaskViewHref } from '@/shared/lib/task-view-link'
@@ -8,6 +9,7 @@ import { Icon } from '@/shared/ui/icon'
 
 export function StudentCards({ metadata }: { metadata: AssistantMetadata }) {
   const { t } = useTranslation()
+  const { t: studyT } = useTranslation('smartDay')
   const blocks = metadata.blocks.filter(
     ({ type }) =>
       type === 'schedule' ||
@@ -80,6 +82,7 @@ export function StudentCards({ metadata }: { metadata: AssistantMetadata }) {
             </div>
           )}
           {block.href && (isScheduleHref(block.href) ||
+            block.href === routes.semester ||
             block.href === '/profile' ||
             (block.type === 'tasks' && isTaskViewHref(block.href)) ||
             block.href === '/navigation') && (
@@ -89,6 +92,8 @@ export function StudentCards({ metadata }: { metadata: AssistantMetadata }) {
             >
               {block.href === '/profile'
                 ? t('openProfile')
+                : block.href === routes.semester
+                  ? studyT('semester')
                 : isTaskViewHref(block.href)
                   ? t('openStudyPlan')
                   : block.href === '/navigation'

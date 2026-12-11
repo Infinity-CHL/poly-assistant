@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next'
-import { useSearchParams } from 'react-router'
+import { useLocation, useNavigate, useSearchParams } from 'react-router'
 import { isDocumentExpiryTask, parseDocumentExpiryTask } from '@/shared/lib/document-expiry-task'
 import { readTaskView } from '@/shared/lib/task-view-link'
 import { readInternationalTaskTemplate } from '@/shared/lib/international-task-template'
@@ -31,6 +31,7 @@ import { moscowDay } from '@/shared/lib/student-date'
 import { validTimestamp } from '@/shared/lib/data-validation'
 import {
   parseTaskEditor,
+  readTaskTitle,
   taskTitleLimit,
   taskDescriptionLimit,
 } from '@/shared/lib/task-values'
@@ -292,6 +293,9 @@ export default function TasksPage() {
   const cache = useQueryClient()
   const query = useQuery({ ...tasksQuery(owner), enabled: Boolean(owner) })
   const [params, setParams] = useSearchParams()
+  const { state, pathname, search } = useLocation()
+  const navigate = useNavigate()
+  const prepTitle = owner && state?.studyOwner === owner ? readTaskTitle(state.prepTaskTitle) : null
   const view = readTaskView(params.get('view'))
   const [customFilters, setCustomFilters] = useState(defaultStudyPlanFilters)
   const filters = view ? filtersForTaskView(view) : customFilters
@@ -311,9 +315,10 @@ export default function TasksPage() {
   }
   const template = readInternationalTaskTemplate(params.get('template'))
   const [editor, setEditor] = useState<StudentTask | 'new' | null>(null)
-  const edit = editor ?? (template ? 'new' : null)
+  const edit = editor ?? (template || prepTitle ? 'new' : null)
   function setEdit(next: StudentTask | 'new' | null) {
     setEditor(next)
+    if (prepTitle) void navigate(pathname + search, { replace: true, state: null })
     if (params.has('template')) setParams((current) => {
       const updated = new URLSearchParams(current)
       updated.delete('template')
@@ -425,9 +430,9 @@ export default function TasksPage() {
       )}
       {edit && (
         <TaskEditor
-          key={edit === 'new' ? template ?? 'new' : edit.id}
+          key={edit === 'new' ? template ?? prepTitle ?? 'new' : edit.id}
           task={edit === 'new' ? undefined : edit}
-          initialTitle={edit === 'new' && template && template !== 'document-expiry' ? international[language][`${template}Task`] : undefined}
+          initialTitle={edit === 'new' ? (template && template !== 'document-expiry' ? international[language][`${template}Task`] : prepTitle ?? undefined) : undefined}
           documentExpiry={edit === 'new' ? template === 'document-expiry' : isDocumentExpiryTask(edit)}
           owner={owner}
           selection={selection}

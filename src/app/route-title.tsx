@@ -26,13 +26,15 @@ export function RouteTitle() {
   const { t } = useTranslation('common')
   const { t: authT } = useTranslation('auth')
   const { t: internationalT } = useTranslation('international')
+  const { t: studyT } = useTranslation('smartDay')
   const path = pathname.replace(/\/+$/, '') || '/'
   const authKey = authTitles[path as keyof typeof authTitles]
   const commonKey = commonTitles[path]
   const hub = matchPath(routes.international + '/:category', path)
     ?? matchPath(routes.internationalApp + '/:category', path)
   const category = readInternationalCategory(hub?.params.category)
-  const title = category ? internationalT(category) : authKey ? authT(authKey) : commonKey ? t(commonKey)
+  const title = path === routes.semester ? studyT('semester')
+    : category ? internationalT(category) : authKey ? authT(authKey) : commonKey ? t(commonKey)
     : path.startsWith(routes.assistant + '/') ? t('assistantTitle') : t('notFound')
   useEffect(() => {
     document.title = title + ' · ' + brand.displayName
