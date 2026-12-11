@@ -3,6 +3,8 @@ import { test } from 'node:test'
 import { detectLanguage, intlLocales } from '../../src/shared/i18n/language.ts'
 import { normalizeProfileName } from '../../src/shared/lib/profile-name.ts'
 import { common } from '../../src/shared/i18n/common.ts'
+import { international } from '../../src/shared/i18n/international.ts'
+import { internationalTaskTemplates, readInternationalTaskTemplate } from '../../src/shared/lib/international-task-template.ts'
 import { moscowDateLabel, greetStudent } from '../../src/shared/lib/student-date.ts'
 import { queryErrorMessage } from '../../src/shared/api/query-errors.ts'
 
@@ -33,4 +35,20 @@ test('English date labels still use Moscow day and time', () => {
   assert.equal(greetStudent(now), 'Доброй ночи')
   assert.match(queryErrorMessage({ status: 403 }, 'fallback', false, 'en'), /Access denied/)
   assert.match(queryErrorMessage({ status: 503 }, 'fallback', true, 'en'), /last loaded data/)
+})
+
+
+test('international task templates are whitelisted, bilingual and only contain task titles', () => {
+  assert.deepEqual(Object.keys(international.ru).sort(), Object.keys(international.en).sort())
+  assert.equal(internationalTaskTemplates.length, 4)
+  for (const template of internationalTaskTemplates) {
+    assert.equal(readInternationalTaskTemplate(template), template)
+    for (const language of ['ru', 'en'] as const) {
+      assert(international[language][`${template}Task`].length > 0)
+      assert(international[language][`${template}Task`].length <= 240)
+    }
+  }
+  for (const value of [null, '', 'Registration', 'other', 'registration&owner=123', 'https://other.example']) {
+    assert.equal(readInternationalTaskTemplate(value), undefined)
+  }
 })

@@ -1,6 +1,9 @@
 import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router'
-import { readTaskView, type TaskView } from '@/shared/lib/task-view-link'
+import { readTaskView } from '@/shared/lib/task-view-link'
+import { readInternationalTaskTemplate } from '@/shared/lib/international-task-template'
+import { international } from '@/shared/i18n/international'
+import { AdaptivePanel } from '@/shared/ui/adaptive-panel'
 import { useLanguage } from '@/shared/i18n'
 import { useBlockAppUpdate } from '@/shared/lib/update-safety'
 import { useId, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
@@ -64,6 +67,7 @@ type Action =
 
 function TaskEditor({
   task,
+  initialTitle,
   owner,
   selection,
   today,
@@ -73,6 +77,7 @@ function TaskEditor({
   save,
 }: {
   task?: StudentTask
+  initialTitle?: string
   owner: string
   selection?: ScheduleSelection
   today: string
@@ -97,8 +102,12 @@ function TaskEditor({
   const [dueDate, setDueDate] = useState(initialDue.slice(0, 10))
   const name = useRef<HTMLInputElement>(null)
   useLayoutEffect(() => {
-    name.current?.focus({ preventScroll: true })
-    name.current?.scrollIntoView({ block: 'nearest' })
+    // The edit action may come from a modal; focus after it closes.
+    const frame = requestAnimationFrame(() => {
+      name.current?.focus({ preventScroll: true })
+      name.current?.scrollIntoView({ block: 'nearest' })
+    })
+    return () => cancelAnimationFrame(frame)
   }, [])
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -141,7 +150,7 @@ function TaskEditor({
               required
               {...fieldState('title')}
               maxLength={taskTitleLimit * 2}
-              defaultValue={task?.title}
+              defaultValue={task?.title ?? initialTitle}
             />
           </label>
           <label className="grid gap-1">
@@ -279,24 +288,31 @@ export default function TasksPage() {
   const view = readTaskView(params.get('view'))
   const [customFilters, setCustomFilters] = useState(defaultStudyPlanFilters)
   const filters = view ? filtersForTaskView(view) : customFilters
-  function selectView(next?: TaskView) {
-    setCustomFilters(defaultStudyPlanFilters)
-    setParams((current) => {
+  function setFilters(next: StudyPlanFilters) {
+    setCustomFilters(next)
+    const preset = next.priority === 'all' && !next.search
+      ? next.deadline === 'all'
+        ? readTaskView(next.status)
+        : next.status === 'active' ? readTaskView(next.deadline) : undefined
+      : undefined
+    if (params.get('view') !== (preset ?? null)) setParams((current) => {
       const updated = new URLSearchParams(current)
-      if (next) updated.set('view', next)
+      if (preset) updated.set('view', preset)
       else updated.delete('view')
       return updated
     }, { replace: true })
   }
-  function setFilters(next: StudyPlanFilters) {
-    setCustomFilters(next)
-    if (params.has('view')) setParams((current) => {
+  const template = readInternationalTaskTemplate(params.get('template'))
+  const [editor, setEditor] = useState<StudentTask | 'new' | null>(null)
+  const edit = editor ?? (template ? 'new' : null)
+  function setEdit(next: StudentTask | 'new' | null) {
+    setEditor(next)
+    if (params.has('template')) setParams((current) => {
       const updated = new URLSearchParams(current)
-      updated.delete('view')
+      updated.delete('template')
       return updated
     }, { replace: true })
   }
-  const [edit, setEdit] = useState<StudentTask | 'new' | null>(null)
   const [remove, setRemove] = useState<StudentTask | null>(null)
   const now = useMinuteClock()
   const mutationLock = useRef(false)
@@ -350,7 +366,7 @@ export default function TasksPage() {
       setCheckingCreate(false)
     }
   }
-  const { counts, deadlines, groups } = makeStudyPlan(tasks ?? [], filters, now)
+  const { counts, groups } = makeStudyPlan(tasks ?? [], filters, now)
   const filtered =
     filters.status !== 'all' ||
     filters.deadline !== 'all' ||
@@ -402,8 +418,9 @@ export default function TasksPage() {
       )}
       {edit && (
         <TaskEditor
-          key={edit === 'new' ? 'new' : edit.id}
+          key={edit === 'new' ? template ?? 'new' : edit.id}
           task={edit === 'new' ? undefined : edit}
+          initialTitle={edit === 'new' && template ? international[language][`${template}Task`] : undefined}
           owner={owner}
           selection={selection}
           today={moscowDay(new Date(now))}
@@ -422,17 +439,17 @@ export default function TasksPage() {
       {query.isPending ? (
         <SkeletonStatus
           label={t('taskLoadingSummary')}
-          className="mb-3 grid max-w-3xl grid-cols-3 gap-2"
+          className="mb-4 grid max-w-3xl grid-cols-3 gap-2"
         >
           {[0, 1, 2].map((index) => (
-            <Skeleton className="h-12" key={index} />
+            <Skeleton className="h-20 rounded-xl" key={index} />
           ))}
         </SkeletonStatus>
       ) : (
         tasks && (
           <dl
             aria-label={t('taskSummary')}
-            className="mb-3 grid max-w-3xl grid-cols-3 gap-1 rounded-lg border border-border bg-surface px-2 py-1.5 sm:px-3"
+            className="mb-4 grid max-w-3xl grid-cols-3 gap-2"
           >
             {(
               [
@@ -441,13 +458,13 @@ export default function TasksPage() {
                 [t('taskCountDone'), counts.completed],
               ] as const
             ).map(([label, count]) => (
-              <div key={label} className="min-w-0 rounded-md px-1">
+              <div key={label} className="flex min-w-0 flex-col-reverse gap-1 rounded-xl border border-border bg-surface p-2.5 sm:p-4">
                 <dt className="text-xs text-muted-foreground wrap-anywhere">
                   {label}
                 </dt>
                 <dd
                   className={
-                    'text-base font-semibold tabular-nums ' +
+                    'text-xl font-semibold tabular-nums ' +
                     (label === t('taskCountOverdue') && count ? 'text-destructive' : '')
                   }
                 >
@@ -458,28 +475,21 @@ export default function TasksPage() {
           </dl>
         )
       )}
-      {tasks && (
-        <div role="group" aria-label={t('taskQuickViews')} className="mb-3 flex max-w-3xl flex-wrap gap-1">
-          {([
-            [undefined, 'taskAll', tasks.length],
-            ['active', 'taskCountActive', counts.active],
-            ['soon', 'taskDueSoon', deadlines.soon],
-            ['overdue', 'taskGroupOverdue', counts.overdue],
-            ['undated', 'taskUndated', deadlines.undated],
-            ['completed', 'taskGroupDone', counts.completed],
-          ] as const).map(([preset, label, count]) => {
-            const selected = filtersForTaskView(preset)
-            const pressed = filters.status === selected.status && filters.deadline === selected.deadline &&
-              filters.priority === 'all' && !filters.search.trim()
-            return (
-              <Button key={label} variant={pressed ? 'secondary' : 'outline'}
-                aria-pressed={pressed} onClick={() => selectView(preset)}>
-                {t(label)} <span className="tabular-nums">{count}</span>
-              </Button>
-            )
-          })}
-        </div>
-      )}
+      <div role="group" aria-label={t('taskQuickViews')}
+        className="mb-3 grid max-w-3xl grid-cols-3 gap-1 rounded-xl bg-muted p-1">
+        {([
+          ['active', 'taskCountActive'],
+          ['completed', 'taskGroupDone'],
+          ['all', 'taskAll'],
+        ] as const).map(([status, label]) => (
+          <Button key={status} appearance="content" aria-pressed={filters.status === status}
+            className={'min-h-11 min-w-0 rounded-lg px-1 py-2 text-center text-xs font-semibold wrap-anywhere sm:text-sm ' +
+              (filters.status === status ? 'bg-surface text-accent-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground')}
+            onClick={() => setFilters({ ...filters, status, deadline: 'all' })}>
+            {t(label)}
+          </Button>
+        ))}
+      </div>
       <TaskFilters value={filters} onChange={setFilters} />
       {query.isPending && (
         <SkeletonStatus
@@ -537,9 +547,9 @@ export default function TasksPage() {
             <section key={group.id} aria-labelledby={'task-group-' + group.id}>
               <h2
                 id={'task-group-' + group.id}
-                className="mb-2 text-h3 font-semibold"
+                className={'mb-2 text-sm font-semibold ' + (group.id === 'overdue' ? 'text-destructive' : 'text-foreground')}
               >
-                {t(groupKeys[group.id])}
+                {t(groupKeys[group.id])} <span className="ml-1 font-normal text-muted-foreground tabular-nums">{group.tasks.length}</span>
               </h2>
               <ul className="grid gap-2">
                 {group.tasks.map((task) => (
@@ -597,74 +607,41 @@ function TaskCard({
   const { locale } = useLanguage()
   const dateDisplay = new Intl.DateTimeFormat(locale, { timeZone: 'Europe/Moscow', dateStyle: 'medium', timeStyle: 'short' })
   const completed = task.status === 'completed'
+  const anchor = useRef<HTMLButtonElement>(null)
+  const [menuOpen, setMenuOpen] = useState(false)
+  const menuId = useId()
   return (
-    <Card
-      className={
-        'grid gap-1 px-3 py-2 sm:p-3 ' +
-        (overdue ? 'border-destructive/45 border-s-4' : '')
-      }
-    >
-      <div className="flex min-w-0 items-start gap-1">
-        <div className="min-w-0 flex-1">
-          <h3 className="font-semibold leading-snug wrap-anywhere">
-            {task.title}
-          </h3>
-          {task.description && (
-            <p className="mt-1 text-sm whitespace-pre-wrap text-muted-foreground wrap-anywhere">
-              {task.description}
-            </p>
-          )}
-        </div>
-        <IconButton
-          variant="secondary"
-          aria-label={completed ? t('taskReopen') : t('taskComplete')}
-          disabled={busy}
-          onClick={onStatus}
-        >
-          <Icon name={completed ? 'history' : 'check'} />
-        </IconButton>
-      </div>
-      <div className="flex min-w-0 items-center gap-1">
-        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1 text-xs">
+    <Card className={'flex min-w-0 items-start gap-1.5 p-2.5 sm:gap-3 sm:p-4 ' + (overdue ? 'border-destructive/45 border-s-4' : '')}>
+      <IconButton
+        aria-label={completed ? t('taskReopen') : t('taskComplete')}
+        disabled={busy}
+        className={completed ? 'text-success' : overdue ? 'text-destructive' : 'text-accent-foreground'}
+        onClick={onStatus}>
+        {completed ? <Icon name="check" className="size-6" /> : <span aria-hidden="true" className="size-5 rounded-full border-2 border-current" />}
+      </IconButton>
+      <div className="grid min-w-0 flex-1 gap-2 py-2">
+        <h3 className={'font-semibold leading-snug wrap-anywhere ' + (completed ? 'text-muted-foreground line-through' : '')}>{task.title}</h3>
+        {task.description && <p className="text-sm whitespace-pre-wrap text-muted-foreground wrap-anywhere">{task.description}</p>}
+        <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-xs">
           {task.due_at && Number.isFinite(Date.parse(task.due_at)) ? (
-            <time
-              dateTime={task.due_at}
-              className={
-                overdue
-                  ? 'font-semibold text-destructive tabular-nums'
-                  : 'tabular-nums'
-              }
-            >
-              {dateDisplay.format(new Date(task.due_at))} {t('taskMoscow')}
+            <time dateTime={task.due_at} className={'inline-flex min-w-0 max-w-full items-center gap-1 tabular-nums wrap-anywhere ' + (overdue ? 'font-semibold text-destructive' : 'text-muted-foreground')}>
+              <Icon name="history" className="size-4" /> {dateDisplay.format(new Date(task.due_at))} {t('taskMoscow')}
             </time>
-          ) : (
-            <span className="text-muted-foreground">{t('taskUndated')}</span>
-          )}
-          <Badge tone={task.priority === 'high' ? 'warning' : 'neutral'}>
-            {t(priorityKeys[task.priority as TaskPriority] ?? priorityKeys.normal)}{' '}{t('taskPrioritySuffix')}
-          </Badge>
-          <Badge
-            tone={completed ? 'success' : overdue ? 'destructive' : 'neutral'}
-          >
-            {completed ? t('taskCompleted') : overdue ? t('taskOverdue') : t('taskActive')}
-          </Badge>
+          ) : <span className="text-muted-foreground">{t('taskUndated')}</span>}
+          {task.priority !== 'normal' && <Badge tone={task.priority === 'high' ? 'warning' : 'neutral'}>{t(priorityKeys[task.priority as TaskPriority] ?? priorityKeys.normal)} {t('taskPrioritySuffix')}</Badge>}
         </div>
-        <IconButton
-          aria-label={t('taskEdit')}
-          disabled={busy}
-          onClick={onEdit}
-        >
-          <Icon name="pen" />
-        </IconButton>
-        <IconButton
-          aria-label={t('taskDelete')}
-          className="text-destructive"
-          disabled={busy}
-          onClick={onRemove}
-        >
-          <Icon name="trash" />
-        </IconButton>
       </div>
+      <IconButton ref={anchor} aria-label={t('taskActions')} aria-haspopup="dialog" aria-expanded={menuOpen} aria-controls={menuId} disabled={busy} onClick={() => setMenuOpen(true)}>
+        <Icon name="more" />
+      </IconButton>
+      <AdaptivePanel id={menuId} open={menuOpen} onClose={() => setMenuOpen(false)} title={t('taskActions')} anchor={anchor}>
+        {menuOpen && (
+          <div className="grid gap-2">
+            <Button variant="outline" disabled={busy} onClick={() => { setMenuOpen(false); onEdit() }}><Icon name="pen" /> {t('taskEdit')}</Button>
+            <Button variant="ghost" className="text-destructive" disabled={busy} onClick={() => { setMenuOpen(false); onRemove() }}><Icon name="trash" /> {t('taskDelete')}</Button>
+          </div>
+        )}
+      </AdaptivePanel>
     </Card>
   )
 }
