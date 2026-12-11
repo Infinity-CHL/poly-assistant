@@ -8,7 +8,10 @@ import {
 } from '@/entities/release'
 import { Button } from '@/shared/ui/button'
 import { Badge, Card } from '@/shared/ui/surfaces'
-import { releaseNoteKinds } from '@/shared/lib/release-version'
+import {
+  releaseDisplayName,
+  releaseNoteKinds,
+} from '@/shared/lib/release-version'
 
 const labels = {
   features: 'releaseFeatures',
@@ -60,7 +63,8 @@ export function ReleaseHistory() {
             <details className="motion-disclosure rounded-lg border border-border p-3">
               <summary className="cursor-pointer wrap-anywhere">
                 <strong>
-                  {release.title} · {release.version}
+                  {releaseDisplayName(release.title, release.version, release.beta)}
+                  {' · '}{release.version}
                 </strong>{' '}
                 {release.beta && <Badge tone="brand">Beta</Badge>}
                 {release.published_at && (

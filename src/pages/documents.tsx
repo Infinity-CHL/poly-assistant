@@ -1,3 +1,4 @@
+import { calendarDateLabel } from '@/shared/lib/student-date'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { common } from '@/shared/i18n/common'
@@ -206,7 +207,7 @@ export default function DocumentsPage() {
                       <p className="text-muted-foreground tabular-nums">
                         {t('knowledgeVerified')}{' '}
                         <time dateTime={item.verified_on}>
-                          {item.verified_on.split('-').reverse().join('.')}
+                          {calendarDateLabel(item.verified_on, language)}
                         </time>
                       </p>
                     )}

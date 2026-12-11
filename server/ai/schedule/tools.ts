@@ -1,3 +1,4 @@
+import { lessonLocationLabel, lessonTypeLabel } from '../../../src/shared/lib/schedule-language.ts'
 import type {
   AssistantBlock,
   AssistantMetadata,
@@ -247,8 +248,8 @@ export async function runScheduleTool(
       ' · ' +
       entry.row.subject_name,
     detail: [
-      entry.row.lesson_type,
-      entry.row.location_label,
+      lessonTypeLabel(entry.row.lesson_type, language),
+      lessonLocationLabel(entry.row.location_label, language),
       entry.row.teacher_name,
       entry.row.audience === 'unknown' && !hasSubgroupLabel(entry.row)
         ? (language === 'en' ? "The source does not specify a subgroup" : 'Подгруппа в источнике не указана')
@@ -351,12 +352,12 @@ export async function runScheduleTool(
           : (language === 'en' ? "The schedule does not name a teacher" : 'Преподаватель в расписании не указан')
         : selection.detail === 'location'
           ? row.location_label
-            ? (language === 'en' ? "Location — " : 'Место занятия — ') + row.location_label
+            ? (language === 'en' ? "Location — " : 'Место занятия — ') + lessonLocationLabel(row.location_label, language)
             : (language === 'en' ? "The schedule does not specify a location" : 'Место занятия в расписании не указано')
           : dateLabel.format(referenced.start) +
             ', ' +
             timing(referenced) +
-            (row.location_label ? ' · ' + row.location_label : '')
+            (row.location_label ? ' · ' + lessonLocationLabel(row.location_label, language) : '')
     text = row.subject_name + ' · ' + detail + '.'
   } else if (lessons.length) {
     const first = lessons[0]
@@ -371,7 +372,7 @@ export async function runScheduleTool(
           dateLabel.format(first.start) +
           (language === 'en' ? " at " : ' в ') +
           time.format(first.start) +
-          (first.row.location_label ? ' · ' + first.row.location_label : '') +
+          (first.row.location_label ? ' · ' + lessonLocationLabel(first.row.location_label, language) : '') +
           '.'
         : (language === 'en' ? "The saved schedule for " : 'В сохранённом расписании на ') +
           when +
@@ -388,7 +389,7 @@ export async function runScheduleTool(
         : name === 'get_exam_schedule'
           ? (language === 'en' ? "The available schedule has no " : 'В покрытой части расписания ') +
             (args.firstExam ? (language === 'en' ? "exams" : 'экзаменов') : (language === 'en' ? "exam session events" : 'событий сессии')) +
-            (language === 'en' ? " ." : ' нет.')
+            (language === 'en' ? "." : ' нет.')
           : missingDays.length
             ? (language === 'en' ? "The available part of the schedule lists no classes." : 'В покрытой части расписания занятий нет.')
             : (language === 'en' ? "The saved schedule for " : 'По сохранённому расписанию на ') + when + (language === 'en' ? " lists no classes." : ' занятий нет.')

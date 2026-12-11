@@ -24,24 +24,24 @@ import { SpeechSettings } from '@/widgets/speech-settings'
 
 const feedbackEmail = 'javohir.dev.19@gmail.com'
 const feedbackTopics = [
-  ['Сообщить об ошибке', 'Поли: сообщение об ошибке'],
-  ['Предложить идею', 'Поли: идея для приложения'],
-  ['Оставить отзыв', 'Поли: отзыв'],
-  ['Рекламное сотрудничество', 'Поли: рекламное сотрудничество'],
-  ['Коммерческие предложения', 'Поли: коммерческое предложение'],
+  'feedbackBug',
+  'feedbackIdea',
+  'feedbackReview',
+  'feedbackAds',
+  'feedbackBusiness',
 ] as const
 
 const team = [
-  ['Миржалилов Жавохир', 'Архитектура и разработка SPA'],
-  ['Максим Василенко', 'Документация'],
-  ['Михаил Малов', 'API'],
-  ['Егор Веретенников', 'Вёрстка'],
-  ['Захар Леонов', 'Сценарии ассистента'],
-  ['Григорий Корчашкин', 'База данных'],
-  ['Субурова Эрика', 'UX/UI'],
-  ['Романосов Александр', 'База знаний'],
-  ['Мирный Андрей', 'Supabase'],
-]
+  ['Миржалилов Жавохир', 'settingsRoleArchitecture'],
+  ['Максим Василенко', 'settingsRoleDocs'],
+  ['Михаил Малов', null, 'API'],
+  ['Егор Веретенников', 'settingsRoleLayout'],
+  ['Захар Леонов', 'settingsRoleAssistant'],
+  ['Григорий Корчашкин', 'settingsRoleDatabase'],
+  ['Субурова Эрика', null, 'UX/UI'],
+  ['Романосов Александр', 'settingsRoleKnowledge'],
+  ['Мирный Андрей', null, 'Supabase'],
+] as const
 
 function FeedbackSection() {
   const { t } = useTranslation()
@@ -62,18 +62,18 @@ function FeedbackSection() {
   return (
     <div className="space-y-3">
       <ul className="grid gap-x-4 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
-        {feedbackTopics.map(([label, subject]) => (
+        {feedbackTopics.map((label) => (
           <li key={label}>
             <a
               href={
                 'mailto:' +
                 feedbackEmail +
                 '?subject=' +
-                encodeURIComponent(subject)
+                encodeURIComponent(brand.displayName + ': ' + t(label))
               }
               className="inline-flex min-h-11 items-center font-medium text-accent-foreground underline underline-offset-4"
             >
-              {label}
+              {t(label)}
             </a>
           </li>
         ))}
@@ -191,35 +191,15 @@ export default function SettingsPage() {
       privacy: (
         <Card>
           <div className="space-y-2 pb-3 text-muted-foreground">
-            <p>
-              Аккаунт, профиль, личные задачи и история диалогов хранятся в
-              Supabase. История доступна в твоём аккаунте. Диалоги можно удалять
-              из истории чата.
-            </p>
-            <p>
-              Для ответа сервер Поли передаёт GigaChat текст вопроса и
-              ограниченный контекст. Голосовой ввод использует распознавание
-              речи браузера, который может обращаться к своему сервису. Поли не
-              записывает аудиофайлы и не отправляет звук в GigaChat или
-              Supabase.
-            </p>
+            <p>{t('settingsPrivacyData')}</p>
+            <p>{t('settingsPrivacyVoice')}</p>
             {import.meta.env.VITE_PRODUCT_MEASUREMENT_ENABLED === 'true' && (
-              <p>
-                Статистика учитывает открытые разделы и длительность запросов
-                чата в обобщённом виде. Содержимое сообщений в неё не входит.
-              </p>
+              <p>{t('settingsPrivacyMetrics')}</p>
             )}
             {import.meta.env.VITE_PRODUCT_FEEDBACK_ENABLED === 'true' && (
-              <p>
-                Отправленный отзыв видит команда проекта. Комментарий и оценка
-                не публикуются автоматически.
-              </p>
+              <p>{t('settingsPrivacyFeedback')}</p>
             )}
-            <p>
-              Озвучивание использует выбранный локальный русский голос
-              устройства. Параметры оформления, воспроизведения и кнопок
-              хранятся в этом браузере. Это справка о работе приложения.
-            </p>
+            <p>{t('settingsPrivacyPreferences')}</p>
           </div>
         </Card>
       ),
@@ -257,17 +237,13 @@ export default function SettingsPage() {
               {t('runningBuild', { version })}
             </p>
             <p>{t('settingsBetaNotice')}</p>
-            <p>
-              Учебный проект Московского Политеха. Поли помогает студентам
-              следить за расписанием и задачами, находить корпуса и получать
-              справочную информацию.
-            </p>
+            <p>{t('settingsAboutDescription')}</p>
             <div className="flex flex-wrap gap-x-4">
               <a
                 href="https://github.com/Infinity-CHL/poly-assistant"
                 className="inline-flex min-h-11 items-center gap-1 font-medium text-accent-foreground underline underline-offset-4"
               >
-                Репозиторий на GitHub{' '}
+                {t('settingsRepository')}{' '}
                 <Icon name="external" className="size-4" />
               </a>
               <a
@@ -279,10 +255,10 @@ export default function SettingsPage() {
             </div>
             <h3 className="font-semibold text-foreground">{t('settingsTeam')}</h3>
             <dl className="grid gap-2 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
-              {team.map(([name, role]) => (
+              {team.map(([name, role, technical]) => (
                 <div key={name}>
                   <dt className="font-medium text-foreground">{name}</dt>
-                  <dd>{role}</dd>
+                  <dd>{role ? t(role) : technical}</dd>
                 </div>
               ))}
             </dl>

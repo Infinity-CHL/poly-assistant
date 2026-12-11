@@ -1,14 +1,19 @@
+import { useTranslation } from 'react-i18next'
 import { useState } from 'react'
 import { useMutation } from '@tanstack/react-query'
 import {
   feedbackCategories,
+  FeedbackSubmissionError,
   submitFeedback,
   type FeedbackCategory,
 } from '@/entities/feedback'
 import { Button } from '@/shared/ui/button'
 import { Textarea } from '@/shared/ui/fields'
 
+const labels = { rating: 'feedbackCategoryRating', bug: 'feedbackCategoryBug', idea: 'feedbackCategoryIdea', schedule: 'feedbackCategorySchedule', assistant: 'feedbackCategoryAssistant' } as const
+
 export function ProductFeedbackForm() {
+  const { t } = useTranslation()
   const [expanded, setExpanded] = useState(false)
   const [category, setCategory] = useState<FeedbackCategory>('rating')
   const [rating, setRating] = useState<number | null>(null)
@@ -37,7 +42,7 @@ export function ProductFeedbackForm() {
   if (!expanded)
     return (
       <div className="space-y-2 border-b border-border pb-3">
-        {sent && <p role="status">Спасибо, отзыв отправлен.</p>}
+        {sent && <p role="status">{t('feedbackSent')}</p>}
         <Button
           variant="secondary"
           onClick={() => {
@@ -45,14 +50,14 @@ export function ProductFeedbackForm() {
             setSent(false)
           }}
         >
-          Оставить отзыв в приложении
+          {t('feedbackOpenForm')}
         </Button>
       </div>
     )
   return (
     <form
       className="space-y-3 border-b border-border pb-3"
-      aria-label="Отзыв"
+      aria-label={t('feedbackForm')}
       onSubmit={(event) => {
         event.preventDefault()
         if (!valid || submit.isPending) return
@@ -62,7 +67,7 @@ export function ProductFeedbackForm() {
       }}
     >
       <fieldset disabled={submit.isPending} className="space-y-2">
-        <legend className="font-semibold">Тема отзыва</legend>
+        <legend className="font-semibold">{t('feedbackTopic')}</legend>
         <div className="flex flex-wrap gap-2">
           {(Object.keys(feedbackCategories) as FeedbackCategory[]).map(
             (value) => (
@@ -75,14 +80,14 @@ export function ProductFeedbackForm() {
                   setRequest(undefined)
                 }}
               >
-                {feedbackCategories[value]}
+                {t(labels[value])}
               </Button>
             ),
           )}
         </div>
       </fieldset>
       <fieldset disabled={submit.isPending} className="space-y-2">
-        <legend className="font-semibold">Оценка от 1 до 5</legend>
+        <legend className="font-semibold">{t('feedbackRating')}</legend>
         <div className="flex flex-wrap gap-2">
           {[1, 2, 3, 4, 5].map((score) => (
             <Button
@@ -100,7 +105,7 @@ export function ProductFeedbackForm() {
         </div>
       </fieldset>
       <label className="grid gap-1">
-        Комментарий
+        {t('feedbackComment')}
         <Textarea
           maxLength={1000}
           rows={3}
@@ -113,17 +118,16 @@ export function ProductFeedbackForm() {
         />
       </label>
       <p className="text-sm text-muted-foreground">
-        Не указывай пароли, коды и личные данные. Текст чата не прикрепляется
-        автоматически.
+        {t('feedbackPrivacy')}
       </p>
       {submit.isError && (
         <p role="alert" className="text-destructive">
-          {submit.error.message}
+          {t(submit.error instanceof FeedbackSubmissionError ? submit.error.key : 'feedbackFailed')}
         </p>
       )}
       <div className="flex flex-wrap gap-2">
         <Button type="submit" disabled={!valid} loading={submit.isPending}>
-          Отправить отзыв
+          {t('feedbackSend')}
         </Button>
         <Button
           variant="ghost"
@@ -133,7 +137,7 @@ export function ProductFeedbackForm() {
             submit.reset()
           }}
         >
-          Закрыть форму
+          {t('feedbackClose')}
         </Button>
       </div>
     </form>

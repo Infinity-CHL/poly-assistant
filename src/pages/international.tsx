@@ -1,94 +1,179 @@
-import { Link, useLocation } from 'react-router'
-import { LanguagePicker } from '@/shared/ui/language-picker'
-import { routes } from '@/shared/config/routes'
+import { Link, Navigate, useLocation, useParams } from 'react-router'
 import { useTranslation } from 'react-i18next'
-import { Icon, type IconName } from '@/shared/ui/icon'
+import { routes } from '@/shared/config/routes'
+import {
+  internationalCategories,
+  readInternationalCategory,
+  type InternationalCategory,
+} from '@/shared/lib/international-categories'
+import { readInternationalTaskTemplate } from '@/shared/lib/international-task-template'
+import { useLanguage } from '@/shared/i18n'
+import { internationalGuides } from '@/shared/lib/international-guides'
+import { InternationalDocuments } from '@/widgets/international-documents'
 import { ButtonLink } from '@/shared/ui/button'
+import { Icon, type IconName } from '@/shared/ui/icon'
+import { LanguagePicker } from '@/shared/ui/language-picker'
 import { Card } from '@/shared/ui/surfaces'
-import { internationalTaskTemplates } from '@/shared/lib/international-task-template'
 
-const university = 'https://mospolytech.ru/postupayushchim/inostrannim-abiturientam/'
-const handbook = 'https://freshmen.mospolytech.ru/'
-const housingApplication = 'https://mospolytech.ru/obschejitiya/poryadok-oformleniya-dokumentov/'
-const topics = [
-  { title: 'contacts', description: 'contactsDescription', href: university },
-  { title: 'handbook', description: 'adaptationDescription', href: handbook },
-] as const
-const topicIcons = { registration: 'documents', medical: 'check', documents: 'documents', housing: 'home' } satisfies Record<(typeof internationalTaskTemplates)[number], IconName>
+const icons = {
+  registration: 'navigation',
+  medical: 'documents',
+  insurance: 'check',
+  documents: 'documents',
+  housing: 'home',
+  adaptation: 'schedule',
+  contacts: 'feedback',
+} satisfies Record<InternationalCategory, IconName>
 
 export default function InternationalPage() {
   const { t } = useTranslation(['international', 'common'])
-  const embedded = useLocation().pathname.replace(/\/+$/, '') === routes.internationalApp
+  const { language, locale } = useLanguage()
+  const { pathname } = useLocation()
+  const { category: slug } = useParams()
+  const embedded =
+    pathname === routes.internationalApp ||
+    pathname.startsWith(routes.internationalApp + '/')
+  const base = embedded ? routes.internationalApp : routes.international
+  const category = readInternationalCategory(slug)
+  if (slug && !category) return <Navigate to={base} replace />
+
+  const template = category
+    ? readInternationalTaskTemplate(category)
+    : undefined
+  const guide = category ? internationalGuides[category] : undefined
+  const content = guide?.[language]
   const Container = embedded ? 'section' : 'main'
   return (
-    <Container className={embedded ? 'grid max-w-3xl gap-5' : 'mx-auto grid max-w-3xl gap-5 px-4 py-6'}>
+    <Container
+      className={
+        embedded
+          ? 'grid max-w-3xl gap-5'
+          : 'mx-auto grid max-w-3xl gap-5 px-4 py-6'
+      }
+    >
       {!embedded && (
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <Link className="inline-flex min-h-11 items-center gap-2 text-accent-foreground" to={routes.welcome}>
+          <ButtonLink variant="ghost" to={category ? base : routes.welcome}>
             <Icon name="left" /> {t('back', { ns: 'common' })}
-          </Link>
+          </ButtonLink>
           <LanguagePicker />
         </div>
       )}
+
       <div className="grid gap-2">
-        <h1 className="text-h1 font-semibold tracking-tight wrap-anywhere">{t('support', { ns: 'common' })}</h1>
-        <p className="text-muted-foreground">{t('intro')}</p>
+        <h1 className="text-h1 font-semibold tracking-tight wrap-anywhere">
+          {category ? t(category) : t('support', { ns: 'common' })}
+        </h1>
+        <p className="text-sm text-muted-foreground wrap-anywhere">
+          {category ? t(`${category}Description`) : t('intro')}
+        </p>
       </div>
-      {embedded && (
-        <section aria-labelledby="international-quick-links" className="grid gap-2">
-          <h2 id="international-quick-links" className="text-h3 font-semibold">{t('quickLinks')}</h2>
-          <div className="grid grid-cols-2 gap-2">
-            <ButtonLink variant="secondary" className="min-w-0 rounded-xl px-2" to={routes.assistant}>
-              <Icon name="newChat" /> {t('assistant', { ns: 'common' })}
+
+      <div className="flex flex-wrap gap-2">
+        <ButtonLink
+          variant="secondary"
+          to={routes.assistant + (category ? '?topic=' + category : '')}
+        >
+          <Icon name="newChat" /> {t('askPoly')}
+        </ButtonLink>
+        {embedded && (
+          <>
+            <ButtonLink variant="outline" to={routes.tasks}>
+              <Icon name="tasks" /> {t('studyPlan', { ns: 'common' })}
             </ButtonLink>
-            <ButtonLink variant="secondary" className="min-w-0 rounded-xl px-2" to={routes.documents}>
+            <ButtonLink variant="ghost" to={routes.documents}>
               <Icon name="documents" /> {t('documents', { ns: 'common' })}
             </ButtonLink>
-          </div>
-          <Card className="grid gap-2 p-3">
-            <h3 className="font-semibold">{t('studentChecklist')}</h3>
-            <p className="text-sm text-muted-foreground">{t('checklistHint')}</p>
-            <ButtonLink variant="outline" className="w-fit" to={routes.tasks}>
-              <Icon name="tasks" /> {t('taskMine', { ns: 'common' })}
-            </ButtonLink>
-          </Card>
-        </section>
-      )}
-      <section aria-labelledby="international-topics" className="grid gap-3">
-        <h2 id="international-topics" className="text-h3 font-semibold">{t('topics')}</h2>
-        <div className="grid gap-3 sm:grid-cols-2">
-          {internationalTaskTemplates.map((topic) => (
-            <Card key={topic} className="grid content-start gap-2 p-4">
-              <div className="flex min-w-0 items-center gap-2">
-                <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-accent text-accent-foreground"><Icon name={topicIcons[topic]} /></span>
-                <h3 className="min-w-0 font-semibold wrap-anywhere">{t(topic)}</h3>
-              </div>
-              <p className="text-sm text-muted-foreground">{t(`${topic}Description`)}</p>
-              <a className="inline-flex min-h-11 w-fit items-center gap-2 font-semibold text-accent-foreground underline text-sm"
-                href={topic === 'housing' ? housingApplication : university} target="_blank" rel="noopener noreferrer" aria-label={t('official') + ' · ' + t(topic)}>
-                {t('official')} <Icon name="external" />
-              </a>
-              {embedded && <ButtonLink variant="outline" className="w-full" to={routes.tasks + '?template=' + topic} aria-label={t('createReminder') + ' · ' + t(topic)}>
-                <Icon name="tasks" /> {t('createReminder')}
-              </ButtonLink>}
-            </Card>
-          ))}
-        </div>
-        <p className="rounded-lg border border-border bg-surface p-3 text-xs text-muted-foreground">{t('sourceNotice')}</p>
-      </section>
-      <section aria-labelledby="international-resources" className="grid gap-3">
-        <h2 id="international-resources" className="text-h3 font-semibold">{t('resources')}</h2>
-        {topics.map(({ title, description, href }) => (
-          <Card key={title} className="grid gap-2 p-4">
-            <h3 className="font-semibold">{t(title)}</h3>
-            <p className="text-sm text-muted-foreground">{t(description)}</p>
-            <a className="inline-flex min-h-11 w-fit items-center gap-2 font-semibold text-accent-foreground underline text-sm" href={href} target="_blank" rel="noopener noreferrer" aria-label={t('official') + ' · ' + t(title)}>
-              {t('official')} <Icon name="external" />
+          </>
+        )}
+      </div>
+
+      {category && guide && content ? (
+        <Card className="grid gap-3 p-4">
+          <p className="text-sm">{content.summary}</p>
+          <h2 className="text-h3 font-semibold">{t('guideChecklist')}</h2>
+          <ol className="grid list-decimal gap-2 pl-5 text-sm wrap-anywhere">
+            {content.steps.map((step) => (
+              <li key={step}>{step}</li>
+            ))}
+          </ol>
+          <div className="grid gap-1">
+            <a
+              className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-accent-foreground underline"
+              href={guide.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label={t('official') + ' · ' + content.source}
+            >
+              {content.source} <Icon name="external" />
             </a>
-          </Card>
-        ))}
-      </section>
-      <p className="text-sm text-muted-foreground">{t('universityLanguage')}</p>
+            <p className="text-xs text-muted-foreground">
+              {t('knowledgeVerified', { ns: 'common' })}{' '}
+              <time dateTime={guide.verifiedOn}>
+                {new Intl.DateTimeFormat(locale, {
+                  dateStyle: 'medium',
+                  timeZone: 'UTC',
+                }).format(new Date(guide.verifiedOn))}
+              </time>
+            </p>
+          </div>
+          <p className="text-sm text-muted-foreground">
+            {t('universityLanguage')}
+          </p>
+          {category !== 'adaptation' && category !== 'contacts' && (
+            <p className="text-sm text-muted-foreground">{t('sourceNotice')}</p>
+          )}
+          {embedded && template && (
+            <div className="grid justify-items-start gap-2 border-t border-border pt-3">
+              <p className="text-sm text-muted-foreground">
+                {t('checklistHint')}
+              </p>
+              <ButtonLink
+                variant="outline"
+                to={routes.tasks + '?template=' + template}
+                aria-label={t('createReminder') + ' · ' + t(category)}
+              >
+                <Icon name="tasks" /> {t('createReminder')}
+              </ButtonLink>
+              {category === 'documents' && (
+                <ButtonLink
+                  variant="ghost"
+                  to={routes.tasks + '?template=document-renewal'}
+                >
+                  {t('renewal')}
+                </ButtonLink>
+              )}
+            </div>
+          )}
+        </Card>
+      ) : (
+        <nav className="grid gap-2" aria-labelledby="international-topics">
+          <h2 id="international-topics" className="text-h3 font-semibold">
+            {t('topics')}
+          </h2>
+          <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            {internationalCategories.map((topic) => (
+              <li key={topic} className="min-w-0">
+                <Link
+                  to={base + '/' + topic}
+                  className="motion-item flex min-h-14 min-w-0 items-center gap-2 rounded-xl border border-border bg-surface px-3 py-2 hover:bg-muted active:bg-accent"
+                >
+                  <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-accent text-accent-foreground">
+                    <Icon name={icons[topic]} className="size-4" />
+                  </span>
+                  <span className="min-w-0 flex-1 text-sm font-semibold wrap-anywhere">
+                    {t(topic)}
+                  </span>
+                  <Icon name="right" className="size-4 text-muted-foreground" />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      )}
+      {embedded && (!category || category === 'documents') && (
+        <InternationalDocuments />
+      )}
     </Container>
   )
 }

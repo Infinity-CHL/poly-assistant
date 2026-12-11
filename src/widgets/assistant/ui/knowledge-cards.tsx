@@ -1,10 +1,13 @@
+import { calendarDateLabel } from '@/shared/lib/student-date'
+import { isInternationalGuideHref } from '@/shared/lib/international-categories'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import type { AssistantMetadata } from '@/shared/lib/assistant-response'
 import { Icon } from '@/shared/ui/icon'
 
 export function KnowledgeCards({ metadata }: { metadata: AssistantMetadata }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const language = i18n.resolvedLanguage === 'en' ? 'en' : 'ru'
   const documents = metadata.blocks.filter((block) => block.type === 'document')
   if (!documents.length && !metadata.sources.length) return null
   return (
@@ -23,16 +26,19 @@ export function KnowledgeCards({ metadata }: { metadata: AssistantMetadata }) {
               ))}
             </ol>
           )}
-          {block.href === '/documents' && (
+          {block.href && (block.href === '/documents' || isInternationalGuideHref(block.href)) && (
             <Link
               className="assistant-card-link mt-2 inline-block"
               to={block.href}
             >
-              {t('openKnowledge')}
+              {block.href === '/documents' ? t('openKnowledge') : t('support')}
             </Link>
           )}
         </details>
       ))}
+      {language === 'en' && documents.length > 0 && metadata.sources.length > 0 && (
+        <p className="text-xs text-muted-foreground">{t('originalRussianSource')}</p>
+      )}
       {!!metadata.sources.length && (
         <ul
           aria-label={t('officialSources')}
@@ -53,7 +59,7 @@ export function KnowledgeCards({ metadata }: { metadata: AssistantMetadata }) {
                   <span className="block">
                     {t('knowledgeVerified')}{' '}
                     <time dateTime={source.verifiedOn}>
-                      {source.verifiedOn.split('-').reverse().join('.')}
+                      {calendarDateLabel(source.verifiedOn, language)}
                     </time>
                   </span>
                 </>

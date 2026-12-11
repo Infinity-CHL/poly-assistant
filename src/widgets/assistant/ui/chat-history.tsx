@@ -45,6 +45,7 @@ export function ChatHistory({
   close?: () => void
 }) {
   const { t: releaseT } = useTranslation('releaseUi')
+  const { t } = useTranslation()
   const { history, chatId, switchChat, rename, remove, waiting } =
     useAssistantChat()
   const id = useId()
@@ -255,7 +256,7 @@ export function ChatHistory({
               </label>
             ) : (
               <p className="text-sm wrap-anywhere">
-                «{action.title}» и все его сообщения будут удалены.
+                {t('chatDeleteNotice', { title: action.title })}
               </p>
             )}
             {error && (

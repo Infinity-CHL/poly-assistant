@@ -53,6 +53,14 @@ function followText(query: string) {
     case 'how do i get there': return 'как туда добраться'
     case 'tell me more': return 'подробнее'
     case 'how do i get it': return 'как ее получить'
+    case 'the urgent ones':
+    case 'which ones are urgent': return 'самые срочные'
+    case 'what is already overdue':
+    case 'which ones are overdue': return 'что уже просрочено'
+    case 'the ones without a deadline': return 'без срока'
+    case 'what is its deadline':
+    case 'when is it due': return 'какой у нее срок'
+    case 'when do i have free time': return 'свободное время'
     default: return text
   }
 }

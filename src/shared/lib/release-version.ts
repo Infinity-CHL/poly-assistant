@@ -12,6 +12,18 @@ export function compareReleaseVersions(a: string, b: string) {
   )
 }
 
+// GitHub Release uses a full title, while the history already shows version and Beta.
+export function releaseDisplayName(
+  title: string,
+  version: string,
+  beta: boolean,
+) {
+  const prefix = 'v' + version + (beta ? ' Beta' : '') + ' — '
+  return title.startsWith(prefix) && title.slice(prefix.length).trim()
+    ? title.slice(prefix.length)
+    : title
+}
+
 export const releaseNoteKinds = ['features', 'improvements', 'fixes'] as const
 export type ReleaseNotes = Record<(typeof releaseNoteKinds)[number], string[]>
 

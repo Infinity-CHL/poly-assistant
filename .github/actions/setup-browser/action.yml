@@ -1,0 +1,33 @@
+name: Set up Playwright browser
+description: Install locked npm dependencies and the selected browser with system dependencies
+inputs:
+  browser:
+    description: Playwright browser name
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      with:
+        node-version: '24.16.0'
+        cache: npm
+    - run: npm ci
+      shell: bash
+    - name: Install browser and system dependencies
+      shell: bash
+      env:
+        BROWSER: ${{ inputs.browser }}
+      run: |
+        # Bypass the slow regional EC2 Ubuntu mirrors on ephemeral CI runners.
+        sudo sed -i -E 's#https?://[[:alnum:]-]+\.ec2\.archive\.ubuntu\.com/ubuntu/?#https://archive.ubuntu.com/ubuntu/#g' /etc/apt/apt-mirrors.txt
+        printf '%s\n' 'Acquire::http::Timeout "15";' 'Acquire::https::Timeout "15";' 'Acquire::Retries "1";' | sudo tee /etc/apt/apt.conf.d/99-poly-ci-network >/dev/null
+        for attempt in 1 2; do
+          if npx playwright install --with-deps "$BROWSER"; then
+            exit 0
+          fi
+          if [ "$attempt" -eq 1 ]; then
+            echo "::warning::Browser installation failed; retrying in 15 seconds"
+            sleep 15
+          fi
+        done
+        exit 1

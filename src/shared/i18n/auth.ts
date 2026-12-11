@@ -1,5 +1,7 @@
 export const auth = {
   ru: {
+    codeDelivery: 'Если код можно отправить, он придёт на {{email}}. Введите шестизначный код из письма.',
+    codeCountdown: 'Новый код через {{count}} с',
     loginTitle: 'Вход',
     registerTitle: 'Регистрация',
     forgotTitle: 'Восстановление доступа',
@@ -81,6 +83,8 @@ export const auth = {
     groupNumbers: 'Номера групп',
   },
   en: {
+    codeDelivery: 'If a code can be sent, it will arrive at {{email}}. Enter the six-digit code from the email.',
+    codeCountdown: 'Resend available in {{count}} s',
     loginTitle: 'Sign in',
     registerTitle: 'Registration',
     forgotTitle: 'Recover access',

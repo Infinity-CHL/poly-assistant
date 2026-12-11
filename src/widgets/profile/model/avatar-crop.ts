@@ -1,9 +1,18 @@
+export class AvatarInputError extends Error {
+  readonly key: 'avatarFileSize' | 'avatarFileType' | 'avatarFileDimensions'
+
+  constructor(key: 'avatarFileSize' | 'avatarFileType' | 'avatarFileDimensions') {
+    super(key)
+    this.key = key
+  }
+}
+
 const maxInputSize = 10 * 1024 * 1024
 export const avatarOutputSize = 384
 
 export async function validateAvatar(file: Blob) {
   if (!file.size || file.size > maxInputSize)
-    throw new Error('Выберите изображение размером до 10 МБ.')
+    throw new AvatarInputError('avatarFileSize')
   const bytes = new Uint8Array(await file.slice(0, 12).arrayBuffer())
   const startsWith = (signature: number[], offset = 0) =>
     signature.every((byte, index) => bytes[index + offset] === byte)
@@ -15,7 +24,7 @@ export async function validateAvatar(file: Blob) {
         ? 'image/webp'
         : ''
   if (!type || (file.type && file.type !== type))
-    throw new Error('Поддерживаются только JPEG, PNG и WebP.')
+    throw new AvatarInputError('avatarFileType')
 }
 
 export type Crop = { zoom: number; x: number; y: number }
@@ -42,7 +51,7 @@ export function validAvatarDimensions(width: number, height: number) {
 
 export function compressAvatar(image: HTMLImageElement, crop: Crop) {
   if (!validAvatarDimensions(image.naturalWidth, image.naturalHeight))
-    throw new Error('Слишком большое или повреждённое изображение.')
+    throw new AvatarInputError('avatarFileDimensions')
   const square = cropSquare(image.naturalWidth, image.naturalHeight, crop)
   const canvas = document.createElement('canvas')
   canvas.width = canvas.height = avatarOutputSize
