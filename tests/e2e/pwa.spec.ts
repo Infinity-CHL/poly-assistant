@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test'
 import { scanAccessibility } from './axe'
 import { test, expect } from './fixtures'
-import { emailFor, nextVersion, password } from './data'
+import { currentVersion, emailFor, nextVersion, password } from './data'
 
 async function waitForControl(page: Page) {
   await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined))
@@ -177,14 +177,13 @@ test('one click upgrades a controlled page from build A to build B', async ({ pa
   await qa.useSession()
   await page.goto('/settings#about')
   await waitForControl(page)
-  const before = page.getByText(/Запущенная сборка · 0\.5\./)
-  await expect(before).toBeVisible()
-  await expect(before).not.toContainText(nextVersion)
+  const before = page.getByText(/Запущенная сборка · /)
+  await expect(before).toContainText('Запущенная сборка · ' + currentVersion)
   await qa.state({ release: true, holdWorker: true })
   await page.reload()
   const update = page.getByRole('button', { name: 'Обновить приложение' })
   await expect(update).toBeEnabled()
-  await expect(before).not.toContainText(nextVersion)
+  await expect(before).toContainText('Запущенная сборка · ' + currentVersion)
   expect(await page.evaluate(async () => Boolean((await navigator.serviceWorker.getRegistration())?.waiting))).toBe(false)
   let reloads = 0
   page.on('framenavigated', (frame) => {

@@ -61,7 +61,7 @@ export const scheduleQueries = {
   ) =>
     queryOptions({
       queryKey: ['schedule', viewerId, 'session', selection, start, end],
-      queryFn: () => reader().session(selection, start, end),
+      queryFn: ({ signal }) => reader(signal).session(selection, start, end),
     }),
 
   roomOccurrences: (viewerId: string, selection: ScheduleSelection, digits: string) =>
@@ -81,10 +81,11 @@ export const scheduleQueries = {
     groupId: string,
     start: string,
     end: string,
+    mode?: ScheduleMode,
   ) =>
     queryOptions({
-      queryKey: ['schedule', viewerId, 'coverage-range', groupId, start, end],
-      queryFn: () => reader().coverageRange(groupId, start, end),
+      queryKey: ['schedule', viewerId, 'coverage-range', groupId, start, end, mode],
+      queryFn: ({ signal }) => reader(signal).coverageRange(groupId, start, end, mode),
     }),
   lastSync: (viewerId: string, groupId: string, mode: ScheduleMode) =>
     queryOptions({

@@ -33,6 +33,7 @@ import {
 } from './schedule/tools.ts'
 import { campusAnswer, findCampuses } from './student/campuses.ts'
 import { readTasks, taskAnswer, type TaskIntent } from './student/tasks.ts'
+import { briefingPlan, smartBriefing } from './smart-briefing.ts'
 
 type Mode =
   'agenda' | 'task_window' | 'next_campus' | 'campus_day' | 'document_window'
@@ -313,9 +314,22 @@ export function createCrossDomainTools(
     query: string,
     signal: AbortSignal,
     language: 'ru' | 'en' = 'ru',
+    previous?: AssistantMetadata['context'],
   ): Promise<ScheduleAnswer | undefined> {
     const now = new Date()
-    const plan = crossDomainPlan(query, now)
+    const briefing = briefingPlan(query, now, previous)
+    const plan = briefing ? undefined : crossDomainPlan(query, now)
+    if (!briefing && !plan) return undefined
+    const client = createClient<Database>(url.href, key, {
+      auth: {
+        persistSession: false,
+        autoRefreshToken: false,
+        detectSessionInUrl: false,
+      },
+      accessToken: async () => token,
+      db: { retry: false },
+    })
+    if (briefing) return smartBriefing(client, owner, briefing, now, signal, language)
     if (!plan) return undefined
     if ('clarify' in plan)
       return {
@@ -351,15 +365,6 @@ export function createCrossDomainTools(
       (choice?.name === toolNames[mode] &&
         validateScheduleArgs(choice.args, expected)) ||
       expected
-    const client = createClient<Database>(url.href, key, {
-      auth: {
-        persistSession: false,
-        autoRefreshToken: false,
-        detectSessionInUrl: false,
-      },
-      accessToken: async () => token,
-      db: { retry: false },
-    })
     const needsTasks = mode === 'agenda' || mode === 'task_window'
     const taskIntent = mode === 'agenda' ? deadlineIntent : activeIntent
     const taskScope = mode === 'agenda' ? args : undefined

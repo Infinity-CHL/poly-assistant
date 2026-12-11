@@ -5,7 +5,7 @@ import {
   createCrossDomainTools,
 } from '../../server/ai/cross-domain.ts'
 import { resolveFollowUp } from '../../server/ai/follow-up.ts'
-import { readAssistantMetadata } from '../../src/shared/lib/assistant-response.ts'
+import { readAssistantMetadata, type AssistantMetadata } from '../../src/shared/lib/assistant-response.ts'
 import type { ScheduleEntry } from '../../src/entities/schedule/api/reader.ts'
 
 const now = new Date('2026-11-29T07:00:00Z')
@@ -16,12 +16,51 @@ const token = 'owner-jwt'
 const group = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
 const subgroup = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
 const task = {
+  owner_id: owner,
   id: 'task',
   title: 'Лабораторная работа',
   status: 'pending',
   priority: 'high',
   due_at: '2026-11-30T08:00:00Z',
 }
+
+test('daily briefing reuses scoped readers and keeps RU/EN questions deterministic', async (t) => {
+  const { run, other, called } = scenario(t)
+  const en = await run('What are my plans for tomorrow?', 'en')
+  assert.match(en?.text ?? '', /Scheduled classes: 2/)
+  assert.match(en?.metadata?.blocks.find((block) => block.type === 'free_time')?.items?.[0]?.title ?? '', /10:00–11:30/)
+  assert.equal(en?.metadata?.context.tool, 'get_smart_day_briefing')
+  const followUp = await run('And when do I have free time?', 'en', en?.metadata?.context)
+  assert.equal(followUp?.metadata?.context.date, '2026-11-30')
+  assert.match(JSON.stringify(en?.metadata), /Лабораторная работа/)
+  assert.match((await run('Что мне нужно сделать сегодня?'))?.text ?? '', /Дедлайны на день/)
+  assert.doesNotMatch(JSON.stringify(await other('Какие планы на завтра?')), /Математика|Лабораторная/)
+  assert.deepEqual(called, [])
+})
+
+test('daily briefing suppresses windows after a failed or stale schedule read', async (t) => {
+  const { run } = scenario(t, { stale: true, unavailable: 'tasks' })
+  const result = await run('Какие планы на завтра?')
+  assert.match(result?.text ?? '', /устаревшим/)
+  assert.match(result?.text ?? '', /Личные задачи временно недоступны/)
+  assert(!result?.metadata?.blocks.some((block) => block.type === 'free_time'))
+})
+
+test('briefing finds exam dates deterministically and keeps the existing task reader for weekly deadlines', async (t) => {
+  const example = {
+    ...classes[0], in_session: true, lesson_type: 'Экзамен', subject_name: 'Физика',
+    starts_at: '2026-12-01T10:00:00Z', ends_at: '2026-12-01T11:00:00Z',
+  }
+  const { run, called } = scenario(t, { schedule: [example] })
+  const exam = await run('When is my next exam?', 'en')
+  assert.match(exam?.text ?? '', /Next listed exam: 1 Dec 2026 · 13:00/)
+  assert.equal(readAssistantMetadata(exam?.metadata)?.blocks[0]?.href, '/schedule/semester')
+  const prep = await run('Что мне подготовить к сессии?')
+  assert.match(prep?.text ?? '', /Уточни у преподавателя формат/)
+  const week = await run('Какие дедлайны на этой неделе?')
+  assert.equal(week?.metadata?.context.date, '2026-11-23')
+  assert.deepEqual(called, [])
+})
 const classes: Partial<ScheduleEntry>[] = [
   {
     id: 'first',
@@ -169,7 +208,8 @@ function scenario(
   return {
     requests,
     called,
-    run: (query: string, language: 'ru' | 'en' = 'ru') => run(owner, token, query, signal, language),
+    run: (query: string, language: 'ru' | 'en' = 'ru', previous?: AssistantMetadata['context']) =>
+      run(owner, token, query, signal, language, previous),
     other: (query: string) => run('other-owner', 'other-jwt', query, signal),
   }
 }

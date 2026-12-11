@@ -105,6 +105,10 @@ const children: RouteObject[] = [
             Component: lazy(() => import('@/pages/schedule')),
           },
           {
+            path: routes.semester,
+            Component: lazy(() => import('@/pages/semester')),
+          },
+          {
             path: routes.tasks,
             Component: lazy(() => import('@/pages/tasks')),
           },
