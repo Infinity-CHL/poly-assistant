@@ -11,6 +11,15 @@ export const feedbackCategories = {
 } as const
 export type FeedbackCategory = keyof typeof feedbackCategories
 
+export class FeedbackSubmissionError extends Error {
+  readonly key: 'feedbackDailyLimit' | 'feedbackInvalid' | 'feedbackFailed'
+
+  constructor(key: 'feedbackDailyLimit' | 'feedbackInvalid' | 'feedbackFailed') {
+    super(key)
+    this.key = key
+  }
+}
+
 export async function submitFeedback(input: {
   request: string
   category: FeedbackCategory
@@ -25,12 +34,10 @@ export async function submitFeedback(input: {
   })
   if (result.error) {
     if (result.error.message === 'feedback_daily_limit')
-      throw new Error('Сегодня уже отправлено три обращения. Попробуй завтра.')
+      throw new FeedbackSubmissionError('feedbackDailyLimit')
     if (result.error.code === '22023')
-      throw new Error('Проверь оценку и текст отзыва.')
-    throw new Error(
-      'Не удалось отправить отзыв. Проверь подключение и повтори.',
-    )
+      throw new FeedbackSubmissionError('feedbackInvalid')
+    throw new FeedbackSubmissionError('feedbackFailed')
   }
 }
 

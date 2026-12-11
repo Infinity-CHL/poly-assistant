@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import { memo, useRef, useState } from 'react'
 import Markdown, { type Components } from 'react-markdown'
 import { verifiedHttps } from '@/shared/lib/assistant-response'
@@ -23,33 +24,34 @@ function safeLink(value: string) {
 }
 
 const CodeBlock: NonNullable<Components['pre']> = ({ children }) => {
+  const { t } = useTranslation()
   const code = useRef<HTMLPreElement>(null)
-  const [status, setStatus] = useState('')
+  const [status, setStatus] = useState<'markdownCopied' | 'markdownCopyFailed'>()
   return (
     <div className="assistant-code rounded-lg border border-border bg-surface">
       <div className="flex items-center justify-between gap-2 border-b border-border px-3">
-        <span className="text-xs font-semibold text-muted-foreground">Код</span>
+        <span className="text-xs font-semibold text-muted-foreground">{t('markdownCode')}</span>
         <span role="status" className="ml-auto text-xs text-muted-foreground">
-          {status}
+          {status && t(status)}
         </span>
         <IconButton
-          aria-label="Копировать код"
-          title="Копировать код"
+          aria-label={t('markdownCopy')}
+          title={t('markdownCopy')}
           onClick={async () => {
             const text = code.current?.textContent
             if (!text) return
             try {
               await navigator.clipboard.writeText(text)
-              setStatus('Скопировано')
+              setStatus('markdownCopied')
             } catch {
-              setStatus('Не удалось скопировать')
+              setStatus('markdownCopyFailed')
             }
           }}
         >
-          <Icon name={status === 'Скопировано' ? 'check' : 'copy'} />
+          <Icon name={status === 'markdownCopied' ? 'check' : 'copy'} />
         </IconButton>
       </div>
-      <pre ref={code} tabIndex={0} aria-label="Блок кода">
+      <pre ref={code} tabIndex={0} aria-label={t('markdownCodeBlock')}>
         {children}
       </pre>
     </div>
@@ -61,6 +63,7 @@ export const AssistantMarkdown = memo(function AssistantMarkdown({
 }: {
   text: string
 }) {
+  const { t } = useTranslation()
   return (
     <div className="assistant-markdown motion-reveal min-w-0 wrap-anywhere">
       <Markdown
@@ -85,7 +88,7 @@ export const AssistantMarkdown = memo(function AssistantMarkdown({
           table: ({ children }) => (
             <div
               role="region"
-              aria-label="Таблица"
+              aria-label={t('markdownTable')}
               tabIndex={0}
               className="assistant-table overflow-x-auto rounded-lg border border-border"
             >

@@ -14,8 +14,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  checks:
-    name: checks
+  quality:
+    name: Quality
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
@@ -59,25 +59,45 @@ jobs:
         env:
           SHELLCHECK_OPTS: ''
         run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.7 -color
-      - name: Install Chromium and WebKit for E2E
+
+  chromium:
+    name: Chromium E2E
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-browser
         timeout-minutes: 15
-        run: |
-          # Bypass the slow regional EC2 Ubuntu mirrors on ephemeral CI runners.
-          sudo sed -i -E 's#https?://[[:alnum:]-]+\.ec2\.archive\.ubuntu\.com/ubuntu/?#https://archive.ubuntu.com/ubuntu/#g' /etc/apt/apt-mirrors.txt
-          printf '%s\n' 'Acquire::http::Timeout "15";' 'Acquire::https::Timeout "15";' 'Acquire::Retries "1";' | sudo tee /etc/apt/apt.conf.d/99-poly-ci-network >/dev/null
-          for attempt in 1 2; do
-            if npx playwright install --with-deps chromium webkit; then
-              exit 0
-            fi
-            if [ "$attempt" -eq 1 ]; then
-              echo "::warning::Browser installation failed; retrying in 15 seconds"
-              sleep 15
-            fi
-          done
-          exit 1
+        with:
+          browser: chromium
       - name: Browser E2E with local services
         timeout-minutes: 8
         run: npm run test:e2e
+      - name: Upload browser diagnostics
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: playwright-diagnostics-chromium
+          path: |
+            playwright-report/
+            test-results/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  webkit:
+    name: WebKit E2E
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-browser
+        timeout-minutes: 15
+        with:
+          browser: webkit
       - name: Accessibility and mobile focus in WebKit
         timeout-minutes: 10
         run: npm run test:e2e -- --config playwright.focus.config.ts --project=ios-webkit
@@ -85,9 +105,27 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: playwright-diagnostics
+          name: playwright-diagnostics-webkit
           path: |
             playwright-report/
             test-results/
           if-no-files-found: ignore
           retention-days: 7
+
+  checks:
+    name: checks
+    needs: [quality, chromium, webkit]
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Require all CI jobs to succeed
+        env:
+          QUALITY_RESULT: ${{ needs.quality.result }}
+          CHROMIUM_RESULT: ${{ needs.chromium.result }}
+          WEBKIT_RESULT: ${{ needs.webkit.result }}
+        run: |
+          if [[ "$QUALITY_RESULT" != success || "$CHROMIUM_RESULT" != success || "$WEBKIT_RESULT" != success ]]; then
+            echo "::error::Quality: $QUALITY_RESULT; Chromium: $CHROMIUM_RESULT; WebKit: $WEBKIT_RESULT"
+            exit 1
+          fi

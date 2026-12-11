@@ -20,11 +20,11 @@ test('avatar validation checks signatures and size, square crop stays inside the
   await validateAvatar(new Blob(['RIFF0000WEBP'], { type: 'image/webp' }))
   await assert.rejects(
     validateAvatar(new Blob(['<svg/>'], { type: 'image/png' })),
-    /JPEG/,
+    { key: 'avatarFileType' },
   )
   await assert.rejects(
     validateAvatar(new Blob([new Uint8Array(10 * 1024 * 1024 + 1)])),
-    /10 МБ/,
+    { key: 'avatarFileSize' },
   )
   assert.deepEqual(cropSquare(1000, 500, { x: 0.5, y: 0.5, zoom: 1 }), {
     x: 250,

@@ -1,3 +1,4 @@
+import { internationalGuides } from '../../src/shared/lib/international-guides.ts'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
@@ -8,6 +9,7 @@ import {
   asksUniversityKnowledge,
   groundKnowledge,
   createKnowledgeRetrieval,
+  internationalFollowUp,
 } from '../../server/ai/knowledge/rag.ts'
 import { rankKnowledge } from '../../server/ai/knowledge/retrieval.ts'
 
@@ -187,4 +189,31 @@ test('academic policy guidance links the verified regulations index without citi
     assert.deepEqual(result.metadata.context.documentIds, ['study-regulations'])
     assert(result.metadata.sources[0]?.url.startsWith('https://'))
   }
+})
+
+test('International prompts and follow-ups return reviewed bilingual sources without remote reads or guesses', async (t) => {
+  const net = t.mock.method(globalThis, 'fetch', () => assert.fail('Unexpected remote source read'))
+  const retrieve = createKnowledgeRetrieval(new URL('https://knowledge.example.test'), 'fixture')
+  const signal = new AbortController().signal
+  for (const [category, guide] of Object.entries(internationalGuides)) {
+    for (const language of ['ru', 'en'] as const) {
+      const result = await retrieve('fixture', guide[language].question, signal, undefined, language)
+      assert(result, category + ' ' + language)
+      assert.match(result.text, /чек-лист|checklist/i)
+      assert.equal(result.metadata.context.document, 'international-' + category)
+      const restored = readAssistantMetadata(result.metadata)
+      assert.equal(restored?.blocks[0]?.href, '/more/international/' + category)
+      assert.deepEqual(restored?.sources.map(({ url, verifiedOn }) => [url, verifiedOn]), [[guide.url, guide.verifiedOn]])
+    }
+  }
+  const unclear = await retrieve('fixture', 'Какие документы нужны иностранному студенту?', signal)
+  assert.match(unclear?.text ?? '', /Уточни/)
+  assert.equal(unclear?.metadata.blocks.length, 0)
+  assert.equal(internationalFollowUp('Когда мне продлить дедлайн задачи?', 'international-documents'), undefined)
+  const deadline = await retrieve('fixture', 'When do I have to extend my visa?', signal, undefined, 'en')
+  assert.match(deadline?.text ?? '', /Confirm personal requirements and deadlines/)
+  assert.doesNotMatch(deadline?.text ?? '', /\d+ days/)
+  const followUp = await retrieve('fixture', 'Расскажи подробнее', signal, { id: 'international-registration' })
+  assert.equal(followUp?.metadata.context.document, 'international-registration')
+  assert.equal(net.mock.callCount(), 0)
 })

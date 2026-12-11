@@ -29,6 +29,9 @@ import {
   academicGuidance,
   academicPolicyIntent,
   asksUniversityKnowledge,
+  internationalClarification,
+  internationalFollowUp,
+  internationalKnowledgeIntent,
   type createKnowledgeRetrieval,
 } from './knowledge/rag.ts'
 import {
@@ -475,6 +478,15 @@ export function createAssistantServer(
               return
             }
             const parsed = resolveTaskCommand(query, previous, command)
+            const internationalReference = internationalFollowUp(query, previous?.metadata?.context.document)
+            if (!parsed && (internationalReference || internationalKnowledgeIntent(query))) {
+              const reference = internationalReference ? { id: internationalReference } : undefined
+              const ground = await retrieveKnowledge?.(accessToken, query, signal, reference, language).catch(() => undefined)
+              signal.throwIfAborted()
+              metadata = ground?.metadata
+              yield ground?.text ?? internationalClarification(language)
+              return
+            }
             const planned = taskProposalBatch
               ? taskCommandList(query)
               : undefined

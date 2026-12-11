@@ -1,3 +1,6 @@
+import { internationalGuides } from '../../../src/shared/lib/international-guides.ts'
+import { readInternationalCategory } from '../../../src/shared/lib/international-categories.ts'
+import { international } from '../../../src/shared/i18n/international.ts'
 import { createClient } from '@supabase/supabase-js'
 import type { Database } from '../../../src/shared/api/database.types.ts'
 import type { AssistantMetadata } from '../../../src/shared/lib/assistant-response.ts'
@@ -118,9 +121,89 @@ function compareKnowledge(
   }
 }
 
+export function internationalKnowledgeIntent(query: string) {
+  const text = normalize(query)
+  const internationalStudent =
+    /иностранн.{0,30}(?:студент|обучающ)|\binternational students?\b/u.test(text)
+  const categories = [
+    [/(?:миграционн.{0,16}(?:учет|регистраци|карт)|\bmigration (?:registration|card)\b)/u, 'registration'],
+    [/(?:медосмотр|медсправк|медицинск.{0,14}(?:освидетельств|справк|документ)|\bmedical (?:examination|certificates?|documents?)\b)/u, 'medical'],
+    [/(?:\bhealth insurance\b|\bmedical insurance\b|(?:медицинск.{0,15}страхов|полис|дмс))/u, 'insurance'],
+    [/(?:^|[^\p{L}])виз[аеуыой]*(?=$|[^\p{L}])|\b(?:student )?visas?\b/u, 'documents'],
+  ] as const
+  const matches = categories.filter(([pattern]) => pattern.test(text))
+  if (matches.length > 1) return 'clarify'
+  if (matches[0]) return matches[0][1]
+  if (!internationalStudent) return undefined
+  if (/общежити|\b(?:dormitory|dorm|housing|accommodation)\b/u.test(text)) return 'housing'
+  if (/адаптац|тьютор|\b(?:orientation|tutor)\b/u.test(text)) return 'adaptation'
+  if (/к кому|контакт|\b(?:contact|support)\b/u.test(text)) return 'contacts'
+  if (/документ|срок|\b(?:documents?|deadline|expiry)\b/u.test(text)) return 'clarify'
+  return undefined
+}
+
+export function internationalClarification(language: 'ru' | 'en') {
+  return language === 'en'
+    ? 'Which procedure are you dealing with: registration, a visa, a medical examination, insurance or dormitory paperwork? Say whether it is a first application, a renewal or a change of circumstances. Use general details and leave out document numbers and scans. Confirm personal requirements and deadlines with the university office.'
+    : 'Уточни, о какой процедуре речь: миграционный учёт, виза, медосмотр, страхование или документы для общежития. Это первое оформление, продление или изменение обстоятельств? Опиши ситуацию в общих словах, без номеров документов и сканов. Индивидуальные требования и сроки подтверди в университете.'
+}
+
+export function internationalFollowUp(query: string, id: string | undefined) {
+  const category = id?.startsWith('international-')
+    ? readInternationalCategory(id.slice('international-'.length))
+    : undefined
+  const text = normalize(query).trim().replace(/[?.!]+$/u, '')
+  return category && /^(?:а\s+)?(?:до какого (?:числа|срока)|когда (?:мне )?(?:подать|обновить|продлить)|какой срок|что если (?:я )?просрочил[аи]?|when (?:should|must|do) i (?:apply|submit|renew|extend)(?: it)?)$/u.test(text)
+    ? id
+    : undefined
+}
+
+function groundInternational(query: string, referenceId: string | undefined, language: 'ru' | 'en') {
+  const text = normalize(query)
+  const reference = referenceId?.startsWith('international-')
+    ? readInternationalCategory(referenceId.slice('international-'.length))
+    : undefined
+  const category = internationalKnowledgeIntent(query) ?? reference
+  if (!category) return undefined
+  const needsDetails = category === 'clarify' ||
+    /(?:когда|сколько|срок|обязательн|нужно ли|можно ли|просроч|без (?:паспорта|визы|полиса)|\b(?:when|how (?:long|many days)|deadline|expiry|expir(?:es|ed)|must i|do i (?:need|have) to|am i eligible|can i)\b)/u.test(text)
+  const clarification = internationalClarification(language)
+  if (category === 'clarify') {
+    return { text: clarification, metadata: { blocks: [], sources: [], context: {} } }
+  }
+  const guide = internationalGuides[category]
+  const translation = guide[language]
+  const doc = {
+    id: 'international-' + category,
+    title: international[language][category],
+    category: 'international',
+    summary: translation.summary,
+    steps: [...translation.steps],
+    notes: [],
+    source: { title: translation.source, url: guide.url, verifiedOn: guide.verifiedOn },
+  }
+  const ground = groundKnowledge([doc], language)
+  if (!ground) return undefined
+  const href = '/more/international/' + category
+  return {
+    text: [
+      needsDetails
+        ? clarification
+        : language === 'en'
+          ? translation.summary + ' See the checklist and the university source in the card.'
+          : translation.summary + ' Чек-лист и источник — в карточке.',
+      reviewNotice([doc], language, new Date()),
+    ].filter(Boolean).join('\n\n'),
+    metadata: {
+      ...ground.metadata,
+      blocks: ground.metadata.blocks.map((block) => ({ ...block, href })),
+    },
+  }
+}
+
 export function asksUniversityKnowledge(query: string) {
   const text = normalize(query)
-  return Boolean(academicPolicyIntent(query)) || knowledgeQuery(query) !== query || /\b(?:enrol(?:l)?ment certificate|proof of enrol(?:l)?ment|student id card|academic leave|student portal|university dormitory)\b/u.test(text) || topic.test(text) || /(?:подтвер|доказ).*(?:студент|обуч)/u.test(text)
+  return Boolean(internationalKnowledgeIntent(query) || academicPolicyIntent(query)) || knowledgeQuery(query) !== query || /\b(?:enrol(?:l)?ment certificate|proof of enrol(?:l)?ment|student id card|academic leave|student portal|university dormitory)\b/u.test(text) || topic.test(text) || /(?:подтвер|доказ).*(?:студент|обуч)/u.test(text)
 }
 
 function reviewNotice(docs: ReturnType<typeof rankKnowledge>, language: 'ru' | 'en', now: Date) {
@@ -212,6 +295,11 @@ export function createKnowledgeRetrieval(url: URL, publishableKey: string) {
     reference?: { id?: string; title?: string },
     language: 'ru' | 'en' = 'ru',
   ) {
+    const guide = groundInternational(query, reference?.id, language)
+    if (guide) {
+      signal.throwIfAborted()
+      return guide
+    }
     const client = createClient<Database>(url.href, publishableKey, {
       auth: {
         persistSession: false,

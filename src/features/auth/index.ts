@@ -1,7 +1,6 @@
 export { AuthProvider } from './model/auth-provider'
 export { useAuth } from './model/auth-context'
 export {
-  AuthLayout,
   ProtectedRoute,
   PublicOnlyRoute,
   OnboardingGuard,

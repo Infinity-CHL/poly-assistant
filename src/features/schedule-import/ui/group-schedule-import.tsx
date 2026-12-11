@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import { useLanguage } from '@/shared/i18n'
 import { useRef } from 'react'
 import { useQuery } from '@tanstack/react-query'
@@ -24,14 +25,14 @@ const syncDateFormat = (locale: string) =>
     dateStyle: 'short',
     timeStyle: 'short',
   })
-const captions = { regular: 'Обычное расписание', session: 'Расписание сессии' }
+const captions = { regular: 'scheduleImportRegular', session: 'scheduleImportSession' } as const
 const messages = {
-  loading: 'загружается',
-  available: 'доступно',
-  stale: 'данные устарели',
-  unavailable: 'источник недоступен',
-  missing: 'в источнике пока нет расписания',
-}
+  loading: 'scheduleImportLoading',
+  available: 'scheduleImportAvailable',
+  stale: 'scheduleImportStale',
+  unavailable: 'scheduleImportUnavailable',
+  missing: 'scheduleImportMissing',
+} as const
 
 function isModeStatus(value: unknown): value is ScheduleModeStatus {
   return Boolean(
@@ -107,6 +108,7 @@ export function GroupScheduleImport({
   visible: boolean
   showSourceLinks?: boolean
 }) {
+  const { t } = useTranslation()
   const { language, locale } = useLanguage()
   const syncDate = syncDateFormat(locale)
   const scope = viewer + ':' + groupId
@@ -180,15 +182,15 @@ export function GroupScheduleImport({
 
   return (
     <aside
-      aria-label="Доступность расписания"
+      aria-label={t('scheduleImportLabel')}
       className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-border bg-surface px-3 py-2 text-sm text-muted-foreground"
     >
       <div role="status" className="min-w-0 flex-1">
         {query.data === null && (
           <p>
-            Автоматическая загрузка пока недоступна.{' '}
+            {t('scheduleImportDisabled')}{' '}
             <a className="underline" href={universityLinks.schedule}>
-              Проверить расписание на сайте университета
+              {t('scheduleImportOfficial')}
             </a>
             .
           </p>
@@ -200,19 +202,18 @@ export function GroupScheduleImport({
               data[mode].sourceUnavailable,
           ) && (
             <p>
-              Отсутствие свежих данных не означает, что занятий нет. Проверь
-              официальное расписание.
+              {t('scheduleImportMissingHint')}
             </p>
           )}
-        {!query.data && query.isFetching && <p>Загружаем расписание группы…</p>}
+        {!query.data && query.isFetching && <p>{t('scheduleImportFetching')}</p>}
         {query.isError && (
           <p>
-            Не удалось проверить обновления.
+            {t('scheduleImportFailed')}
             {showSourceLinks && (
               <>
                 {' '}
                 <a className="underline" href={universityLinks.schedule}>
-                  Официальное расписание
+                  {t('homeOfficial')}
                 </a>
               </>
             )}
@@ -224,9 +225,9 @@ export function GroupScheduleImport({
               data[mode]
             return (
               <p key={mode}>
-                {captions[mode]} · {messages[status]}
+                {t(captions[mode])} · {t(messages[status])}
                 {sourceUnavailable && status !== 'unavailable'
-                  ? ', источник недоступен'
+                  ? ', ' + t('scheduleImportUnavailable')
                   : ''}
                 {changedAt && (
                   <span>
@@ -256,7 +257,7 @@ export function GroupScheduleImport({
                           (mode === 'session' ? 'session' : '')
                         }
                       >
-                        На сайте университета
+                        {t('scheduleImportLink')}
                       </a>
                     </>
                   )}
@@ -273,7 +274,7 @@ export function GroupScheduleImport({
             void query.refetch()
           }}
         >
-          {retry ? 'Повторить загрузку' : 'Проверить обновления'}
+          {t(retry ? 'scheduleImportRetry' : 'scheduleImportCheck')}
         </Button>
       )}
     </aside>

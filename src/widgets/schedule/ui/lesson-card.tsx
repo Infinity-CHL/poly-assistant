@@ -1,3 +1,4 @@
+import { lessonLocationLabel, lessonTypeLabel } from '@/shared/lib/schedule-language'
 import { useTranslation } from 'react-i18next'
 import { useLanguage } from '@/shared/i18n'
 import { useState } from 'react'
@@ -59,7 +60,7 @@ function details({ lesson, campuses, rooms, subgroupNames }: LessonProps, langua
         ? item.id === room.building_id
         : item.code === campusCodeForRoom(label),
     )
-    return { label: room?.code ?? label, campus }
+    return { label: room?.code ?? lessonLocationLabel(label, language) ?? label, campus }
   })
   return {
     teacher: [...new Set(teachers)].join(', ') || lesson.teacher_name,
@@ -127,7 +128,7 @@ export function LessonCard({
         <LessonTime lesson={lesson} />
         {lesson.lesson_type && (
           <span className="text-xs font-medium text-muted-foreground">
-            {lesson.lesson_type}
+            {lessonTypeLabel(lesson.lesson_type, language)}
           </span>
         )}
         {timing && (
@@ -200,7 +201,7 @@ export function LessonDetails({
       <div className="mt-2 grid gap-3 text-sm wrap-anywhere">
         <div className="flex flex-wrap items-center gap-2">
           {lesson.lesson_type && (
-            <Badge tone="info">{lesson.lesson_type}</Badge>
+            <Badge tone="info">{lessonTypeLabel(lesson.lesson_type, language)}</Badge>
           )}
           {lesson.status === 'cancelled' && (
             <Badge tone="destructive">{t('lessonCancelled')}</Badge>

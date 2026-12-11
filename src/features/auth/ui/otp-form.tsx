@@ -133,8 +133,7 @@ export function OtpForm({
         id={id + '-help'}
         className="text-sm text-muted-foreground wrap-anywhere"
       >
-        Если код можно отправить, он придёт на <strong>{email}</strong>. Введите
-        шестизначный код из письма.
+        {localT('codeDelivery', { email })}
       </p>
       <form
         noValidate
@@ -239,7 +238,7 @@ export function OtpForm({
           disabled={Boolean(seconds) || pending === 'verify'}
           loading={pending === 'resend'}
         >
-          {seconds ? 'Новый код через ' + seconds + ' с' : localT('resendCode')}
+          {seconds ? localT('codeCountdown', { count: seconds }) : localT('resendCode')}
         </Button>
       </div>
     </section>

@@ -169,7 +169,7 @@ function scenario(
   return {
     requests,
     called,
-    run: (query: string) => run(owner, token, query, signal),
+    run: (query: string, language: 'ru' | 'en' = 'ru') => run(owner, token, query, signal, language),
     other: (query: string) => run('other-owner', 'other-jwt', query, signal),
   }
 }
@@ -330,4 +330,13 @@ test('устаревшее расписание не выдаёт маршрут
   const result = await run('Где будет моя следующая пара?')
   assert.match(result?.text ?? '', /устаревшими/)
   assert(!result?.metadata?.blocks.some((block) => block.type === 'campus'))
+})
+
+test('English compound schedule windows use the selected locale and Moscow time', async (t) => {
+  const { run } = scenario(t)
+  const result = await run('Find a gap between classes tomorrow for my task.', 'en')
+  const window = result?.metadata?.blocks.find((block) => block.type === 'free_time')?.items?.[0]
+  assert.match(window?.title ?? '', /30 November, 10:00–11:00/)
+  assert.match(window?.detail ?? '', /60 min/)
+  assert.match(result?.text ?? '', /How long/)
 })

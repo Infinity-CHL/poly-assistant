@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router'
+import { isDocumentExpiryTask, parseDocumentExpiryTask } from '@/shared/lib/document-expiry-task'
 import { readTaskView } from '@/shared/lib/task-view-link'
 import { readInternationalTaskTemplate } from '@/shared/lib/international-task-template'
 import { international } from '@/shared/i18n/international'
@@ -68,6 +69,7 @@ type Action =
 function TaskEditor({
   task,
   initialTitle,
+  documentExpiry = false,
   owner,
   selection,
   today,
@@ -78,6 +80,7 @@ function TaskEditor({
 }: {
   task?: StudentTask
   initialTitle?: string
+  documentExpiry?: boolean
   owner: string
   selection?: ScheduleSelection
   today: string
@@ -87,8 +90,8 @@ function TaskEditor({
   save: (draft: TaskDraft) => void
 }) {
   const { t } = useTranslation()
-  const [error, setError] =
-    useState<Extract<ReturnType<typeof parseTaskEditor>, { error: string }>>()
+  const { t: intlT } = useTranslation('international')
+  const [error, setError] = useState<{ field: keyof typeof taskFieldErrors }>()
   const errorId = useId()
   const fieldState = (
     field: 'title' | 'description' | 'priority' | 'due-time',
@@ -114,7 +117,9 @@ function TaskEditor({
     if (busy || submitBlocked) return
     setError(undefined)
     const values = new FormData(event.currentTarget)
-    const parsed = parseTaskEditor({
+    const parsed = documentExpiry
+      ? parseDocumentExpiryTask(values.get('title'), dueDate, values.get('priority'))
+      : parseTaskEditor({
       title: values.get('title'),
       description: values.get('description'),
       date: dueDate,
@@ -133,17 +138,19 @@ function TaskEditor({
   return (
     <Card className="motion-reveal mb-5 max-w-2xl">
       <h2 className="mb-4 text-h3 font-semibold">
-        {task ? t('taskEdit') : t('taskNew')}
+        {documentExpiry ? intlT('trackDocument') : task ? t('taskEdit') : t('taskNew')}
       </h2>
       {error && (
         <p id={errorId} role="alert" className="mb-3 text-destructive">
-          {t(taskFieldErrors[error.field])}
+          {documentExpiry && error.field === 'title' ? intlT('documentNameError') :
+            documentExpiry && error.field === 'due-time' ? intlT('documentExpiryError') : t(taskFieldErrors[error.field])}
         </p>
       )}
+      {documentExpiry && <p className="mb-3 text-sm text-muted-foreground">{intlT('documentPrivacy')}</p>}
       <form noValidate onChange={() => setError(undefined)} onSubmit={submit}>
         <fieldset disabled={busy} className="grid min-w-0 gap-3">
           <label className="grid gap-1">
-            {t('taskTitle')}
+            {documentExpiry ? intlT('documentName') : t('taskTitle')}
             <Input
               ref={name}
               name="title"
@@ -153,7 +160,7 @@ function TaskEditor({
               defaultValue={task?.title ?? initialTitle}
             />
           </label>
-          <label className="grid gap-1">
+          {!documentExpiry && <label className="grid gap-1">
             {t('taskDescription')}
             <Textarea
               name="description"
@@ -162,10 +169,10 @@ function TaskEditor({
               rows={3}
               defaultValue={task?.description ?? ''}
             />
-          </label>
+          </label>}
           <div className="grid min-w-0 gap-3 sm:grid-cols-2">
             <div className="grid min-w-0 gap-1">
-              <span className="text-sm font-medium">{t('taskDue')}</span>
+              <span className="text-sm font-medium">{documentExpiry ? intlT('documentExpiry') : t('taskDue')}</span>
               <div className="flex min-w-0 flex-wrap items-center gap-1">
                 <StudyCalendar
                   owner={owner}
@@ -176,7 +183,7 @@ function TaskEditor({
                     setDueDate(date)
                     setError(undefined)
                   }}
-                  label={t('taskChooseDue')}
+                  label={documentExpiry ? intlT('documentExpiry') : t('taskChooseDue')}
                 />
                 {dueDate && (
                   <IconButton
@@ -187,7 +194,7 @@ function TaskEditor({
                   </IconButton>
                 )}
               </div>
-              {dueDate && (
+              {dueDate && !documentExpiry && (
                 <Input
                   aria-label={t('taskDueTime')}
                   name="due-time"
@@ -420,7 +427,8 @@ export default function TasksPage() {
         <TaskEditor
           key={edit === 'new' ? template ?? 'new' : edit.id}
           task={edit === 'new' ? undefined : edit}
-          initialTitle={edit === 'new' && template ? international[language][`${template}Task`] : undefined}
+          initialTitle={edit === 'new' && template && template !== 'document-expiry' ? international[language][`${template}Task`] : undefined}
+          documentExpiry={edit === 'new' ? template === 'document-expiry' : isDocumentExpiryTask(edit)}
           owner={owner}
           selection={selection}
           today={moscowDay(new Date(now))}
@@ -621,7 +629,7 @@ function TaskCard({
       </IconButton>
       <div className="grid min-w-0 flex-1 gap-2 py-2">
         <h3 className={'font-semibold leading-snug wrap-anywhere ' + (completed ? 'text-muted-foreground line-through' : '')}>{task.title}</h3>
-        {task.description && <p className="text-sm whitespace-pre-wrap text-muted-foreground wrap-anywhere">{task.description}</p>}
+        {task.description && !isDocumentExpiryTask(task) && <p className="text-sm whitespace-pre-wrap text-muted-foreground wrap-anywhere">{task.description}</p>}
         <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-xs">
           {task.due_at && Number.isFinite(Date.parse(task.due_at)) ? (
             <time dateTime={task.due_at} className={'inline-flex min-w-0 max-w-full items-center gap-1 tabular-nums wrap-anywhere ' + (overdue ? 'font-semibold text-destructive' : 'text-muted-foreground')}>
