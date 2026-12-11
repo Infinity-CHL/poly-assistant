@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { matchesGroup } from '../../src/entities/schedule/model/group-search.ts'
+import { filterGroups, matchesGroup } from '../../src/entities/schedule/model/group-search.ts'
 import { matchesDocument } from '../../src/entities/knowledge/model/search.ts'
 import {
   campusCodeForRoom,
@@ -114,4 +114,13 @@ test('coverage keeps last change separate from last successful check', () => {
   )
   assert.equal(result.latestChange, '2026-12-01T03:00:00Z')
   assert.equal(result.oldestSync, '2026-12-06T03:00:00Z')
+})
+
+test('group lookup prefers canonical exact matches and preserves actual collisions', () => {
+  const groups = [{ code: '261-322' }, { code: '1261-322' }]
+  for (const search of ['261322', '261 322', '261−322']) {
+    assert.deepEqual(filterGroups(groups, search), [groups[0]])
+  }
+  const collision = { code: '261 322' }
+  assert.deepEqual(filterGroups([...groups, collision], '261322'), [groups[0], collision])
 })

@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useReleases } from '@/entities/release'
+import { useStudentInbox } from '@/features/student-inbox'
 import { ReleaseInbox } from '@/widgets/release-updates'
 import { useAuth } from '@/features/auth'
 import { tasksQuery } from '@/entities/task'
@@ -9,12 +9,11 @@ import { taskViewHref } from '@/shared/lib/task-view-link'
 import { useMinuteClock } from '@/shared/lib/use-minute-clock'
 import {
   inboxKey,
-  inboxQuery,
   markNotificationsRead,
   readTaskReminder,
   localizedTaskReminderBody,
 } from '@/entities/notification'
-import { queryErrorMessage, readableQueryData } from '@/shared/api/query-errors'
+import { queryErrorMessage } from '@/shared/api/query-errors'
 import { Button, ButtonLink } from '@/shared/ui/button'
 import { Icon } from '@/shared/ui/icon'
 import { Badge, Card } from '@/shared/ui/surfaces'
@@ -29,21 +28,24 @@ export default function NotificationsPage() {
   })
   const owner = useAuth().user?.id ?? ''
   const client = useQueryClient()
-  const inbox = useQuery({ ...inboxQuery(owner), enabled: Boolean(owner) })
-  const data = readableQueryData(inbox)
+  const { inbox, data, published, receipts, unread } = useStudentInbox(owner)
   const now = useMinuteClock()
   const taskQuery = useQuery({ ...tasksQuery(owner), enabled: Boolean(owner) })
   const deadlines = taskQuery.isSuccess && !taskQuery.isFetching
     ? taskDeadlineSummary(taskQuery.data, now)
     : undefined
-  const published = useReleases().releases.filter((release) => release.sha !== null)
   const read = useMutation({
-    mutationFn: (id: string | undefined) => markNotificationsRead(owner, id),
-    onSuccess: () => client.invalidateQueries({ queryKey: inboxKey(owner) }),
+    mutationFn: async (id: string | undefined) => {
+      if (id) return markNotificationsRead(owner, id)
+      const unreadReleases = published.filter(({ version }) => !receipts.seen?.includes(version)).map(({ version }) => version)
+      if (data?.unread) await markNotificationsRead(owner)
+      if (receipts.ready && unreadReleases.length) await receipts.markAllRead(unreadReleases)
+    },
+    onSettled: () => client.invalidateQueries({ queryKey: inboxKey(owner) }),
   })
   return (
     <>
-      <ReleaseInbox owner={owner} releases={published} />
+      <ReleaseInbox releases={published} receipts={receipts} />
       {deadlines && (deadlines.overdue > 0 || deadlines.soon > 0) && (
         <Card className="mb-4 max-w-3xl">
           <h2 className="text-h3 font-semibold">{t('taskReminderOverview')}</h2>
@@ -55,7 +57,7 @@ export default function NotificationsPage() {
         </Card>
       )}
       {taskQuery.isError && <p className="mb-3 text-sm text-muted-foreground">{t('taskReminderUnavailable')}</p>}
-      {Boolean(data?.unread) && (
+      {Boolean(unread) && (
         <div className="mb-6 flex justify-end">
           <Button
             variant="secondary"

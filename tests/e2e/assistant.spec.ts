@@ -81,18 +81,14 @@ test('starts a dialog, streams an observable partial answer, persists history an
   await expect(page.getByText('Первая часть.', { exact: false })).toBeVisible()
 })
 
-test('keeps unsent drafts in their own dialogs and carries the home draft into a new chat', async ({
+test('keeps unsent drafts in their own dialogs', async ({
   page,
   qa,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await qa.useSession()
-  await page.goto('/')
-  await page
-    .getByRole('textbox', { name: 'Вопрос Поли' })
-    .fill('Вопрос с главной')
-  await page.getByRole('button', { name: 'Отправить вопрос Поли' }).click()
-  await expect(chatInput(page)).toHaveValue('Вопрос с главной')
+  await page.goto('/assistant')
+  await chatInput(page).fill('Черновик нового диалога')
 
   const existing = page.getByRole('button', {
     name: 'Диалог Альфы',
@@ -104,7 +100,7 @@ test('keeps unsent drafts in their own dialogs and carries the home draft into a
   await chatInput(page).fill('Уточнение для этого диалога')
 
   await page.getByRole('button', { name: 'Новый чат' }).click()
-  await expect(chatInput(page)).toHaveValue('Вопрос с главной')
+  await expect(chatInput(page)).toHaveValue('Черновик нового диалога')
   await existing.click()
   await expect(chatInput(page)).toHaveValue('Уточнение для этого диалога')
   expect((await qa.state()).assistantCalls).toBe(0)
@@ -329,4 +325,33 @@ test('cancelling Action Calling leaves the task list unchanged', async ({
   await card.getByRole('button', { name: 'Отменить' }).click()
   await expect(card).toContainText('Действие отменено')
   expect((await qa.state()).decisions).toBe(0)
+})
+
+test('QA-006 sends from home once and preserves the submitted question on error', async ({ page, qa }) => {
+  await qa.useSession()
+  await qa.state({ ai: 'down' })
+  const turns: unknown[] = []
+  page.on('request', (request) => {
+    if (new URL(request.url()).pathname === '/api/assistant/chat')
+      turns.push(request.postDataJSON())
+  })
+  await page.goto('/')
+  const question = 'Проверка отправки с главной'
+  await page.getByRole('textbox', { name: 'Вопрос Поли' }).fill(question)
+  await page.getByRole('button', { name: 'Отправить вопрос Поли' }).click()
+  await expect(page).toHaveURL(/\/assistant$/)
+  await expect(chatInput(page)).toHaveValue(question)
+  await expect.poll(async () => (await qa.state()).assistantCalls).toBe(1)
+  await page.reload()
+  await expect(chatInput(page)).toHaveValue(question)
+  expect((await qa.state()).assistantCalls).toBe(1)
+
+  await send(page).click()
+  await expect(page.getByText('Учебный mock-ответ.', { exact: false })).toBeVisible()
+  expect(turns).toHaveLength(2)
+  expect(turns[1]).toEqual(turns[0])
+  await page.reload()
+  await expect(page.getByText('Учебный mock-ответ.', { exact: false })).toBeVisible()
+  await expect(chatInput(page)).toHaveValue('')
+  expect((await qa.state()).assistantCalls).toBe(2)
 })

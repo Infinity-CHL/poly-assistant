@@ -315,7 +315,8 @@ async function rest(
     return
   }
   if (table === 'app_release_reads' && request.method === 'POST') {
-    stored.push({ ...(await payload(request)), owner_id: owner })
+    const input = await payload(request)
+    for (const row of Array.isArray(input) ? input : [input]) stored.push({ ...row, owner_id: owner })
     send(response, undefined, 201)
     return
   }
@@ -659,6 +660,14 @@ export async function handleMock(
             true,
           ),
         )
+      }
+      if (patch.manyUnread === true) {
+        const fixture = mock.tables.notifications?.[0]
+        if (fixture) {
+          mock.tables.notifications?.push(...Array.from({ length: 104 }, (_, index) => ({
+            ...fixture, id: randomUUID(), title: 'Уведомление ' + index,
+          })))
+        }
       }
       if (typeof patch.ai === 'string') mock.ai = patch.ai
       if (patch.action !== undefined)

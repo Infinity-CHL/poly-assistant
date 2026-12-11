@@ -1,9 +1,7 @@
 import type { common } from '@/shared/i18n/common'
 import { useTranslation } from 'react-i18next'
 import { useProductActivity } from '@/features/product-activity'
-import { isAccessError, isTemporaryQueryError } from '@/shared/api/query-errors'
-import { useQuery } from '@tanstack/react-query'
-import { inboxQuery } from '@/entities/notification'
+import { useStudentInbox } from '@/features/student-inbox'
 import {
   Suspense,
   useCallback,
@@ -131,16 +129,8 @@ export function AppLayout() {
   const winter =
     winterActive(new Date(useMinuteClock()), preferences.winter) &&
     !preferences.highContrast
-  const inbox = useQuery({
-    ...inboxQuery(user?.id ?? ''),
-    enabled: Boolean(user),
-    refetchInterval: (query) =>
-      query.state.error && !isTemporaryQueryError(query.state.error)
-        ? false
-        : 60_000,
-  })
-  const unread =
-    !showBadge || isAccessError(inbox.error) ? 0 : (inbox.data?.unread ?? 0)
+  const { unread: inboxUnread } = useStudentInbox(user?.id ?? '', true)
+  const unread = showBadge ? (inboxUnread ?? 0) : 0
   const location = useLocation()
   useProductActivity(user?.id, location.pathname)
   const path = location.pathname.replace(/\/+$/, '') || routes.home

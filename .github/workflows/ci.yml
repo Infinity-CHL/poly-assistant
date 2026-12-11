@@ -79,7 +79,7 @@ jobs:
         timeout-minutes: 8
         run: npm run test:e2e
       - name: Accessibility and mobile focus in WebKit
-        timeout-minutes: 5
+        timeout-minutes: 10
         run: npm run test:e2e -- --config playwright.focus.config.ts --project=ios-webkit
       - name: Upload browser diagnostics
         if: failure()

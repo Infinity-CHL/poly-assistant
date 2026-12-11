@@ -18,6 +18,7 @@ export default defineConfig({
     '**/international.spec.ts',
     '**/release-candidate.spec.ts',
     '**/assistant.spec.ts',
+    '**/application-reliability.spec.ts',
     '**/pwa.spec.ts',
     '**/product-metrics-feedback.spec.ts',
   ],

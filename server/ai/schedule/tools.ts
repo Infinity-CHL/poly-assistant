@@ -105,6 +105,15 @@ function reliableLessons(rows: ScheduleEntry[]) {
     .sort((a, b) => a.start.getTime() - b.start.getTime())
 }
 
+function hasSubgroupLabel(row: ScheduleEntry) {
+  return (
+    Boolean(row.subgroup_ids?.length) ||
+    /(?:^|[^\p{L}])(?:п\s*\/\s*г|подгрупп[аы]?|subgroup)\s*(?:№\s*)?\d+(?!\p{L}|\d)/iu.test(
+      row.location_label ?? '',
+    )
+  )
+}
+
 function coverage(scopes: Scope[], start: string, end: string) {
   const daily: string[] = []
   const missingDays: string[] = []
@@ -225,6 +234,9 @@ export async function runScheduleTool(
       row.audience === 'unknown' ||
       (!student.subgroupId && row.audience === 'subgroups'),
   )
+  const unknownSubgroup = available.some(
+    ({ row }) => row.audience === 'unknown' && !hasSubgroupLabel(row),
+  )
   const timing = (entry: (typeof lessons)[number]) =>
     time.format(entry.start) + '–' + time.format(entry.end)
   const rowItem = (entry: (typeof lessons)[number]) => ({
@@ -238,7 +250,7 @@ export async function runScheduleTool(
       entry.row.lesson_type,
       entry.row.location_label,
       entry.row.teacher_name,
-      entry.row.audience === 'unknown'
+      entry.row.audience === 'unknown' && !hasSubgroupLabel(entry.row)
         ? (language === 'en' ? "The source does not specify a subgroup" : 'Подгруппа в источнике не указана')
         : !student.subgroupId && entry.row.audience === 'subgroups'
           ? (language === 'en' ? "Class for a specific subgroup" : 'Занятие для отдельной подгруппы')
@@ -394,11 +406,14 @@ export async function runScheduleTool(
         ? (language === 'en' ? "Part of this period is missing from the import." : 'Часть периода не покрыта импортом.')
         : raw.length ? (language === 'en' ? "Import coverage is unconfirmed. The saved schedule may be incomplete." : 'Покрытие импорта не подтверждено; сохранённые занятия могут быть неполными.') : ''
       : '',
-    unconfirmed
-      ? student.subgroupId
-        ? (language === 'en' ? "The source does not specify a subgroup for some classes." : 'У некоторых занятий источник не указал подгруппу.')
-        : (language === 'en' ? "Your subgroup is unconfirmed. Some classes may belong to another subgroup." : 'Подгруппа не подтверждена. Часть занятий может относиться к другой подгруппе.')
+    unknownSubgroup
+      ? (language === 'en' ? 'The source does not specify a subgroup for some classes.' : 'У некоторых занятий источник не указал подгруппу.')
       : '',
+    unconfirmed && !student.subgroupId
+      ? (language === 'en' ? 'Your subgroup is unconfirmed in your profile. Some classes may belong to another subgroup.' : 'Подгруппа не подтверждена в твоём профиле. Часть занятий может относиться к другой подгруппе.')
+      : unconfirmed && !unknownSubgroup
+        ? (language === 'en' ? 'Some classes could not be matched to your subgroup.' : 'Не удалось подтвердить, что все занятия относятся к твоей подгруппе.')
+        : '',
     saved
       ? (stale ? (language === 'en' ? "The data may be out of date. " : 'Данные могут быть устаревшими. ') : '') +
         (sync ? (language === 'en' ? "Last successful check: " : 'Последняя успешная проверка: ') : (language === 'en' ? "Records saved: " : 'Дата сохранения записей: ')) +

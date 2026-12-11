@@ -39,9 +39,10 @@ export function inboxQuery(owner: string) {
       ])
       if (recent.error) throw dataApiError(recent.error, recent.status)
       if (unread.error) throw dataApiError(unread.error, unread.status)
+      if (unread.count === null) throw new Error('Inbox count is unavailable')
       return {
         items: recent.data,
-        unread: unread.count ?? 0,
+        unread: unread.count,
         refreshError,
       }
     },

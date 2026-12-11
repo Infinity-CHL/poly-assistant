@@ -6,4 +6,4 @@ export type {
   ScheduleSelection,
 } from './api/reader'
 export { scheduleQueries } from './api/queries'
-export { matchesGroup } from './model/group-search'
+export { filterGroups, matchesGroup } from './model/group-search'

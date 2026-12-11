@@ -73,7 +73,7 @@ export function findCampuses(
 // Do not treat a preposition before a bare room number as a building prefix.
 function roomLabels(query: string) {
   const pattern =
-    /(?:^|[^\p{L}\p{N}])((?:[а-яa-z]{1,6}-?|(?:нд|ав|пк|сс|пр)\s+)\d{2,6}[а-яa-z]?)(?=$|[^\p{L}\p{N}])/gu
+    /(?:^|[^\p{L}\p{N}])((?:[а-яa-z]{1,6}-?|(?:нд|ав|пк|сс|пр)\s+)?\d{2,6}[а-яa-z]?)(?=$|[^\p{L}\p{N}])/gu
   return [
     ...new Set(
       Array.from(normalize(query).matchAll(pattern), (match) =>
@@ -85,6 +85,12 @@ function roomLabels(query: string) {
 
 export function campusIntent(query: string): CampusIntent | undefined {
   const text = normalize(query).trim()
+  const labels = roomLabels(text)
+  const roomMention = /аудитори|\b(?:room|classroom)\b/u.test(text)
+  const locationQuestion = /где|в каком\s+(?:корпусе|здании)|как\s+(?:понять|узнать|проверить|найти)|\b(?:where|which (?:building|campus)|how (?:can|do) i (?:find|locate))\b/u.test(text)
+  if (roomMention && labels.length && locationQuestion) {
+    return { name: 'get_campus_details', query: text, all: false, roomLookup: true }
+  }
   if (/расписани|следующ.{0,12}пар/u.test(text)) return undefined
   if (/\b(?:room|classroom|floor)\b/u.test(text) && /^(?:where|which|what|how|find|show|room)/u.test(text)) return { name: 'get_campus_details', query: text, all: false, roomLookup: true }
   if (/\b(?:campus|campuses|buildings?)\b/u.test(text) && /^(?:where|which|what|how|show|list|find|campus)/u.test(text)) {
@@ -95,7 +101,7 @@ export function campusIntent(query: string): CampusIntent | undefined {
     /^(?:а\s+)?(?:как\s+(?:пройти|дойти|добраться|доехать|попасть|найти)|где|на\s+каком\s+этаже|покажи|найди|построй\s+маршрут|маршрут|аудитори)/u
   if (
     navigation.test(text) &&
-    (/аудитори/u.test(text) || roomLabels(text).some((label) => campusCodeForRoom(label)))
+    (/аудитори/u.test(text) || labels.some((label) => campusCodeForRoom(label)))
   ) {
     return {
       name: 'get_campus_details',
@@ -127,7 +133,7 @@ export function campusAnswer(intent: CampusIntent, language: 'ru' | 'en' = 'ru')
     labels.length === 1 ? campusCodeForRoom(labels[0] ?? '') : undefined
   if (intent.roomLookup && !roomCode)
     return {
-      text: (language === 'en' ? "Provide the complete room code with its building prefix, such as ПК610. I need it to check the address." : 'Уточни полное обозначение одной аудитории с префиксом корпуса (например, ПК610). Без него я не могу подтвердить адрес или этаж.'),
+      text: (language === 'en' ? "Could you specify the building, the full room code (such as ПК610), or the subject for the room in question? The room number alone does not confirm the address." : 'Уточни корпус, полное обозначение нужной аудитории (например, ПК610) или дисциплину. По одному номеру аудитории нельзя подтвердить адрес.'),
     }
   const campuses = intent.roomLookup
     ? verifiedCampuses.filter(({ code }) => code === roomCode)
