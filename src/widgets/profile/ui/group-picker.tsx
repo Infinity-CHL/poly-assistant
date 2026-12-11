@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next'
 import { useEffect, useId, useRef, useState } from 'react'
-import { matchesGroup } from '@/entities/schedule'
+import { filterGroups } from '@/entities/schedule'
 import { Button, IconButton } from '@/shared/ui/button'
 import { SearchInput } from '@/shared/ui/fields'
 import { Icon } from '@/shared/ui/icon'
@@ -37,8 +37,7 @@ export function GroupPicker({
   const [active, setActive] = useState<string>()
   const position = usePanelPosition(open, trigger, 335)
   const selected = groups?.find((group) => group.id === value)
-  const matches =
-    groups?.filter((group) => matchesGroup(group.code, search)) ?? []
+  const matches = filterGroups(groups ?? [], search)
   const activeIndex = matches.findIndex((group) => group.id === active)
 
   useEffect(() => {

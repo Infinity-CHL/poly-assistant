@@ -167,11 +167,13 @@ function LessonGroups({
 export function ScheduleView({
   viewerId,
   selection,
-  initialDate,
+  date: selectedDate,
+  onDateChange: setDate,
 }: {
   viewerId: string
   selection: ScheduleSelection
-  initialDate?: string
+  date?: string
+  onDateChange: (day: string) => void
 }) {
   const { t } = useTranslation()
   const { language, locale } = useLanguage()
@@ -179,7 +181,7 @@ export function ScheduleView({
   const weekdays = language === 'en' ? ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] : ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс']
   const now = useMinuteClock()
   const today = moscowDay(new Date(now))
-  const [date, setDate] = useState(initialDate ?? today)
+  const date = selectedDate ?? today
   const [mode, setMode] = useState<Mode>('day')
   const next = useQuery({
     ...scheduleQueries.next(viewerId, selection),

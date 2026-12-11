@@ -232,3 +232,33 @@ test('backend берёт группу и подтверждённую подгр
   assert.match(answer?.metadata?.blocks[0]?.title ?? '', /261-322/)
   assert(routes.some((url) => url.pathname.endsWith('/schedule_calendar')))
 })
+
+test('QA-003: метка источника и подтверждение подгруппы студента отображаются отдельно', async () => {
+  const row = lesson('2026-11-30T06:00:00Z', '2026-11-30T07:30:00Z', {
+    audience: 'unknown',
+    location_label: 'А-201, п/г 2',
+  })
+  const reader = {
+    between: async () => [row],
+    session: async () => [row],
+    next: async () => row,
+    coverageRange: async () => coverage,
+  }
+  for (const person of [student, { ...student, subgroupId }]) {
+    const result = await runScheduleTool(
+      reader,
+      'get_schedule',
+      scheduleDate,
+      person,
+      now,
+      undefined,
+      true,
+    )
+    const detail = result.metadata?.blocks[0]?.items?.[0]?.detail
+    assert.match(detail ?? '', /п\/г 2/)
+    assert.doesNotMatch(detail ?? '', /не указана/)
+    assert.doesNotMatch(result.text, /источник не указал/)
+    assert.match(result.text, /не подтвержден|не удалось подтвердить/i)
+    assert.equal(result.facts?.unconfirmed, true)
+  }
+})

@@ -6,3 +6,5 @@ export {
   verifiedCampuses,
   type Campus,
 } from './model/campus'
+
+export { roomSearchDigits, scheduleRoomMatches } from './model/schedule-rooms'

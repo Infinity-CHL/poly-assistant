@@ -4,7 +4,7 @@ import type { common } from '@/shared/i18n/common'
 import { winterActive } from '@/shared/theme/winter-season'
 import { ProfileBadge } from '@/entities/achievement'
 import type { ReactNode } from 'react'
-import { Link, useNavigate } from 'react-router'
+import { Link } from 'react-router'
 import {
   VoiceInputButton,
   VoiceInputFeedback,
@@ -16,7 +16,7 @@ import { useMinuteClock } from '@/shared/lib/use-minute-clock'
 import { useQuery } from '@tanstack/react-query'
 import { useAuth } from '@/features/auth'
 import { normalizeProfileName } from '@/shared/lib/profile-name'
-import { inboxQuery } from '@/entities/notification'
+import { useStudentInbox } from '@/features/student-inbox'
 import { nearestDeadlines, tasksQuery } from '@/entities/task'
 import { scheduleQueries } from '@/entities/schedule'
 import { routes } from '@/shared/config/routes'
@@ -72,8 +72,7 @@ export default function HomePage() {
   const { t } = useTranslation()
   const { user, profile } = useAuth()
   const name = normalizeProfileName(profile?.display_name ?? '')
-  const navigate = useNavigate()
-  const { draft, setDraft } = useAssistantChat()
+  const { draft, setDraft, sendFromHome } = useAssistantChat()
   const { preferences } = useTheme()
   const { language } = useLanguage()
   const voiceEnabled = preferences.voice
@@ -111,9 +110,8 @@ export default function HomePage() {
     enabled: Boolean(id && groupId),
   })
   const tasks = useQuery({ ...tasksQuery(id), enabled: Boolean(id) })
-  const inbox = useQuery({ ...inboxQuery(id), enabled: Boolean(id) })
+  const { unread, failed: inboxFailed } = useStudentInbox(id)
   const taskData = readableQueryData(tasks)
-  const inboxData = readableQueryData(inbox)
   const lessonData = readableQueryData(todaysLessons)
   const coverageData = readableQueryData(todayCoverage)
   const lesson = readableQueryData(next)
@@ -190,7 +188,7 @@ export default function HomePage() {
             onSubmit={(event) => {
               event.preventDefault()
               voice.cancel()
-              void navigate(routes.assistant)
+              sendFromHome(draft)
             }}
           >
             <div className="a11y-field flex min-w-0 items-center rounded-full border border-control-border bg-surface p-1">
@@ -352,10 +350,10 @@ export default function HomePage() {
             to={routes.notifications}
             title={t('homeUnread')}
             value={
-              inbox.isError && inboxData === undefined ? (
+              unread !== undefined ? (
+                String(unread)
+              ) : inboxFailed ? (
                 t('homeLoadError')
-              ) : inboxData ? (
-                String(inboxData.unread)
               ) : (
                 <StatusSkeleton />
               )

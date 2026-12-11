@@ -37,6 +37,9 @@ test('room navigation clarifies missing, unknown or ambiguous prefixes', () => {
     'Где аудитория ХХ610?',
     'Как пройти в аудиторию ПК610 или ПР2403?',
     'Где аудитория?',
+    'Преподаватель перенёс пару из аудитории 305 в 405. Как понять, в каком корпусе аудитория 405?',
+    'Занятие перенесли из ПР305 в аудиторию 405. В каком корпусе искать 405?',
+    'Class moved from room ПК610 to room 405. Which building is room 405 in?',
   ]) {
     const result = answer(query)
     assert.match(result.text, /Уточни/)
