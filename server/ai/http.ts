@@ -26,6 +26,8 @@ import {
   type AssistantMetadata,
 } from '../../src/shared/lib/assistant-response.ts'
 import {
+  academicGuidance,
+  academicPolicyIntent,
   asksUniversityKnowledge,
   type createKnowledgeRetrieval,
 } from './knowledge/rag.ts'
@@ -40,6 +42,7 @@ import {
   type createTaskIntentResolver,
   type createTaskActionProposer,
 } from './student/task-actions.ts'
+import { campusAnswer, campusIntent } from './student/campuses.ts'
 import type { createStudentIntelligence } from './student/intelligence.ts'
 import type { createScheduleIntelligence } from './schedule/intelligence.ts'
 import type { ChatStore } from './store.ts'
@@ -454,6 +457,14 @@ export function createAssistantServer(
               yield external
               return
             }
+            const policy = command ? undefined : academicPolicyIntent(query)
+            if (policy) {
+              const ground = await retrieveKnowledge?.(accessToken, query, signal, undefined, language).catch(() => undefined)
+              signal.throwIfAborted()
+              metadata = ground?.metadata
+              yield ground?.text ?? academicGuidance(policy, language)
+              return
+            }
             const refusal = unsupportedAction(query, language)
             if (
               taskActions &&
@@ -549,6 +560,13 @@ export function createAssistantServer(
                 refusal ??
                 (language === 'en' ? "Task actions are unavailable in chat. Open Tasks instead." : 'Действия с задачами через чат пока недоступны. Открой раздел «Задачи».')
               )
+              return
+            }
+            const room = campusIntent(query)
+            if (room?.roomLookup && followUp?.kind !== 'schedule') {
+              const answer = campusAnswer(room, language)
+              metadata = answer.metadata
+              yield answer.text
               return
             }
             const combined = await crossDomain?.(

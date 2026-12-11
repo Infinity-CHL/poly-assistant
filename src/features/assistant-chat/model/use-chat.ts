@@ -1,5 +1,6 @@
 import { useLanguage } from '@/shared/i18n'
 import { readText, readUuid } from '@/shared/lib/data-validation'
+import { readHomeQuestion, saveHomeQuestion } from '@/shared/lib/home-question'
 import { useBlockAppUpdate } from '@/shared/lib/update-safety'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { isAccessError, readableQueryData } from '@/shared/api/query-errors'
@@ -51,12 +52,14 @@ export function useChat(ownerId: string, accessToken: string | undefined) {
   const chatPath = pathname === routes.assistant || Boolean(chatId)
   const pathRef = useRef(pathname)
   const [drafts, setDrafts] = useState(() => new Map<string | null, string>())
-  const draft = drafts.get(chatId) ?? ''
+  const [homeQuestion, setHomeQuestion] = useState(() => readHomeQuestion(ownerId))
+  const homeDraft = !chatId || chatId === homeQuestion?.chatId ? homeQuestion : undefined
   const [live, setLive] = useState<LiveTurn | null>(null)
   const [waiting, setWaiting] = useState(false)
   const [stopping, setStopping] = useState(false)
+  const draft = drafts.get(chatId) ?? (!waiting ? homeDraft?.text : undefined) ?? ''
   useBlockAppUpdate(
-    waiting || stopping || [...drafts.values()].some((value) => value.trim()),
+    waiting || stopping || Boolean(homeQuestion) || [...drafts.values()].some((value) => value.trim()),
   )
   const [notice, setNotice] = useState<AssistantRequestError['code'] | 'cancelled' | 'stopped' | null>(null)
   const [retry, setRetry] = useState<TurnRequest | null>(null)
@@ -151,6 +154,12 @@ export function useChat(ownerId: string, accessToken: string | undefined) {
           if (!current.answerId && event.status === 'interrupted')
             setNotice('cancelled')
           current.metadata = event.metadata
+          if (current.status === 'completed') {
+            if (readHomeQuestion(ownerId)?.attemptId === turn.attemptId) {
+              saveHomeQuestion(ownerId)
+            }
+            setHomeQuestion((previous) => previous?.attemptId === turn.attemptId ? undefined : previous)
+          }
         }
         publish()
       }
@@ -209,10 +218,33 @@ export function useChat(ownerId: string, accessToken: string | undefined) {
     })
   }
 
+  function sendFromHome(input: string) {
+    const text = readText(input, maxMessageLength)
+    if (active.current || !ownerId || !accessToken) return
+    void navigate(routes.assistant)
+    if (!text) return
+    const turn = homeDraft?.text === text ? homeDraft : {
+      chatId: crypto.randomUUID(),
+      newChat: true,
+      userMessageId: crypto.randomUUID(),
+      attemptId: crypto.randomUUID(),
+      text,
+    }
+    saveHomeQuestion(ownerId, turn)
+    setHomeQuestion(turn)
+    updateDraft(null, '')
+    pathRef.current = routes.assistant
+    void submit(turn)
+  }
+
   function send(input: string) {
     const text = readText(input, maxMessageLength)
     if (!text || invalidChatRoute || active.current) return
     if (input === draft) updateDraft(chatId, '')
+    if (homeDraft?.text === text) {
+      void submit(homeDraft)
+      return
+    }
     void submit({
       chatId: chatId ?? crypto.randomUUID(),
       newChat: !chatId,
@@ -335,8 +367,15 @@ export function useChat(ownerId: string, accessToken: string | undefined) {
         ? (language === 'en' ? 'Generation stopped.' : 'Генерация остановлена.')
         : assistantErrorMessage(notice, language),
     draft,
-    setDraft: (value: string) => updateDraft(chatId, value),
+    setDraft: (value: string) => {
+      if (homeDraft && !waiting && value !== homeDraft.text) {
+        saveHomeQuestion(ownerId)
+        setHomeQuestion(undefined)
+      }
+      updateDraft(chatId, value)
+    },
     send,
+    sendFromHome,
     cancel,
     switchChat,
     regenerate,
@@ -393,6 +432,10 @@ export function useChat(ownerId: string, accessToken: string | undefined) {
     },
     remove: async (id: string) => {
       await deleteChat(ownerId, id)
+      if (homeQuestion?.chatId === id) {
+        saveHomeQuestion(ownerId)
+        setHomeQuestion(undefined)
+      }
       updateDraft(id, '')
       if (id === chatId) switchChat()
       cache.removeQueries({

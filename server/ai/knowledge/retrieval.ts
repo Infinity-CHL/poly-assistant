@@ -34,6 +34,7 @@ export const enrollmentQuery = 'справка об обучении стату�
 // Search aliases point to topics in the verified catalog. They do not
 // translate or generate the official instructions themselves.
 const englishAliases: readonly [RegExp, string][] = [
+  [/\b(?:certificate (?:of |listing |showing )?(?:courses|subjects) (?:taken|completed)|certificate listing (?:courses|subjects)|record of (?:courses|subjects) (?:taken|completed))\b/u, 'справка о прослушанных дисциплинах перечень предметов'],
   [/\b(?:enrol(?:l)?ment certificate|proof of enrol(?:l)?ment)\b/u, enrollmentQuery],
   [/\b(?:return|resume|end|finish).{0,30}academic leave\b/u, 'выход из академического отпуска'],
   [/\bacademic leave\b/u, 'заявление академический отпуск'],

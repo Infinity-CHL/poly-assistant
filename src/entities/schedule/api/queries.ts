@@ -64,6 +64,13 @@ export const scheduleQueries = {
       queryFn: () => reader().session(selection, start, end),
     }),
 
+  roomOccurrences: (viewerId: string, selection: ScheduleSelection, digits: string) =>
+    queryOptions({
+      queryKey: ['schedule', viewerId, 'rooms', selection, digits],
+      staleTime: 60_000,
+      queryFn: ({ signal }) => reader(signal).roomOccurrences(selection, digits),
+    }),
+
   subgroupNames: (ids: string[]) =>
     queryOptions({
       queryKey: ['schedule', 'subgroup-names', ids],

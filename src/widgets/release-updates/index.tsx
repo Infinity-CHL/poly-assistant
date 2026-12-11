@@ -84,14 +84,13 @@ export function ReleaseHistory() {
 }
 
 export function ReleaseInbox({
-  owner,
   releases,
+  receipts,
 }: {
-  owner: string
   releases: AppRelease[]
+  receipts: ReturnType<typeof useReleaseReceipts>
 }) {
   const { t } = useTranslation('releaseUi')
-  const receipts = useReleaseReceipts(owner)
   if (!releases.length) return null
   return (
     <ul aria-label={t('releaseInbox')} className="mb-3 grid max-w-3xl gap-2">

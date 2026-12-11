@@ -20,9 +20,107 @@ export interface KnowledgeGrounding {
 const topic =
   /справк|общежити|стипенди|студенческ.{0,12}билет|деканат|академическ.{0,12}отпуск|пересдач|воинск.{0,12}уч[её]т|учебн.{0,12}процедур|дубликат|диплом|зач[её]тн.{0,10}книжк|техподдерж|карточк.{0,12}студент|лмс|lms|сдо|мфц|уч[её]тн.{0,8}запис|тьютор|график.{0,15}учеб|университетск.{0,15}сервис|личн.{0,8}кабинет|электронн.{0,8}почт|политех|университет/u
 
+export function academicPolicyIntent(query: string) {
+  const text = normalize(query)
+  const question =
+    /можно\s+ли|могу\s+ли|нужно\s+ли|надо\s+ли|обязательн|разрешен|допустим|\b(?:can i|may i|do i (?:have|need) to|is it (?:allowed|required)|must i)\b/u
+  if (!question.test(text)) return undefined
+  if (
+    /зачет|экзамен|аттестац|\b(?:exam|assessment|credit test)\b/u.test(text) &&
+    /приход|присутств|явк|посещ|являт|явит|идти|прийти|\b(?:attend|attendance|come|show up|be present)\b/u.test(
+      text,
+    )
+  )
+    return 'attendance'
+  if (
+    /отчет|лабораторн|задани|работ[уыае]|\b(?:report|assignment|lab work|coursework)\b/u.test(
+      text,
+    ) &&
+    /отправ|загруз|сда[тч]|представ|прикреп|\b(?:submit|submission|upload|hand in|send)\b/u.test(
+      text,
+    ) &&
+    /защит|срок|закры|дедлайн|\b(?:defend|defen[cs]e|deadline|clos(?:e|es|ing))\b/u.test(
+      text,
+    )
+  )
+    return 'submission'
+  return undefined
+}
+
+type AcademicPolicy = NonNullable<ReturnType<typeof academicPolicyIntent>>
+
+export function academicGuidance(
+  policy: AcademicPolicy,
+  language: 'ru' | 'en',
+) {
+  if (policy === 'attendance')
+    return language === 'en'
+      ? 'Ask the instructor or the person responsible for the course whether you need to attend. If a grade is already in the student portal, that entry alone does not confirm you can skip the assessment.'
+      : 'Уточни у преподавателя или ответственного за дисциплину, нужно ли присутствовать. Если оценка уже стоит в личном кабинете, сама запись не подтверждает, что аттестацию можно пропустить.'
+  return language === 'en'
+    ? 'Ask your instructor whether you can submit the work by the deadline and defend it later. The submission deadline alone does not confirm the defence arrangements.'
+    : 'Уточни у преподавателя, можно ли отправить работу в срок и защитить её позже. Дедлайн отправки сам по себе не подтверждает, когда разрешено защищать работу.'
+}
+
+function comparisonQueries(query: string) {
+  const text = normalize(query)
+    .trim()
+    .replace(/[?!]+$/u, '')
+  const match =
+    /^(?:чем\s+)?(.+?)\s+отлича\p{L}*\s+от\s+(.+)$/u.exec(text) ??
+    /^(?:(?:в чем\s+)?разница между|сравни)\s+(.+)\s+и\s+(.+)$/u.exec(text) ??
+    /^(?:what(?:'s| is) the difference between|compare)\s+(.+)\s+(?:and|with|vs\.?)\s+(.+)$/u.exec(
+      text,
+    )
+  return match?.[1] && match[2] ? [match[1], match[2]] : undefined
+}
+
+const englishDocumentPurposes = new Map([
+  [
+    'enrollment-certificate',
+    'Confirms your current status as an enrolled student.',
+  ],
+  [
+    'study-certificate',
+    'Lists the courses you took during your period of study.',
+  ],
+])
+
+function compareKnowledge(
+  rows: Parameters<typeof rankKnowledge>[0],
+  queries: string[],
+  language: 'ru' | 'en',
+) {
+  const matches = queries.map((query) => rankKnowledge(rows, query)[0])
+  const [first, second] = matches
+  if (!first || !second || first.id === second.id) return undefined
+  const ground = groundKnowledge([first, second], language)
+  if (!ground) return undefined
+  return {
+    ...ground,
+    text: [
+      language === 'en'
+        ? 'The official guides describe different purposes:'
+        : 'У этих документов разное назначение:',
+      ...[first, second].map(
+        (document) =>
+          '- **' +
+          document.title +
+          '** — ' +
+          (language === 'en'
+            ? (englishDocumentPurposes.get(document.id) ?? document.summary)
+            : document.summary),
+      ),
+      reviewNotice([first, second], language, new Date()),
+    ]
+      .filter(Boolean)
+      .join('\n'),
+  }
+}
+
 export function asksUniversityKnowledge(query: string) {
   const text = normalize(query)
-  return knowledgeQuery(query) !== query || /\b(?:enrol(?:l)?ment certificate|proof of enrol(?:l)?ment|student id card|academic leave|student portal|university dormitory)\b/u.test(text) || topic.test(text) || /(?:подтвер|доказ).*(?:студент|обуч)/u.test(text)
+  return Boolean(academicPolicyIntent(query)) || knowledgeQuery(query) !== query || /\b(?:enrol(?:l)?ment certificate|proof of enrol(?:l)?ment|student id card|academic leave|student portal|university dormitory)\b/u.test(text) || topic.test(text) || /(?:подтвер|доказ).*(?:студент|обуч)/u.test(text)
 }
 
 function reviewNotice(docs: ReturnType<typeof rankKnowledge>, language: 'ru' | 'en', now: Date) {
@@ -130,10 +228,22 @@ export function createKnowledgeRetrieval(url: URL, publishableKey: string) {
       : await scanKnowledgeCatalog((offset, limit) => reader.list({ offset, limit }), readSignal)
     readSignal.throwIfAborted()
     if (!reference) {
-      const ranked = rankKnowledge(
-        rows.filter((row) => row !== null),
-        query,
-      )
+      const catalog = rows.filter((row) => row !== null)
+      const policy = academicPolicyIntent(query)
+      if (policy) {
+        // The general regulations index is a starting point, not evidence for a course rule.
+        const regulations = catalog.find(({ id }) => id === 'study-regulations')
+        const document = regulations && verifiedDocument(regulations)
+        const source = document ? groundKnowledge([document], language) : undefined
+        return source && {
+          ...source,
+          text: academicGuidance(policy, language) +
+            (language === 'en' ? ' The card links to the university regulations index.' : ' В карточке — каталог нормативных документов университета.'),
+        }
+      }
+      const comparison = comparisonQueries(query)
+      if (comparison) return compareKnowledge(catalog, comparison, language)
+      const ranked = rankKnowledge(catalog, query)
       const canonical =
         knowledgeQuery(query) === enrollmentQuery &&
         ranked.find((doc) => doc.id === 'enrollment-certificate')

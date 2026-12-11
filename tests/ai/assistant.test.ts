@@ -1400,3 +1400,111 @@ test('a streamed response reserves its configured model and saves measured usage
     ['finish', 'owner', 'completed', 'Поток', 51],
   ])
 })
+
+test('QA-001: явный перенос в аудиторию без корпуса не строит маршрут из расписания или контекста', async (t) => {
+  const post = await start(
+    t,
+    () => assert.fail('Unexpected general generation'),
+    {
+      ...mockStore(async () => {}),
+      async begin(_owner, turn) {
+        return {
+          chatId,
+          answerId: 'answer',
+          status: 'pending',
+          run: true,
+          text: '',
+          history: [{ role: 'user', content: turn.text ?? '' }],
+        }
+      },
+      async previous() {
+        return {
+          question: 'Где ПР305?',
+          answer: 'Прянишникова',
+          metadata: {
+            blocks: [],
+            sources: [],
+            context: { topic: 'campus', campus: 'pr' },
+          },
+        }
+      },
+    },
+    {
+      crossDomain: async () =>
+        assert.fail('Do not infer a building from the saved schedule'),
+      schedule: async () =>
+        assert.fail('Do not replace an explicit room lookup with classes'),
+    },
+  )
+  const frames = await framesOf(
+    await post({
+      ...input,
+      newChat: false,
+      text: 'Преподаватель перенёс пару из аудитории 305 в 405. Как понять, в каком корпусе аудитория 405?',
+    }),
+  )
+  const text = frames
+    .flatMap((frame) => (frame.type === 'delta' ? frame.text : []))
+    .join('')
+  assert.match(text, /уточни корпус.*или дисциплину/i)
+  assert.doesNotMatch(text, /Прянишников/iu)
+  assert.deepEqual(frames.at(-1), { type: 'end', status: 'completed' })
+})
+
+test('QA-002/004: вопросы о сдаче и присутствии обходят расписание и поиск по названию портала', async (t) => {
+  const base = mockStore(async () => {})
+  const questions: [string, string, RegExp][] = [
+    [
+      'Можно ли отправить отчёт до закрытия СДО, а защитить его на следующей паре?',
+      'ru',
+      /преподавателя.*отправить работу.*защитить её позже/i,
+    ],
+    [
+      'Как понять, нужно ли приходить на зачёт, если оценка уже стоит в личном кабинете?',
+      'ru',
+      /преподавателя.*нужно ли присутствовать.*оценка/i,
+    ],
+    [
+      'Do I need to attend the exam if my grade is already in the student portal?',
+      'en',
+      /ask the instructor.*grade/i,
+    ],
+  ]
+  const lookups: string[] = []
+  const post = await start(
+    t,
+    () => assert.fail('Unexpected general generation'),
+    {
+      ...base,
+      async begin(owner, turn) {
+        return {
+          ...(await base.begin(owner, turn)),
+          history: [{ role: 'user', content: turn.text ?? '' }],
+        }
+      },
+    },
+    {
+      crossDomain: async () => assert.fail('Not a compound lookup'),
+      schedule: async () => assert.fail('Not a schedule lookup'),
+      student: async () => assert.fail('Not a student data lookup'),
+      interpretTask: async () =>
+        assert.fail('A question does not propose a task'),
+      retrieveKnowledge: async (_token, query) => {
+        lookups.push(query)
+        return undefined
+      },
+    },
+  )
+  for (const [text, language, expected] of questions) {
+    const frames = await framesOf(await post({ ...input, text, language }))
+    const answer = frames
+      .flatMap((frame) => (frame.type === 'delta' ? frame.text : []))
+      .join('')
+    assert.match(answer, expected)
+    assert.deepEqual(frames.at(-1), { type: 'end', status: 'completed' })
+  }
+  assert.deepEqual(
+    lookups,
+    questions.map(([question]) => question),
+  )
+})

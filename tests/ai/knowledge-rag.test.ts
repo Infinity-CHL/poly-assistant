@@ -7,12 +7,13 @@ import { createEngine } from '../../server/ai/engine.ts'
 import {
   asksUniversityKnowledge,
   groundKnowledge,
+  createKnowledgeRetrieval,
 } from '../../server/ai/knowledge/rag.ts'
 import { rankKnowledge } from '../../server/ai/knowledge/retrieval.ts'
 
 type Row = Database['public']['Views']['knowledge_documents']['Row']
 
-test('ранжирование ищет справку по перефразированному вопросу и исключает неподтверждённый материал', async () => {
+async function catalog() {
   type SourceFixture = { id: string; title: string; url: string }
   type DocumentFixture = {
     id: string
@@ -61,6 +62,11 @@ test('ранжирование ищет справку по перефразир
       search_text: null,
     }
   })
+  return rows
+}
+
+test('ранжирование ищет справку по перефразированному вопросу и исключает неподтверждённый материал', async () => {
+  const rows = await catalog()
   for (const question of [
     'Как получить справку об обучении?',
     'Где взять справку для работы?',
@@ -109,4 +115,76 @@ test('движок продолжает выдавать фрагменты дл
     })?.sources,
     [],
   )
+})
+
+test('QA-005: сравнение независимо находит обе опубликованные справки и объясняет их назначение', async (t) => {
+  const rows = await catalog()
+  t.mock.method(globalThis, 'fetch', async () => Response.json(rows))
+  const retrieve = createKnowledgeRetrieval(
+    new URL('https://knowledge.example.test'),
+    'fixture',
+  )
+  const signal = new AbortController().signal
+  for (const [question, language] of [
+    [
+      'Чем справка о статусе обучающегося отличается от справки о прослушанных дисциплинах?',
+      'ru',
+    ],
+    [
+      'В чем разница между справкой о прослушанных дисциплинах и справкой о статусе обучающегося?',
+      'ru',
+    ],
+    [
+      'What is the difference between an enrollment certificate and a certificate listing courses completed?',
+      'en',
+    ],
+  ] as const) {
+    const result = await retrieve(
+      'fixture',
+      question,
+      signal,
+      undefined,
+      language,
+    )
+    assert(result, question)
+    assert.deepEqual([...(result.metadata.context.documentIds ?? [])].sort(), [
+      'enrollment-certificate',
+      'study-certificate',
+    ])
+    if (language === 'en') {
+      assert.match(result.text, /Confirms your current status/)
+      assert.match(result.text, /Lists the courses you took/)
+    } else {
+      assert.match(result.text, /подтверждения текущего статуса/)
+      assert.match(result.text, /перечень дисциплин за период обучения/)
+    }
+    assert.doesNotMatch(result.text, /уточни, какая|which one do you need/i)
+    assert.equal(result.metadata.blocks.length, 2)
+    assert(
+      result.metadata.sources.every((source) =>
+        source.url.startsWith('https://'),
+      ),
+    )
+    assert(result.metadata.sources.length)
+  }
+})
+
+test('academic policy guidance links the verified regulations index without citing portal or LMS login', async (t) => {
+  const rows = await catalog()
+  t.mock.method(globalThis, 'fetch', async () => Response.json(rows))
+  const retrieve = createKnowledgeRetrieval(
+    new URL('https://knowledge.example.test'),
+    'fixture',
+  )
+  const signal = new AbortController().signal
+  for (const question of [
+    'Можно ли отправить отчёт до закрытия СДО, а защитить его на следующей паре?',
+    'Как понять, нужно ли приходить на зачёт, если оценка уже стоит в личном кабинете?',
+  ]) {
+    const result = await retrieve('fixture', question, signal)
+    assert(result)
+    assert.match(result.text, /Уточни у преподавателя/)
+    assert.deepEqual(result.metadata.context.documentIds, ['study-regulations'])
+    assert(result.metadata.sources[0]?.url.startsWith('https://'))
+  }
 })

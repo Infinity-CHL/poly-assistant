@@ -108,6 +108,24 @@ export function createScheduleReader(client: Client, signal?: AbortSignal) {
       return between(selection, periodStart, periodEnd, true)
     },
 
+    async roomOccurrences(selection: ScheduleSelection, digits: string) {
+      if (!/^\d{3,6}$/.test(digits)) return []
+      const rows: Pick<ScheduleEntry, 'room_id' | 'location_label' | 'locations'>[] = []
+      const pageSize = 250
+      for (let offset = 0; ; offset += pageSize) {
+        const query = lessons(client, selection)
+          .ilike('location_label', '%' + digits + '%')
+          .eq('status', 'scheduled')
+          .order('id')
+          .range(offset, offset + pageSize - 1)
+        if (signal) query.abortSignal(signal)
+        const { data, error, status } = await query
+        if (error) throw dataApiError(error, status)
+        rows.push(...data)
+        if (data.length < pageSize) return rows
+      }
+    },
+
     async subgroupNames(ids: string[]) {
       const { data, error, status } = await client
         .from('academic_subgroups')

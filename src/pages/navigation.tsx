@@ -6,8 +6,12 @@ import {
   campusLocation,
   campusMatches,
   campusQuery,
+  roomSearchDigits,
+  scheduleRoomMatches,
   verifiedCampuses,
 } from '@/entities/campus'
+import { useAuth } from '@/features/auth'
+import { scheduleQueries } from '@/entities/schedule'
 import { queryErrorMessage, readableQueryData } from '@/shared/api/query-errors'
 import { readText } from '@/shared/lib/data-validation'
 import { universityLinks } from '@/shared/lib/university-links'
@@ -32,18 +36,39 @@ export default function NavigationPage() {
   const catalog = readableQueryData(directory)
   const known = catalog?.buildings.length ? catalog.buildings : verifiedCampuses
   const rooms = catalog?.rooms ?? []
-  const results = known.filter(
-    (campus) =>
-      (search.trim() || !campusCode || campusCode === campus.code) &&
-      (campusMatches(
-        campus.name + ' ' + campus.address + ' ' + campus.code,
-        search,
-      ) ||
-        rooms.some(
-          (room) =>
-            room.building_id === campus.id && campusMatches(room.code, search),
-        )),
+  const { user, profile } = useAuth()
+  const digits = roomSearchDigits(search)
+  const selection = {
+    groupId: profile?.group_id ?? '',
+    subgroupId: profile?.subgroup_id ?? undefined,
+  }
+  const lookupEnabled = Boolean(user && selection.groupId && digits)
+  const lookup = useQuery({
+    ...scheduleQueries.roomOccurrences(user?.id ?? '', selection, digits ?? ''),
+    enabled: lookupEnabled,
+  })
+  const scheduleMatches = scheduleRoomMatches(
+    search,
+    readableQueryData(lookup) ?? [],
+    rooms,
+    known,
   )
+  const loading = directory.isPending || (lookupEnabled && lookup.isPending)
+  const results = digits
+    ? known.filter(({ code }) => scheduleMatches.has(code))
+    : known.filter(
+        (campus) =>
+          (search.trim() || !campusCode || campusCode === campus.code) &&
+          (campusMatches(
+            campus.name + ' ' + campus.address + ' ' + campus.code,
+            search,
+          ) ||
+            rooms.some(
+              (room) =>
+                room.building_id === campus.id &&
+                campusMatches(room.code, search),
+            )),
+      )
   return (
     <>
       <PageHeader title={t('campusHeading')} />
@@ -61,7 +86,7 @@ export default function NavigationPage() {
           {t('campusAll')}
         </Link>
       )}
-      {directory.isPending && (
+      {loading && (
         <SkeletonStatus
           label={t('campusLoading')}
           className="grid gap-3 sm:grid-cols-2"
@@ -100,7 +125,18 @@ export default function NavigationPage() {
           retry={() => void directory.refetch()}
         />
       )}
-      {!directory.isPending && !results.length && (
+      {lookupEnabled && lookup.isError && (
+        <ErrorState
+          message={queryErrorMessage(
+            lookup.error,
+            t('campusError'),
+            Boolean(lookup.data),
+            i18n.resolvedLanguage === 'en' ? 'en' : 'ru',
+          )}
+          retry={() => void lookup.refetch()}
+        />
+      )}
+      {!loading && !results.length && !(lookupEnabled && lookup.isError) && (
         <EmptyState
           icon="navigation"
           title={t('campusEmpty')}
@@ -108,7 +144,7 @@ export default function NavigationPage() {
         />
       )}
       <ul className="grid gap-3 sm:grid-cols-2">
-        {!directory.isPending &&
+        {!loading &&
           results.map((campus) => (
             <li key={campus.code} className="motion-reveal">
               <Card>
@@ -125,7 +161,14 @@ export default function NavigationPage() {
                     </p>
                   </div>
                 </div>
-                {search.trim() &&
+                {digits &&
+                  [...(scheduleMatches.get(campus.code) ?? [])].map((room) => (
+                    <Badge key={room} className="mt-2 mr-1">
+                      {room}
+                    </Badge>
+                  ))}
+                {!digits &&
+                  search.trim() &&
                   rooms
                     .filter(
                       (room) =>

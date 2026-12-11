@@ -598,6 +598,7 @@ async function main() {
             candidate.summary +
             '\n\n' +
             releaseNoteKinds
+              .filter((kind) => candidate.notes[kind].length > 0)
               .map(
                 (kind) =>
                   '### ' +
@@ -612,7 +613,7 @@ async function main() {
             {
               tag_name: tag,
               target_commitish: sha,
-              name: tag + ' Beta',
+              name: candidate.title,
               prerelease: true,
               body,
             },
