@@ -89,6 +89,7 @@ const kinds: readonly string[] = [
 ]
 const routes = new Set([
   '/schedule',
+  '/schedule/semester',
   '/tasks',
   '/navigation',
   '/documents',

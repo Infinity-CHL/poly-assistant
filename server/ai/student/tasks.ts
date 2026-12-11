@@ -135,10 +135,11 @@ export async function readTasks(
   now: Date,
   signal: AbortSignal,
   scope = deadlineScope(intent, now),
+  allPages = false,
 ) {
   const query = client
     .from('tasks')
-    .select('id,title,due_at,priority,status')
+    .select('id,owner_id,title,due_at,priority,status')
     .eq('owner_id', owner)
     .abortSignal(signal)
   const nowIso = now.toISOString()
@@ -166,12 +167,22 @@ export async function readTasks(
       query.or('priority.eq.high,due_at.lt.' + before)
     }
   }
-  const { data, error } = await query
+  const sorted = query
     .order('due_at', { ascending: true, nullsFirst: false })
     .order('id')
-    .limit(101)
-  if (error) throw error
-  return data
+  if (!allPages) {
+    const { data, error } = await sorted.limit(101)
+    if (error) throw error
+    return data
+  }
+  const rows = []
+  const pageSize = 250
+  for (let offset = 0; ; offset += pageSize) {
+    const { data, error } = await sorted.range(offset, offset + pageSize - 1)
+    if (error) throw error
+    rows.push(...data)
+    if (data.length < pageSize) return rows
+  }
 }
 
 type TaskRow = Pick<

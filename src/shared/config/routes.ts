@@ -12,6 +12,7 @@ export const routes = {
   assistant: '/assistant',
   chat: '/assistant/:chatId',
   schedule: '/schedule',
+  semester: '/schedule/semester',
   tasks: '/tasks',
   navigation: '/navigation',
   documents: '/documents',

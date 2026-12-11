@@ -6,6 +6,7 @@ import { welcome } from './welcome'
 import { releaseUi } from './release-ui'
 import { common } from './common'
 import { international } from './international'
+import { smartDayUi } from './smart-day'
 import {
   detectLanguage,
   intlLocales,
@@ -30,6 +31,7 @@ export const resources = {
     auth: auth.ru,
     international: international.ru,
     welcome: welcome.ru,
+    smartDay: smartDayUi.ru,
   },
   en: {
     common: common.en,
@@ -38,6 +40,7 @@ export const resources = {
     auth: auth.en,
     international: international.en,
     welcome: welcome.en,
+    smartDay: smartDayUi.en,
   },
 } as const
 

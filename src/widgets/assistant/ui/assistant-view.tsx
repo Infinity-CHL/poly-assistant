@@ -1,4 +1,6 @@
-import { useSearchParams } from 'react-router'
+import { useLocation, useSearchParams } from 'react-router'
+import { useAuth } from '@/features/auth'
+import { readText } from '@/shared/lib/data-validation'
 import { internationalGuides } from '@/shared/lib/international-guides'
 import { readInternationalCategory } from '@/shared/lib/international-categories'
 import { useTranslation } from 'react-i18next'
@@ -11,7 +13,7 @@ import {
   type AnswerSpeech,
 } from '@/features/answer-speech'
 import { useTheme } from '@/shared/theme/theme-context'
-import { useAssistantChat } from '@/features/assistant-chat'
+import { maxMessageLength, useAssistantChat } from '@/features/assistant-chat'
 import { Button, IconButton } from '@/shared/ui/button'
 import { Icon } from '@/shared/ui/icon'
 import {
@@ -203,9 +205,12 @@ function Answer({
 export function AssistantView() {
   const { t } = useTranslation()
   const { language } = useLanguage()
+  const { user } = useAuth()
+  const { state } = useLocation()
   const [params] = useSearchParams()
   const topic = readInternationalCategory(params.get('topic'))
-  const topicQuestion = topic ? internationalGuides[topic][language].question : undefined
+  const semesterQuestion = user && state?.studyOwner === user.id ? readText(state.studyQuestion, maxMessageLength) : null
+  const topicQuestion = semesterQuestion ?? (topic ? internationalGuides[topic][language].question : undefined)
   const { t: intlT } = useTranslation('international')
   const suggested = language === 'en' ? suggestedEn : suggestedRu
   const {

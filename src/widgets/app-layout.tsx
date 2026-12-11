@@ -123,6 +123,7 @@ function RouteMotion({
 
 export function AppLayout() {
   const { t } = useTranslation()
+  const { t: studyT } = useTranslation('smartDay')
   const { profile, user, session } = useAuth()
   const { preferences, motionEnabled } = useTheme()
   const showBadge = preferences.notificationBadge
@@ -223,13 +224,14 @@ export function AppLayout() {
     () => navigator.onLine,
   )
   const internationalCategory = path.startsWith(routes.internationalApp + '/')
-  const title = internationalCategory ? t('support') : isAssistant
+  const title = path === routes.semester ? studyT('semester') : internationalCategory ? t('support') : isAssistant
     ? t('assistantTitle')
     : pageTitles[path]
       ? t(pageTitles[path])
       : brand.displayName
   const hasContentHeading =
     path === routes.home ||
+    path === routes.semester ||
     path === routes.tasks ||
     path === routes.navigation ||
     (path === routes.internationalApp || internationalCategory) ||
@@ -269,6 +271,7 @@ export function AppLayout() {
           <div data-header-leading className="flex min-w-0 flex-1 basis-20 items-center gap-1 sm:gap-2">
             <BackButton
               fallback={
+                path === routes.semester ? routes.schedule :
                 path === routes.settings && location.hash
                   ? routes.settings
                   : internationalCategory

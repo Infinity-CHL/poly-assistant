@@ -1,3 +1,4 @@
+import { SmartDashboard } from '@/widgets/smart-dashboard'
 import { useLanguage } from '@/shared/i18n'
 import { useTranslation } from 'react-i18next'
 import type { common } from '@/shared/i18n/common'
@@ -17,26 +18,22 @@ import { useQuery } from '@tanstack/react-query'
 import { useAuth } from '@/features/auth'
 import { normalizeProfileName } from '@/shared/lib/profile-name'
 import { useStudentInbox } from '@/features/student-inbox'
-import { nearestDeadlines, tasksQuery } from '@/entities/task'
 import { scheduleQueries } from '@/entities/schedule'
 import { routes } from '@/shared/config/routes'
-import { addCalendarDays } from '@/shared/lib/moscow-date'
 import {
   greetStudent,
   moscowDay,
   moscowDateLabel,
-  moscowClock,
 } from '@/shared/lib/student-date'
-import { universityLinks } from '@/shared/lib/university-links'
-import { Button, IconButton } from '@/shared/ui/button'
-import { queryErrorMessage, readableQueryData } from '@/shared/api/query-errors'
+import { IconButton } from '@/shared/ui/button'
+import { readableQueryData } from '@/shared/api/query-errors'
 import { useTheme } from '@/shared/theme/theme-context'
 import { Icon, type IconName } from '@/shared/ui/icon'
 import { SectionHeader } from '@/shared/ui/page-heading'
 import { InstallEntry } from '@/features/pwa-install'
 import { PolyPersona } from '@/shared/ui/poly-persona'
-import { Badge, Card } from '@/shared/ui/surfaces'
-import { Skeleton, SkeletonStatus } from '@/shared/ui/skeleton'
+import { Badge } from '@/shared/ui/surfaces'
+import { Skeleton } from '@/shared/ui/skeleton'
 
 const shortcuts: {
   to: string
@@ -90,34 +87,11 @@ export default function HomePage() {
     select: (items) => items.find((item) => item.id === groupId),
     staleTime: 60_000,
   })
-  const next = useQuery({
-    ...scheduleQueries.next(id, {
-      groupId,
-      subgroupId: profile?.subgroup_id ?? undefined,
-    }),
-    enabled: Boolean(id && groupId),
-  })
   const now = new Date(useMinuteClock())
-  const day = moscowDay(now)
   const winter = winterActive(now, preferences.winter)
   const selection = { groupId, subgroupId: profile?.subgroup_id ?? undefined }
-  const todaysLessons = useQuery({
-    ...scheduleQueries.day(id, selection, day),
-    enabled: Boolean(id && groupId),
-  })
-  const todayCoverage = useQuery({
-    ...scheduleQueries.coverageRange(id, groupId, day, addCalendarDays(day, 1)),
-    enabled: Boolean(id && groupId),
-  })
-  const tasks = useQuery({ ...tasksQuery(id), enabled: Boolean(id) })
   const { unread, failed: inboxFailed } = useStudentInbox(id)
-  const taskData = readableQueryData(tasks)
-  const lessonData = readableQueryData(todaysLessons)
-  const coverageData = readableQueryData(todayCoverage)
-  const lesson = readableQueryData(next)
   const groupData = readableQueryData(group)
-  const active = taskData?.filter((task) => task.status === 'pending')
-  const deadlines = nearestDeadlines(taskData ?? [])
 
   return (
     <div className="grid min-w-0 grid-cols-1 gap-6 wrap-anywhere lg:gap-8">
@@ -216,213 +190,9 @@ export default function HomePage() {
           </form>
         </div>
       </section>
-      <section>
-        <SectionHeader
-          title={t('homeDay')}
-          action={
-            <Link
-              className="inline-flex min-h-11 items-center gap-1 rounded-md text-sm font-semibold text-accent-foreground hover:underline"
-              to={routes.schedule}
-            >
-              {t('homeAllClasses')} <Icon name="right" className="size-4" />
-            </Link>
-          }
-        />
-        <Card className="flex items-start gap-3 sm:gap-4">
-          <span className="grid size-11 shrink-0 place-items-center rounded-md bg-schedule-surface text-schedule-foreground">
-            <Icon name="schedule" variant="bold-duotone" className="size-6" />
-          </span>
-          <div className="min-w-0 space-y-1 wrap-anywhere">
-            <h3 className="text-h3 font-semibold">{t('homeNextClass')}</h3>
-            {next.isPending && groupId ? (
-              <SkeletonStatus
-                label={t('homeLoadingClasses')}
-                className="grid gap-1"
-              >
-                <div className="flex h-11 items-center">
-                  <Skeleton className="h-5 w-48" />
-                </div>
-                <Skeleton className="h-5 w-36" />
-              </SkeletonStatus>
-            ) : next.isError && !lesson ? (
-              <div className="text-destructive">
-                <p role="alert">
-                  {queryErrorMessage(
-                    next.error,
-                    t('homeClassError'), false, language,
-                  )}
-                </p>
-                <Button
-                  variant="outline"
-                  className="mt-2"
-                  onClick={() => void next.refetch()}
-                >
-                  {t('retry')}
-                </Button>
-              </div>
-            ) : lesson ? (
-              <>
-                <Link
-                  className="motion-reveal inline-flex min-h-11 items-center font-semibold text-accent-foreground underline"
-                  to={
-                    routes.schedule +
-                    (lesson.starts_at
-                      ? '?date=' + moscowDay(new Date(lesson.starts_at))
-                      : '')
-                  }
-                >
-                  {lesson.subject_name ?? t('homeClass')}
-                </Link>
-                {next.isError && (
-                  <div>
-                    <p role="status" className="text-sm text-muted-foreground">
-                      {queryErrorMessage(
-                        next.error,
-                        t('homeClassRefreshError'),
-                        true, language,
-                      )}
-                    </p>
-                    <Button variant="ghost" onClick={() => void next.refetch()}>
-                      {t('retry')}
-                    </Button>
-                  </div>
-                )}
-                {lesson.starts_at && (
-                  <p className="text-sm text-muted-foreground tabular-nums">
-                    {moscowDateLabel(new Date(lesson.starts_at), language)},{' '}
-                    {moscowClock(lesson.starts_at)}
-                  </p>
-                )}
-              </>
-            ) : (
-              <>
-                <p className="text-sm text-muted-foreground">
-                  {t('homeNoNext')}
-                </p>
-                <a
-                  href={universityLinks.schedule}
-                  className="inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-accent-foreground hover:underline"
-                >
-                  {t('homeOfficial')}{' '}
-                  <Icon name="external" className="size-4" />
-                </a>
-              </>
-            )}
-          </div>
-        </Card>
-      </section>
-      <section>
-        <div className="grid gap-2 sm:grid-cols-3">
-          <StatusLink
-            to={routes.schedule}
-            title={t('homeToday')}
-            value={
-              (todaysLessons.isError && lessonData === undefined) ||
-              (todayCoverage.isError && coverageData === undefined) ? (
-                t('homeLoadError')
-              ) : groupId &&
-                (todaysLessons.isPending || todayCoverage.isPending) ? (
-                <StatusSkeleton />
-              ) : coverageData?.length || lessonData?.length ? (
-                String(
-                  lessonData?.filter((item) => item.status === 'scheduled')
-                    .length ?? 0,
-                )
-              ) : (
-                t('homeNoData')
-              )
-            }
-          />
-          <StatusLink
-            to={routes.tasks}
-            title={t('homeActive')}
-            value={
-              tasks.isError && taskData === undefined ? (
-                t('homeLoadError')
-              ) : active ? (
-                String(active.length)
-              ) : (
-                <StatusSkeleton />
-              )
-            }
-          />
-          <StatusLink
-            to={routes.notifications}
-            title={t('homeUnread')}
-            value={
-              unread !== undefined ? (
-                String(unread)
-              ) : inboxFailed ? (
-                t('homeLoadError')
-              ) : (
-                <StatusSkeleton />
-              )
-            }
-          />
-        </div>
-      </section>
-      <section>
-        <SectionHeader
-          title={t('homeDeadlines')}
-          action={
-            <Link
-              to={routes.tasks}
-              className="inline-flex min-h-11 items-center font-semibold text-accent-foreground"
-            >
-              {t('homeAllTasks')}
-            </Link>
-          }
-        />
-        <Card>
-          {tasks.isPending ? (
-            <SkeletonStatus label={t('homeLoadingTasks')} className="grid gap-2">
-              {[0, 1, 2].map((index) => (
-                <div
-                  key={index}
-                  className="flex min-h-11 items-center justify-between gap-3"
-                >
-                  <Skeleton className="h-5 w-2/5" />
-                  <Skeleton className="h-5 w-1/3" />
-                </div>
-              ))}
-            </SkeletonStatus>
-          ) : tasks.isError && taskData === undefined ? (
-            <p role="alert">
-              {t('homeDeadlineError')}{' '}
-              <Button variant="outline" onClick={() => void tasks.refetch()}>
-                {t('retry')}
-              </Button>
-            </p>
-          ) : deadlines?.length ? (
-            <ul className="motion-reveal grid gap-2">
-              {deadlines.map((task) => (
-                <li
-                  key={task.id}
-                  className="flex flex-wrap justify-between gap-2"
-                >
-                  <Link
-                    to={routes.tasks}
-                    className="inline-flex min-h-11 items-center font-semibold text-accent-foreground wrap-anywhere"
-                  >
-                    {task.title}
-                  </Link>
-                  <time
-                    className="inline-flex min-h-11 items-center text-sm text-muted-foreground tabular-nums"
-                    dateTime={task.due_at}
-                  >
-                    {moscowDateLabel(new Date(task.due_at))},{' '}
-                    {moscowClock(task.due_at)}
-                  </time>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="text-muted-foreground">
-              {t('homeNoDeadlines')}
-            </p>
-          )}
-        </Card>
-      </section>
+      <SmartDashboard owner={id} selection={selection} now={now.getTime()} />
+      <StatusLink to={routes.notifications} title={t('homeUnread')}
+        value={unread !== undefined ? String(unread) : inboxFailed ? t('homeLoadError') : <StatusSkeleton />} />
       <section>
         <SectionHeader title={t('homeShortcuts')} />
         <ul className="grid gap-2 sm:grid-cols-3 sm:gap-3">
