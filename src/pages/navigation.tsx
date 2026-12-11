@@ -145,7 +145,9 @@ export default function NavigationPage() {
       )}
       <ul className="grid gap-3 sm:grid-cols-2">
         {!loading &&
-          results.map((campus) => (
+          results.map((campus) => {
+            const route = campusLocation(campus.address, true)
+            return (
             <li key={campus.code} className="motion-reveal">
               <Card>
                 <div className="flex items-start gap-3">
@@ -184,17 +186,18 @@ export default function NavigationPage() {
                   <a className={mapLink} href={campusLocation(campus.address)}>
                     {t('mapAction')} <Icon name="external" className="size-4" />
                   </a>
-                  <a
+                  {route && <a
                     className={mapLink}
-                    href={campusLocation(campus.address, true)}
+                    href={route}
                   >
                     {t('routeAction')}{' '}
                     <Icon name="external" className="size-4" />
-                  </a>
+                  </a>}
                 </div>
               </Card>
             </li>
-          ))}
+            )
+          })}
       </ul>
       <section
         data-winter-cap

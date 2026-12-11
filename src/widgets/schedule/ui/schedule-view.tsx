@@ -51,11 +51,13 @@ const scheduleLink =
 function LessonGroups({
   lessons,
   headingDate,
+  showGaps,
   now,
   nearest,
 }: {
   lessons: ScheduleEntry[]
   headingDate?: string
+  showGaps: boolean
   now: number
   nearest?: string | null
 }) {
@@ -89,7 +91,11 @@ function LessonGroups({
     else byDay.set(day, [lesson])
   }
   const gaps = new Map(
-    headingDate
+    headingDate && showGaps && !lessons.some((lesson) => lesson.status === 'scheduled' && (
+      lesson.audience === 'unknown' || lesson.audience == null ||
+      !Number.isFinite(Date.parse(lesson.starts_at ?? '')) ||
+      !(Date.parse(lesson.ends_at ?? '') > Date.parse(lesson.starts_at ?? ''))
+    ))
       ? lessonGaps(lessons).map(({ start, end }) => [
           Date.parse(end),
           { start, end },
@@ -470,6 +476,7 @@ export function ScheduleView({
         <LessonGroups
           lessons={rows}
           headingDate={mode === 'day' ? date : undefined}
+          showGaps={hasCoverage && !stale && (Boolean(selection.subgroupId) || !rows.some(({ audience }) => audience === 'subgroups'))}
           now={now}
           nearest={readableQueryData(next)?.id}
         />

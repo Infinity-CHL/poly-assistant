@@ -637,6 +637,10 @@ export async function handleMock(
             { from: '2026-11-09', through: '2027-01-03' },
           ]
       }
+      if (patch.uncertainLessonAudience === true) {
+        const lesson = mock.tables.schedule_calendar?.[0]
+        if (lesson) lesson.audience = 'unknown'
+      }
       if (typeof patch.failedSchedule === 'boolean')
         mock.failedSchedule = patch.failedSchedule
       if (

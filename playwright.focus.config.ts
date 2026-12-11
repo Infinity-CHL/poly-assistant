@@ -20,6 +20,7 @@ export default defineConfig({
     '**/release-candidate.spec.ts',
     '**/route-loading.spec.ts',
     '**/smart-day.spec.ts',
+    '**/personalization.spec.ts',
     '**/assistant.spec.ts',
     '**/application-reliability.spec.ts',
     '**/pwa.spec.ts',
