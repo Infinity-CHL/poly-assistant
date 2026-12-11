@@ -106,6 +106,93 @@ test('понимает разговорные задачи, динамическ
   assert.equal(taskCommand('Мне нужно сделать лабу по ОРГ')?.kind, 'create_task')
 })
 
+test('сохраняет поля черновика при последовательных уточнениях на RU/EN', async (t) => {
+  const fetch = t.mock.method(globalThis, 'fetch', () => assert.fail('Unexpected storage request'))
+  const propose = createTaskActionProposer(new URL('https://example.invalid'), 'fixture')
+  const initial = { kind: 'create_task' as const, target: '', patch: { dueAt: null }, needsDate: true }
+  let result = await propose(owner, 'jwt', initial, undefined, signal, 'en')
+  assert.equal(result.metadata?.context.taskClarification, 'title')
+  const previous = () => ({
+    question: 'Add a task',
+    answer: result.text,
+    metadata: readAssistantMetadata(result.metadata),
+  })
+  for (const [reply, field] of [
+    ['Set the priority to high', 'title'],
+    ['Название: Конспект по стажировке', 'date'],
+    ['Дисциплина: Теория вероятностей', 'date'],
+    ['Deadline: 2026-12-18 at 18:30', undefined],
+  ] as const) {
+    const turn = previous()
+    const command = taskClarification(reply, turn)
+    assert(command, reply)
+    result = await propose(owner, 'jwt', command, turn, signal, 'en')
+    assert.equal(result.metadata?.context.taskClarification, field)
+  }
+
+  assert.equal(result.metadata?.taskAction?.state, 'awaiting_confirmation')
+  assert.deepEqual(result.metadata?.taskAction?.after, {
+    title: 'Конспект по стажировке — Теория вероятностей',
+    priority: 'high',
+    dueAt: '2026-12-18T15:30:00.000Z',
+    status: 'pending',
+  })
+  assert.equal(fetch.mock.callCount(), 0)
+})
+
+test('сохраняет срок и приоритет до выбора неоднозначной дисциплины', async () => {
+  const subjects = ['Основы российской государственности', 'Основы рациональной геометрии'] as const
+  const propose = createTaskActionProposer(new URL('https://example.invalid'), 'fixture')
+  let previous = {
+    question: 'Добавь задачу сделать лабу по ОРГ',
+    answer: 'Уточни дисциплину',
+    metadata: readAssistantMetadata({
+      blocks: [], sources: [],
+      context: { taskClarification: 'subject', subjects, taskDraft: {
+        title: 'сделать лабу по ОРГ', priority: 'normal', dueAt: null, needsDate: true,
+      } },
+    }),
+  }
+  for (const reply of ['Срок: до 2026-12-18', 'Поставь высокий приоритет']) {
+    const command = taskClarification(reply, previous)
+    assert(command)
+    const result = await propose(owner, 'jwt', command, previous, signal)
+    assert.equal(result.metadata?.context.taskClarification, 'subject')
+    assert.deepEqual(result.metadata?.context.subjects, subjects)
+    previous = { question: reply, answer: result.text, metadata: readAssistantMetadata(result.metadata) }
+  }
+  const command = taskClarification(subjects[1], previous)
+  assert(command)
+  const { metadata } = await propose(owner, 'jwt', command, previous, signal)
+  assert.equal(metadata?.taskAction?.state, 'awaiting_confirmation')
+  assert.deepEqual(metadata?.taskAction?.after, {
+    title: 'сделать лабу — ' + subjects[1],
+    priority: 'high',
+    dueAt: '2026-12-18T20:59:00.000Z',
+    status: 'pending',
+  })
+})
+
+test('не присоединяет смену темы и подтверждение к черновику без названия', () => {
+  const previous = {
+    question: 'Добавь задачу',
+    answer: 'Укажи название',
+    metadata: readAssistantMetadata({
+      blocks: [], sources: [],
+      context: { taskClarification: 'title', taskDraft: {
+        title: '', priority: 'high', dueAt: null, needsDate: true,
+      } },
+    }),
+  }
+  for (const reply of [
+    'Покажи расписание на завтра', 'What classes do I have tomorrow?',
+    'Где находится корпус?', 'Confirm', 'Подтверди',
+  ]) {
+    assert.equal(taskClarification(reply, previous), undefined, reply)
+  }
+  assert.equal(taskClarification('Название: Конспект', undefined), undefined)
+})
+
 test('предложение читает только задачи владельца и не выполняет запись', async (t) => {
   const id = randomUUID()
   let writes = 0
@@ -494,4 +581,33 @@ test('PostgreSQL сохраняет и выполняет только подт�
   } finally {
     await db.close()
   }
+})
+
+test('ссылка на несколько задач требует названия и сохраняет предложенное действие', async (t) => {
+  const id = randomUUID()
+  const lookup = t.mock.method(globalThis, 'fetch', async (input: URL | string | Request) => {
+    const url = new URL(input instanceof Request ? input.url : input)
+    assert.equal(url.searchParams.get('owner_id'), 'eq.' + owner)
+    assert.equal(url.searchParams.get('id'), null)
+    return Response.json([{ id, title: 'Lab report', due_at: null, priority: 'normal',
+      status: 'pending', updated_at: '2026-12-11T09:00:00Z' }])
+  })
+  const propose = createTaskActionProposer(new URL('https://example.invalid'), 'fixture')
+  const question = 'Mark it as done'
+  const command = taskCommand(question)
+  assert(command)
+  const previous = { question: 'List tasks', answer: 'Two tasks', metadata: {
+    blocks: [], sources: [], context: { taskIds: [id, randomUUID()] },
+  } }
+  const clarify = await propose(owner, 'jwt', command, previous, signal, 'en')
+  assert.equal(lookup.mock.callCount(), 0)
+  assert.equal(clarify.metadata?.context.taskClarification, 'target')
+  assert.equal(clarify.metadata?.taskAction, undefined)
+  const turn = { question, answer: clarify.text, metadata: readAssistantMetadata(clarify.metadata) }
+  const clarified = taskClarification('"Lab report"', turn)
+  assert(clarified)
+  const { metadata } = await propose(owner, 'jwt', clarified, turn, signal, 'en')
+  assert.equal(lookup.mock.callCount(), 1)
+  assert.equal(metadata?.taskAction?.state, 'awaiting_confirmation')
+  assert.equal(metadata?.taskAction?.after?.status, 'completed')
 })

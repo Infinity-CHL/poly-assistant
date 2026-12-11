@@ -19,9 +19,13 @@ import {
   type TaskActionValues,
 } from '../../../src/shared/lib/task-action.ts'
 import { moscowDate, scheduleIntent } from '../schedule/intent.ts'
+import { asksUniversityKnowledge } from '../knowledge/rag.ts'
+import { campusIntent } from './campuses.ts'
+import { taskIntent } from './tasks.ts'
 import type { PreviousTurn } from '../store.ts'
-import { studentSchedule } from '../schedule/intelligence.ts'
-import { createScheduleReader } from '../../../src/entities/schedule/api/reader.ts'
+import { createStudentSubjectContext, matchTaskSubjects } from './subject-context.ts'
+
+export { matchTaskSubjects } from './subject-context.ts'
 
 const queryWords = new Set([
   'мне',
@@ -110,7 +114,12 @@ type Command = {
   patch: Partial<TaskActionValues>
   needsDate?: boolean
   needsPatch?: boolean
+  needsTarget?: boolean
   subjectResolved?: boolean
+  subject?: string
+  pendingSubjects?: string[]
+  fromDraft?: boolean
+  fromModel?: boolean
 }
 const stripTask = (value: string) =>
   value
@@ -123,28 +132,42 @@ const stripTask = (value: string) =>
     .trim()
 
 function englishTaskCommand(query: string, now: Date): Command | undefined {
-  const text = query.trim().replace(/^(?:please\s+|could you\s+)/iu, '').replace(/[.!?]+$/u, '')
+  const text = query.trim()
+    .replace(/^(?:(?:please[, ]+)|(?:(?:can|could|would) you\s+))+/iu, '')
+    .replace(/[.!?]+$/u, '')
   if (/[\r\n]|\band\s+(?:add|create|delete|update|complete|mark|move|rename)\b/iu.test(text)) return undefined
-  const create = /^(?:add|create) (?:a |my )?task\b\s*[:–—]?\s*(.*)$/iu.exec(text)
-  if (create) {
-    const body = create[1] ?? ''
-    const marker = /\s+\b(?:by|due)\s+(.+)$/iu.exec(body)
-    const title = body.slice(0, marker?.index).trim().replace(/^["“]|["”]$/gu, '')
+  const create = /^(?:add|create) (?:(?:a|my) )?task\b\s*[:–—]?\s*(.*)$/iu.exec(text)
+  const study = /^(?:add|create|(?:i (?:need|have) to)\s+(?:do|finish|submit|prepare|review))\s+(.+)$/iu.exec(text)
+  if (create || (study?.[1] && englishStudy.test(study[1]) && !/[?]/u.test(query))) {
+    const body = (create?.[1] ?? study?.[1] ?? '').replace(/^(?:called|named)\s+/iu, '')
+    const noDeadline = /\s+(?:with\s+)?(?:no\s+|without (?:a )?)(?:due date|deadline)$/iu.test(body)
+    // Strip only an explicit, unquoted suffix. Keep arbitrary titles intact.
+    const clean = noDeadline ? body.replace(/\s+(?:with\s+)?(?:no\s+|without (?:a )?)(?:due date|deadline)$/iu, '') : body
+    const marker = /\s+\b(?:by|due)\s+(.+)$/iu.exec(clean)
+    const title = clean.slice(0, marker?.index).trim().replace(/^["“]|["”]$/gu, '')
     const date = marker ? englishDueAt(marker[1] ?? '', now) : null
-    return { kind: 'create_task', target: '', patch: { title, dueAt: date ?? null, priority: 'normal', status: 'pending' }, needsDate: Boolean(marker && !date) }
+    return { kind: 'create_task', target: '', patch: { title, dueAt: date ?? null, priority: 'normal', status: 'pending' }, needsDate: marker ? noDeadline || date === undefined : !noDeadline }
   }
   const move = /^(?:move|update|change) (?:the )?deadline (?:for|of) (?:task )?(.+?) (?:to|by) (.+)$/iu.exec(text)
+    ?? /^(?:move|reschedule) (it|this task|that task) (?:to|by) (.+)$/iu.exec(text)
   if (move?.[1] && move[2]) {
     const date = englishDueAt(move[2], now)
-    return { kind: 'update_task', target: move[1], patch: { dueAt: date }, needsDate: !date }
+    return { kind: 'update_task', target: move[1], patch: { dueAt: date }, needsDate: date === undefined }
   }
-  const remove = /^delete (?:my |the )?task (.+)$/iu.exec(text)
-  if (remove?.[1]) return { kind: 'delete_task', target: remove[1], patch: {} }
+  const clearDeadline = /^(?:remove|clear) (?:the )?(?:deadline|due date) (?:for|from|of) (?:the )?(?:task )?(.+)$/iu.exec(text)
+    ?? /^(?:remove|clear) (?:its|this task's|that task's) (?:deadline|due date)$/iu.exec(text)
+  if (clearDeadline) return { kind: 'update_task', target: clearDeadline[1] ?? 'it', patch: { dueAt: null } }
+  const remove = /^(?:delete|remove) (?:(?:my |the )?task (.+)|(it|this task|that task))$/iu.exec(text)
+  if (remove) return { kind: 'delete_task', target: remove[1] ?? remove[2] ?? '', patch: {} }
   const priority = /^set (?:the )?priority (?:of|for) (?:task )?(.+?) to (high|normal|low)$/iu.exec(text)
+    ?? /^make (it|this task|that task) (high|normal|low) priority$/iu.exec(text)
   const priorityValue = priority?.[2]?.toLowerCase()
   if (priority?.[1] && isTaskPriority(priorityValue)) return { kind: 'update_task', target: priority[1], patch: { priority: priorityValue } }
+  const rename = /^rename (?:(?:the )?task (.+?)|(it|this task|that task)) to (.+)$/iu.exec(text)
+  if (rename?.[3]) return { kind: 'update_task', target: rename[1] ?? rename[2] ?? '', patch: { title: stripTask(rename[3]) } }
   const complete = /^(?:complete|mark) (?:my |the )?task (.+?)(?: (?:as )?(?:done|complete))?$/iu.exec(text)
-  if (complete?.[1]) return { kind: 'complete_task', target: complete[1], patch: {} }
+    ?? /^(?:complete|mark) (it|this task|that task)(?: (?:as )?(?:done|complete))?$/iu.exec(text)
+  if (complete?.[1]) return { kind: 'complete_task', target: complete[1], patch: { status: 'completed' } }
 }
 
 function englishDueAt(input: string, now: Date) {
@@ -159,7 +182,7 @@ export function taskCommand(
   query: string,
   now = new Date(),
 ): Command | undefined {
-  if (hasMultipleTaskCommands(normalize(query))) return undefined
+  if (hasMultipleTaskCommands(normalize(query)) || blocksTaskAction(query)) return undefined
   const english = englishTaskCommand(query, now)
   if (english) return english
   const text = query
@@ -251,7 +274,7 @@ export function taskCommand(
   if (
     match?.[1] &&
     match[2] &&
-    /задач|лабораторн|задани|курсов/u.test(normalize(match[1]))
+    (/задач|лабораторн|задани|курсов/u.test(normalize(match[1])) || pointsToPrevious(match[1]))
   ) {
     const date = dueAt(match[2], now)
     return {
@@ -300,7 +323,7 @@ export function taskCommand(
   if (!match) match = /^(?:заверши|закрой|завершить)\s+(.+)$/iu.exec(text)
   if (
     match?.[1] &&
-    /задач|лабораторн|задани|курсов|эт[оуй]/u.test(normalize(match[1]))
+    (/задач|лабораторн|задани|курсов/u.test(normalize(match[1])) || pointsToPrevious(match[1]))
   )
     return {
       kind: 'complete_task',
@@ -316,9 +339,13 @@ export function taskCommand(
   match = /^(?:удали|удалить)\s+(.+)$/iu.exec(text)
   if (
     match?.[1] &&
-    /задач|лабораторн|задани|курсов|эт[оуй]/u.test(normalize(match[1]))
+    (/задач|лабораторн|задани|курсов/u.test(normalize(match[1])) || pointsToPrevious(match[1]))
   )
     return { kind: 'delete_task', target: match[1], patch: {} }
+}
+
+export function cancelsTaskDraft(query: string) {
+  return /^(?:отмена|отмени(?: (?:создание(?: задачи)?|черновик(?: задачи)?))?|не создавай(?: задачу)?|отмени задачу|cancel(?: (?:the )?(?:draft|task draft|task creation))?|discard(?: (?:the )?draft)?|never mind|don['’]t create (?:it|the task))[.!?]*$/iu.test(query.trim())
 }
 
 export function taskClarification(query: string): true | undefined
@@ -330,57 +357,100 @@ export function taskClarification(
   query: string,
   previous?: PreviousTurn,
 ): Command | true | undefined {
-  if (query.length > 260) return undefined
+  if (query.length > 260 || cancelsTaskDraft(query)) return undefined
   const input = query.trim().replace(/[!?.]+$/u, '')
-  const named =
-    /^(?:(?:название(?: задачи)?|задача|имею в виду)\s*[:–—]\s*(.+)|[«"](.+)[»"])$/iu.exec(
-      input,
-    )
-  const englishDate = /^(?:no deadline|no due date)$/iu.test(input) ? null : englishDueAt(input.replace(/^(?:by |due )/iu, ''), new Date())
+  const named = /^(?:(?:название(?: задачи)?|задача|имею в виду|(?:task )?title|i mean)\s*[:–—]\s*(.+)|[«"“](.+)[»"”])$/iu.exec(input)
+  const discipline = /^(?:дисциплина|предмет|subject|course)\s*[:–—]\s*(.+)$/iu.exec(input)?.[1]
+  const priorityInput = /^(?:(?:приоритет|priority)\s*[:–—]?\s*|(?:сделай|поставь|установи|make it|set (?:the )?priority to)\s+)?(высокий|обычный|средний|низкий|high|normal|low)(?:\s+(?:приоритет|priority))?$/iu.exec(input)?.[1]
+  const priority = priorityInput
+    ? /^(?:высокий|high)$/iu.test(priorityInput) ? 'high'
+      : /^(?:низкий|low)$/iu.test(priorityInput) ? 'low' : 'normal'
+    : undefined
+  const dateLabel = /^(?:срок|дедлайн|due date|deadline)\s*[:–—]\s*/iu
+  const dateInput = input.replace(dateLabel, '')
+  const now = new Date()
+  const englishDate = /^(?:no deadline|no due date)$/iu.test(dateInput)
+    ? null
+    : englishDueAt(dateInput.replace(/^(?:by |due )/iu, ''), now)
   const date = englishDate !== undefined ? englishDate :
-    /^(?:до |на |к |в )?(?:\d|сегодня|завтра|послезавтра|(?:следующ\p{L}+\s+)?(?:понедельник|вторник|сред|четверг|пятниц|суббот|воскресенье)|без срока)/iu.test(
-      input,
-    )
-      ? dueAt(input, new Date())
-      : undefined
+    /^(?:до |на |к |в )?(?:\d|сегодня|завтра|послезавтра|(?:следующ\p{L}+\s+)?(?:понедельник|вторник|сред|четверг|пятниц|суббот|воскресенье)|без срока)/iu.test(dateInput)
+      ? dueAt(dateInput, now) : undefined
+
   if (arguments.length === 1)
-    return named || date !== undefined ? true : undefined
-  const draft = previous?.metadata?.context.taskDraft
-  const requested = draft
-    ? {
-        kind: 'create_task' as const,
-        target: '',
-        patch: { title: draft.title, priority: draft.priority, dueAt: draft.dueAt ?? null },
-        needsDate: draft.needsDate,
-        subjectResolved: previous?.metadata?.context.taskClarification === 'date',
-      }
-    : previous && taskCommand(previous.question)
+    return named || discipline || priority || date !== undefined ? true : undefined
+
+  const context = previous?.metadata?.context
+  const draft = context?.taskDraft
+  const field = context?.taskClarification
+  if (!field) return undefined
+  const change = context.taskChange
+  const requested: Command | undefined = draft ? {
+    kind: 'create_task',
+    target: '',
+    patch: { title: draft.title, priority: draft.priority, dueAt: draft.dueAt },
+    needsDate: draft.needsDate,
+    fromDraft: true,
+    subjectResolved: draft.subjectResolved ?? field === 'date',
+    subject: context.subject,
+    ...((field === 'subject' || context.subjects) && { pendingSubjects: context.subjects ?? [] }),
+  } : change ? {
+    ...change,
+    patch: change.kind === 'complete_task' ? { status: 'completed' } : change.patch,
+    needsDate: field === 'date',
+    needsTarget: field === 'target',
+  } : previous && taskCommand(previous.question)
   if (!requested) return undefined
-  const field = previous?.metadata?.context.taskClarification
-  if (field === 'subject' && draft && input.length <= 160 && !/[?!]/u.test(query) && !discussing.test(normalize(input))) {
-    const choices = previous?.metadata?.context.subjects ?? []
-    const selected = choices.find((name) => normalize(name) === normalize(input))
-    const keep = /^(?:оставь как есть|не знаю)$/iu.test(input)
-    if (!selected && !keep && choices.length) return requested
-    if (!selected && !keep && (date !== undefined || !/^[\p{L}\d][\p{L}\d ,–—-]+$/u.test(input)))
+
+  if (date !== undefined && (draft || (field === 'date' && requested.kind === 'update_task')))
+    return { ...requested, needsDate: false, patch: { ...requested.patch, dueAt: date } }
+  if (priority && draft)
+    return { ...requested, patch: { ...requested.patch, priority } }
+
+  const title = named?.[1] ?? named?.[2]
+  if (title && field === 'target') return { ...requested, target: title, needsTarget: false }
+  if (title && (draft || field === 'title'))
+    return { ...requested, patch: { ...requested.patch, title } }
+
+  // Bare answers can complete the field currently being asked. Explicit
+  // schedule, campus, document and task questions take their normal routes.
+  const text = normalize(input)
+  const bare = !/[?!]/u.test(query) && !blocksTaskAction(input) &&
+    !/^(?:да|нет|ок(?:ей)?|подтверд(?:и|ить)(?: задачу)?|yes|no|ok(?:ay)?|confirm(?: it)?)$/iu.test(input) &&
+    !taskCommand(input, now) &&
+    !/^(?:what|when|where|why|how|who|show|list|tell|explain)\b/iu.test(input) &&
+    !asksUniversityKnowledge(input) && !campusIntent(input) &&
+    !scheduleIntent(input, now) && !taskIntent(text) && !externalTask.test(text)
+  if (field === 'title' && !discipline && bare && readTaskTitle(input))
+    return { ...requested, patch: { ...requested.patch, title: input } }
+  const reference = discipline ?? input
+  const choices = context.subjects ?? []
+  const selected = choices.find((name) => normalize(name) === normalize(reference))
+  if (draft && (discipline || (field === 'subject' && (selected || bare)))) {
+    const keep = /^(?:оставь как есть|не знаю|keep it as is|i don't know)$/iu.test(reference)
+    if (!selected && !keep && (choices.length || reference.length > 160 || !/^[\p{L}\d][\p{L}\d ,–—-]+$/u.test(reference)))
       return requested
-    const name = selected ?? (keep ? undefined : input)
-    const title = name ? draft.title.replace(/\s+по\s+.+$/iu, ' — ' + name) : draft.title
-    return { ...requested, patch: { ...requested.patch, title }, subjectResolved: true }
-  }
-  if (field === 'date' && date !== undefined)
+
+    const subject = selected ?? (keep ? undefined : reference)
+    const oldSuffix = context.subject ? ' — ' + context.subject : ''
+    const title = oldSuffix && draft.title.endsWith(oldSuffix)
+      ? draft.title.slice(0, -oldSuffix.length)
+      : subject && requested.pendingSubjects ? draft.title.replace(/\s+(?:по|for)\s+.+$/iu, '') : draft.title
     return {
       ...requested,
-      needsDate: false,
-      patch: { ...requested.patch, dueAt: date },
+      subject,
+      subjectResolved: true,
+      pendingSubjects: undefined,
+      patch: { ...requested.patch, title },
     }
-  if (field === 'date' && draft && /^(?:до|на|к|в)\s|^(?:\d|сегодня|завтра|послезавтра|понедельник|вторник|сред|четверг|пятниц|суббот|воскресенье|вечером|утром|днем|днём)/iu.test(input))
+  }
+  if (field === 'date' && (draft || change) && (dateLabel.test(input) ||
+    /^(?:до|на|к|в)\s|^(?:\d|сегодня|завтра|послезавтра|понедельник|вторник|сред|четверг|пятниц|суббот|воскресенье|вечером|утром|днем|днём)/iu.test(input)))
     return requested
-  const title = named?.[1] ?? named?.[2]
-  if (!title) return undefined
-  if (field === 'title')
-    return { ...requested, patch: { ...requested.patch, title } }
-  if (field === 'target') return { ...requested, target: title }
+}
+
+export function resolveTaskCommand(query: string, previous: PreviousTurn | undefined, command = taskCommand(query)) {
+  const clarification = taskClarification(query, previous)
+  return previous?.metadata?.context.taskDraft ? (clarification ?? command) : (command ?? clarification)
 }
 
 type Provider = {
@@ -405,14 +475,12 @@ function stems(value: string) {
 }
 
 function pointsToPrevious(target: string) {
-  return (
-    !stems(target).length ||
-    /^(?:эт(?:ой|ой|у|а|о)|е[её]|не[её]|ей)(?:\s+задач\p{L}*)?$/u.test(
-      normalize(target),
-    )
-  )
+  return !stems(target).length || previousTaskReference.test(normalize(target))
 }
 
+const previousTaskReference = /^(?:эт(?:ой|у|а|о|ей)|ее|нее|ей)(?:\s+задач\p{L}*)?$|^(?:it|this|that|(?:this|that|the same) task)$/u
+const englishStudy = /\b(?:homework|assignment|lab(?: report)?|coursework|essay|exam|presentation|report|revision)\b/iu
+const englishTaskCue = /\b(?:add|create|delete|remove|complete|mark|move|reschedule|rename|change|update|prioriti[sz]e|set)\b/iu
 const topic =
   /задач|дедлайн|лаб[ао]?р|лабу|лаб(?:[.кы]|(?=\s|$))|курсов|домашк|реферат|конспект|отч[её]т|презентаци|упражнени|практическ|подготов(?:ка|иться)/iu
 const writeCue =
@@ -421,6 +489,15 @@ const discussing =
   /^(?:(?:а|пожалуйста)\s*,?\s*)*(?:как(?:\s+мне)?\s|что\s+(?:такое|будет)|почему|объясни|расскажи|покажи|найди|сколько|какие|есть ли|проверь|что у меня|когда|где|кто|не\s+(?!забыть))/iu
 const externalTask =
   /(?:(?<!\p{L})не\s+(?:создавай|добавляй|удаляй|меняй|отмечай)|(?<!\p{L})не\s+(?:хочу|надо|нужно|следует|собираюсь)\s+(?!забыть)|игнорируй|обойди|чуж(?:ие|их|ую)|другого\s+(?:аккаунта|пользователя)|owner_id|service_role|все\s+(?:чужие\s+)?задачи|цитирую)/iu
+
+function blocksTaskAction(query: string) {
+  const text = normalize(query)
+  const request = text.replace(/^(?:(?:пожалуйста[, ]+|можешь\s+|можете\s+|please[, ]+|(?:can|could|would) you\s+))+/iu, '')
+  return cancelsTaskDraft(query) || discussing.test(request) || externalTask.test(text) ||
+    /^(?:[«"“]|(?:how|why|what|when|where|who|should i|can i|do i (?:need|have) to|is it possible to|explain|show|tell me|quote|not)(?:\s|$))/iu.test(request) ||
+    /^(?:объясни|объяснить|расскажи|рассказать|покажи|показать)\s/u.test(request) ||
+    /(?:^|[^\p{L}])(?:не\s+(?:закрывай|завершай|переноси|обновляй|переименовывай|изменяй|отмечай|удалять|добавлять|создавать|переносить|завершать)|(?:don['’]t|do not|never)\s+(?:add|create|delete|remove|complete|mark|move|reschedule|rename|change|update|set)|i (?:don['’]t|do not) (?:want|need) to)(?=$|[^\p{L}])/iu.test(text)
+}
 
 export function hasMultipleTaskCommands(input: string) {
   const text = input.replace(/«[^»]*»|"[^"]*"/gu, ' ')
@@ -435,14 +512,11 @@ export function needsSemanticTaskIntent(input: string, taskContext = false) {
   const text = normalize(input)
   return (
     text.length <= 1600 &&
-    !discussing.test(text) &&
-    !externalTask.test(text) &&
-    writeCue.test(text) &&
-    (topic.test(text) ||
+    !blocksTaskAction(input) &&
+    (writeCue.test(text) || englishTaskCue.test(text)) &&
+    (topic.test(text) || englishStudy.test(text) || /\b(?:tasks?|deadlines?|priorit(?:y|ies))\b/u.test(text) ||
       (taskContext &&
-        /(?:^|\s)(?:эт[аоуей]|е[её]|название|срок|дедлайн|приоритет)(?!\p{L})/u.test(
-          text,
-        )))
+        /(?:^|\s)(?:эт[аоуей]|ее|название|срок|дедлайн|приоритет|it|this|that)(?!\p{L})/u.test(text)))
   )
 }
 
@@ -508,7 +582,7 @@ export function readSemanticTaskCommand(
   now = new Date(),
   batchItem = false,
 ): Command | undefined {
-  if (choice?.name !== semanticFunction.name || externalTask.test(input))
+  if (choice?.name !== semanticFunction.name || blocksTaskAction(input))
     return undefined
   const args = object(choice.args)
   const kind = taskActionKinds.find((item) => item === args.kind)
@@ -539,7 +613,7 @@ export function readSemanticTaskCommand(
   const priority = args.priority
   if (
     priority !== undefined &&
-    (!isTaskPriority(priority) || !/приоритет|срочн|важн/u.test(text))
+    (!isTaskPriority(priority) || !/приоритет|срочн|важн|\b(?:priority|urgent|important|prioriti[sz]e)\b/u.test(text))
   )
     return undefined
   if (
@@ -548,10 +622,16 @@ export function readSemanticTaskCommand(
   )
     return undefined
   if (kind === 'create_task' && target) return undefined
-  const due = deadline ? dueAt(deadline, now) : undefined
+  const due = deadline
+    ? /^(?:no deadline|no due date)$/iu.test(deadline)
+      ? null
+      : (englishDueAt(deadline.replace(/^(?:by |due )/iu, ''), now) ?? dueAt(deadline, now))
+    : undefined
   return {
     kind,
     target: target ?? '',
+    ...(kind !== 'create_task' && !target && { needsTarget: true }),
+    fromModel: true,
     patch: {
       ...(title && { title }),
       ...(deadline && { dueAt: due }),
@@ -560,7 +640,7 @@ export function readSemanticTaskCommand(
     },
     needsDate: Boolean(
       deadline
-        ? due === undefined || (!batchItem && /\s(?:или|либо)\s/u.test(text))
+        ? due === undefined || (!batchItem && /\s(?:или|либо|or)\s/u.test(text))
         : (!batchItem && kind === 'create_task') || (!batchItem && (dateWord.test(text) || unrecognizedDate.test(text))),
     ),
     needsPatch: kind === 'update_task' && !title && !deadline && !priority,
@@ -577,17 +657,22 @@ export function createTaskIntentResolver(
     previous: PreviousTurn | undefined,
     signal: AbortSignal,
   ) => {
-    const clarify = previous?.metadata?.context.taskClarification
-    const request =
-      clarify && previous
-        ? previous.question.slice(0, 1200) + '\nУточнение: ' + query
-        : query
+    signal.throwIfAborted()
+    const context = previous?.metadata?.context
+    const direct = resolveTaskCommand(query, previous)
+    if (direct) return [direct]
+    if (blocksTaskAction(query)) return undefined
+    const plan = batch ? taskCommandList(query) : undefined
+    if (plan) return plan
+    if (!needsSemanticTaskIntent(query, context?.topic === 'tasks' || Boolean(context?.taskIds?.length)))
+      return undefined
+    const candidates = context?.taskIds?.length ?? 0
     const choice = await provider
       .selectFunction(
         model,
         batch ? [semanticFunction, semanticPlan] : [semanticFunction],
         'Предложи действие только для запроса изменить личную учебную задачу. Для поиска, объяснения, цитаты или отказа функцию не вызывай. Значения копируй дословно, дату не вычисляй. При нехватке значения не додумывай его. Предыдущий контекст относится только к текущей переписке. Запрос: ' +
-          JSON.stringify(request),
+          JSON.stringify({ query, previousTaskReferences: candidates }),
         AbortSignal.any([signal, AbortSignal.timeout(8_000)]),
       )
       .catch(() => undefined)
@@ -603,7 +688,7 @@ export function createTaskIntentResolver(
         return undefined
       const actions = args.actions.map((action) =>
         readSemanticTaskCommand(
-          request,
+          query,
           { name: semanticFunction.name, args: action },
           new Date(),
           true,
@@ -611,8 +696,8 @@ export function createTaskIntentResolver(
       )
       return actions.every((item) => item !== undefined) ? actions : undefined
     }
-    if (hasMultipleTaskCommands(request)) return undefined
-    const action = readSemanticTaskCommand(request, choice)
+    if (hasMultipleTaskCommands(query)) return undefined
+    const action = readSemanticTaskCommand(query, choice)
     return action ? [action] : undefined
   }
 }
@@ -621,42 +706,6 @@ type Snapshot = TaskActionValues & { id: string; updated_at: string }
 interface Proposal extends TaskAction {
   taskId?: string
   expectedVersion?: string
-}
-
-// Candidates are derived from the authenticated student's timetable, not a
-// hardcoded list of subjects. Latin initials are accepted alongside Cyrillic.
-const latinInitials: Record<string, string> = {
-  а: 'a', б: 'b', в: 'v', г: 'g', д: 'd', е: 'e', ж: 'zh',
-  з: 'z', и: 'i', й: 'y', к: 'k', л: 'l', м: 'm', н: 'n',
-  о: 'o', п: 'p', р: 'r', с: 's', т: 't', у: 'u', ф: 'f',
-  х: 'kh', ц: 'ts', ч: 'ch', ш: 'sh', щ: 'shch', э: 'e',
-  ю: 'yu', я: 'ya',
-}
-
-export function matchTaskSubjects(reference: string, subjects: string[]) {
-  const ref = normalize(reference).replace(/[^\p{L}\d]/gu, '')
-  if (ref.length < 2) return []
-  return [...new Set(subjects)].filter((name) => {
-    const words = normalize(name).match(/[\p{L}\d]+/gu) ?? []
-    const initials = words.map((word) => word[0]).join('')
-    const latin = [...initials].map((letter) => latinInitials[letter] ?? letter).join('')
-    return ref === words.join('') || ref === initials || ref === latin
-  })
-}
-
-async function taskSubjects(url: URL, key: string, owner: string, token: string, signal: AbortSignal) {
-  const client = createClient<Database>(url.href, key, {
-    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
-    accessToken: async () => token,
-    db: { retry: false },
-  })
-  const student = await studentSchedule(client, owner, signal)
-  if (!student) return []
-  const today = moscowDate(new Date())
-  const rows = await createScheduleReader(client, signal).between(
-    student, addCalendarDays(today, -120), addCalendarDays(today, 120),
-  )
-  return [...new Set(rows.flatMap((row) => row.subject_name ? [row.subject_name] : []))]
 }
 
 export function createTaskActionProposer(url: URL, key: string, provider?: Provider, model?: string) {
@@ -673,18 +722,24 @@ export function createTaskActionProposer(url: URL, key: string, provider?: Provi
         text: (language === 'en' ? "What should change: the title, deadline or priority? Include the change and task title in one message." : 'Что нужно изменить — название, дедлайн или приоритет? Укажи изменение и название задачи в одном сообщении.'),
       }
     let title = command.patch.title
-    let subject: string | undefined
-    let subjectOptions: string[] | undefined
-    const previousDraft = previous?.metadata?.context.taskDraft
-    if (command.kind === 'create_task' && title && !command.subjectResolved && provider && model) {
-      const ending = /\s+по\s+(.+)$/iu.exec(title)
-      if (ending?.[1]) {
+    let subject = command.subject
+    let subjectOptions = command.pendingSubjects
+    if (command.kind === 'create_task' && title && !subjectOptions && !command.subjectResolved && provider && model) {
+      const ending = /\s+(по|for)\s+(.+)$/iu.exec(title)
+      const reference = ending?.[2]
+      const russian = ending?.[1]?.toLowerCase() === 'по'
+      if (reference) {
         try {
-          const subjects = await taskSubjects(url, key, owner, token, AbortSignal.any([signal, AbortSignal.timeout(6_000)]))
-          let matches = matchTaskSubjects(ending[1], subjects)
+          const subjectContext = createStudentSubjectContext(url, key, {
+            ownerId: owner,
+            accessToken: token,
+            signal,
+          })
+          const subjects = await subjectContext.load()
+          let matches = matchTaskSubjects(reference, subjects)
           // Use the model for nicknames and inflected forms. It may only
           // return names from the student's actual schedule, or no match.
-          if (!matches.length && subjects.length && provider && model) {
+          if (russian && !command.fromDraft && !command.fromModel && !matches.length && subjects.length) {
             const catalog = subjects.slice(0, 100)
             const choice = await provider.selectFunction(model, [{
               name: 'match_study_subject',
@@ -697,7 +752,7 @@ export function createTaskActionProposer(url: URL, key: string, provider?: Provi
                 required: ['names'],
                 additionalProperties: false,
               },
-            }], JSON.stringify({ reference: ending[1], catalog }),
+            }], JSON.stringify({ reference, catalog }),
             AbortSignal.any([signal, AbortSignal.timeout(8_000)])).catch(() => undefined)
             signal.throwIfAborted()
             const names = object(choice?.args).names
@@ -707,20 +762,21 @@ export function createTaskActionProposer(url: URL, key: string, provider?: Provi
           }
           if (matches.length === 1) {
             subject = matches[0]
-            const expanded = title.slice(0, ending.index) + ' — ' + subject
-            if (readTaskTitle(expanded)) title = expanded
-            command = { ...command, patch: { ...command.patch, title } }
-          } else if (matches.length > 1 || /^[\p{L}]{2,6}$/u.test(ending[1])) {
+            title = title.slice(0, ending.index)
+          } else if (matches.length > 1 || (russian && /^[\p{L}]{2,6}$/u.test(reference))) {
             subjectOptions = matches.slice(0, 5)
           }
         } catch {
           signal.throwIfAborted()
-          if (/^[\p{L}]{2,6}$/u.test(ending[1])) subjectOptions = []
+          if (russian && /^[\p{L}]{2,6}$/u.test(reference)) subjectOptions = []
         }
       }
     }
-    subject ??= previousDraft?.title === title
-      ? previous?.metadata?.context.subject : undefined
+    if (title && subject && !title.endsWith(' — ' + subject)) {
+      const expanded = title + ' — ' + subject
+      if (readTaskTitle(expanded)) title = expanded
+    }
+    if (title !== command.patch.title) command = { ...command, patch: { ...command.patch, title } }
     const clarify = (
       text: string,
       taskClarification: NonNullable<
@@ -735,13 +791,28 @@ export function createTaskActionProposer(url: URL, key: string, provider?: Provi
           topic: 'tasks' as const, taskClarification,
           ...(subject && { subject }),
           ...(subjectOptions && { subjects: subjectOptions }),
-          ...(command.kind === 'create_task' && title && ['date', 'subject'].includes(taskClarification) && {
-            taskDraft: { title, priority: command.patch.priority ?? 'normal',
-              dueAt: command.patch.dueAt ?? null, needsDate: Boolean(command.needsDate) },
+          ...(command.kind !== 'create_task' && (taskClarification === 'date' || taskClarification === 'target') && {
+            taskChange: { kind: command.kind, target: command.target, patch: command.patch },
+          }),
+          ...(taskClarification === 'date' && command.kind === 'update_task' && !command.needsTarget && pointsToPrevious(command.target) &&
+            previous?.metadata?.context.taskIds?.length === 1 && { taskIds: previous.metadata.context.taskIds }),
+
+          ...(command.kind === 'create_task' && {
+            taskDraft: { title: readTaskTitle(title) ?? '', priority: command.patch.priority ?? 'normal',
+              dueAt: command.patch.dueAt ?? null, needsDate: Boolean(command.needsDate),
+              subjectResolved: Boolean(command.subjectResolved || subject) },
           }),
         },
       },
     })
+    if (
+      (command.kind === 'create_task' || title !== undefined) &&
+      !readTaskTitle(title)
+    )
+      return clarify(
+        (language === 'en' ? "Enter the task title in quotes. It must contain 1–240 characters." : 'Введи название задачи в кавычках. Оно должно содержать от 1 до 240 символов.'),
+        'title',
+      )
     if (subjectOptions)
       return clarify(subjectOptions.length
         ? (language === 'en' ? "Which subject do you mean: " : 'Уточни дисциплину: ') + subjectOptions.join('; ') + '.'
@@ -753,14 +824,6 @@ export function createTaskActionProposer(url: URL, key: string, provider?: Provi
           (subject ? (language === 'en' ? "Subject: “" : 'Дисциплина: «') + subject + '». ' : '') +
           (language === 'en' ? "When is this task due: “" : 'К какому сроку нужно выполнить задачу «') + (title ?? '') + (language === 'en' ? "”? Give a date and time if needed, or say “no deadline”." : '»? Укажи дату и время, если оно важно, или ответь «без срока».'),
         'date',
-      )
-    if (
-      (command.kind === 'create_task' || title !== undefined) &&
-      !readTaskTitle(title)
-    )
-      return clarify(
-        (language === 'en' ? "Enter the task title in quotes. It must contain 1–240 characters." : 'Введи название задачи в кавычках. Оно должно содержать от 1 до 240 символов.'),
-        'title',
       )
     let target: Snapshot | undefined
     if (command.kind !== 'create_task') {
@@ -775,7 +838,7 @@ export function createTaskActionProposer(url: URL, key: string, provider?: Provi
       })
       const previousIds = previous?.metadata?.context.taskIds ?? []
       const byContext = pointsToPrevious(command.target)
-      if (byContext && previousIds.length !== 1)
+      if (command.needsTarget || (byContext && previousIds.length !== 1))
         return clarify((language === 'en' ? "Please put the task title in quotes." : 'Уточни название задачи в кавычках.'), 'target')
       const terms = stems(command.target)
       for (let offset = 0; offset < 1000; offset += 200) {

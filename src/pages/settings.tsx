@@ -1,6 +1,5 @@
 import { useTranslation } from 'react-i18next'
 import { useLanguage } from '@/shared/i18n'
-import { LanguagePicker } from '@/shared/ui/language-picker'
 import { useAuth } from '@/features/auth'
 import { ProductFeedbackForm } from '@/features/product-feedback'
 import { PushSettings } from '@/features/push-settings'
@@ -145,13 +144,6 @@ export default function SettingsPage() {
               checked={preferences.winter}
               onChange={(winter) => setPreferences({ winter })}
             />
-          </div>
-          <div className="mt-4 grid gap-2">
-            <h2 className="font-semibold">{t('language')}</h2>
-            <p className="text-sm text-muted-foreground">
-              {t('languageDescription')}
-            </p>
-            <LanguagePicker />
           </div>
         </Card>
       ),

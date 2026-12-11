@@ -1,5 +1,7 @@
 import { addCalendarDays } from '../../../shared/lib/moscow-date.ts'
 import { moscowDay } from '../../../shared/lib/student-date.ts'
+import { taskDeadlinePhase, taskDeadlineSummary } from '../../../shared/lib/task-deadlines.ts'
+import type { TaskView } from '../../../shared/lib/task-view-link.ts'
 import {
   isOverdue,
   matchesTaskFilter,
@@ -18,7 +20,7 @@ export const taskGroups = {
 } as const
 
 type TaskGroup = keyof typeof taskGroups
-export type StudyPlanDeadline = Exclude<TaskGroup, 'completed'> | 'all'
+export type StudyPlanDeadline = Exclude<TaskGroup, 'completed'> | 'all' | 'soon'
 export type StudyPlanStatus = Exclude<TaskFilter, 'overdue'>
 export interface StudyPlanFilters {
   status: StudyPlanStatus
@@ -32,6 +34,17 @@ export const defaultStudyPlanFilters: StudyPlanFilters = {
   deadline: 'all',
   priority: 'all',
   search: '',
+}
+
+export function filtersForTaskView(view?: TaskView): StudyPlanFilters {
+  switch (view) {
+    case 'completed': return { ...defaultStudyPlanFilters, status: 'completed' }
+    case 'active': return { ...defaultStudyPlanFilters, status: 'active' }
+    case 'soon':
+    case 'overdue':
+    case 'undated': return { ...defaultStudyPlanFilters, status: 'active', deadline: view }
+    default: return { ...defaultStudyPlanFilters }
+  }
 }
 
 type PlanningTask = Pick<
@@ -93,9 +106,11 @@ export function makeStudyPlan<T extends PlanningTask>(
               ? 'upcoming'
               : 'past'
     if (
-      filters.deadline === 'overdue'
-        ? !overdue
-        : filters.deadline !== 'all' && deadline !== filters.deadline
+      filters.deadline === 'soon'
+        ? taskDeadlinePhase(task, now) !== 'soon'
+        : filters.deadline === 'overdue'
+          ? !overdue
+          : filters.deadline !== 'all' && deadline !== filters.deadline
     )
       continue
 
@@ -109,6 +124,7 @@ export function makeStudyPlan<T extends PlanningTask>(
 
   return {
     counts,
+    deadlines: taskDeadlineSummary(tasks, now),
     groups: (Object.keys(taskGroups) as TaskGroup[]).flatMap((id) =>
       sections[id].length
         ? [{ id, title: taskGroups[id], tasks: sections[id] }]

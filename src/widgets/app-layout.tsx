@@ -241,9 +241,9 @@ export function AppLayout() {
     path === routes.home ||
     path === routes.tasks ||
     path === routes.navigation ||
+    path === routes.internationalApp ||
     (path === routes.schedule && Boolean(profile?.group_id))
   const HeaderTitle = hasContentHeading ? 'span' : 'h1'
-  const compactLeading = !backFrom.has(path) && (hasContentHeading || isAssistant || path === routes.more || path === routes.schedule)
 
   return (
     <div
@@ -285,15 +285,9 @@ export function AppLayout() {
                     : undefined
               }
             />
-            {compactLeading && (
-              <Link to={routes.home} aria-label={brand.displayName + ' — ' + t('home')}
-                className="grid size-11 shrink-0 place-items-center rounded-full hover:bg-muted sm:hidden">
-                <PolyPersona star size={32} motion="none" />
-              </Link>
-            )}
             <HeaderTitle className={cn(
               'min-w-0 text-sm font-semibold wrap-anywhere',
-              compactLeading && 'sr-only sm:not-sr-only',
+              hasContentHeading && 'sr-only',
             )}>
               {title}
             </HeaderTitle>

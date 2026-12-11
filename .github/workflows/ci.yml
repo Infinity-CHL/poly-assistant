@@ -53,6 +53,8 @@ jobs:
         run: |
           npm run build
           node scripts/release/artifact-check.ts
+          npm run report:bundle
+          npm run audit:architecture
       - name: Validate GitHub Actions
         env:
           SHELLCHECK_OPTS: ''

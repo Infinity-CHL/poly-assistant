@@ -233,3 +233,71 @@ test('планировщик отклоняет новые значения бе
       undefined,
     )
 })
+
+test('RU/EN distinguishes direct requests, informational questions, and negation', async () => {
+  const resolve = createTaskIntentResolver({
+    async selectFunction() { assert.fail('Unexpected model call') },
+  }, 'mock')
+  const signal = new AbortController().signal
+  for (const [query, kind, target] of [
+    ['Could you mark it as done?', 'complete_task', 'it'],
+    ['Перенеси её на пятницу', 'update_task', 'её'],
+    ['I need to submit the lab report by Friday', 'create_task', ''],
+    ['Можешь добавить задачу «Лабораторная»?', 'create_task', ''],
+    ['Delete this task', 'delete_task', 'this task'],
+  ] as const) {
+    const local = taskCommand(query, now)
+    assert.equal(local?.kind, kind, query)
+    assert.equal(local?.target, target, query)
+    assert.equal((await resolve(query, undefined, signal))?.[0]?.kind, kind)
+  }
+  for (const query of [
+    'How do I delete a task?', 'Can you explain how to remove a task?',
+    'Should I mark this task as done?', 'Please do not delete the task',
+    'Could you not complete the task?', 'Можешь объяснить, как удалить задачу?',
+    'Не переноси её на пятницу', 'Cancel the draft', 'Отмени черновик',
+  ]) {
+    assert.equal(taskCommand(query), undefined, query)
+    assert.equal(needsSemanticTaskIntent(query, true), false, query)
+    assert.equal(await resolve(query, undefined, signal), undefined, query)
+  }
+})
+
+test('fallback receives no earlier private text or task IDs and grounds EN values in the current request', async () => {
+  let calls = 0
+  const resolve = createTaskIntentResolver({
+    async selectFunction(_model, _tools, prompt) {
+      calls++
+      assert.doesNotMatch(prompt, /private (?:question|answer|id)/)
+      return { name: 'propose_task_action', args: {
+        kind: 'update_task', target: 'it', priority: 'high', deadline: 'by 2026-12-18',
+      } }
+    },
+  }, 'mock')
+  const signal = new AbortController().signal
+  const previous = {
+    question: 'private question',
+    answer: 'private answer',
+    metadata: { blocks: [], sources: [], context: { taskIds: ['private id'] } },
+  }
+  const query = 'Prioritize it as high, by 2026-12-18'
+  assert.equal(await resolve('Prioritize it', undefined, signal), undefined)
+  const [action] = (await resolve(query, previous, signal)) ?? []
+  assert.equal(calls, 1)
+  assert.equal(action?.target, 'it')
+  assert.deepEqual(action?.patch, { priority: 'high', dueAt: '2026-12-18T20:59:00.000Z' })
+})
+
+test('English task commands ask for an unspecified date and support an explicit cleared deadline', () => {
+  assert.equal(taskCommand('Add a task: Network report', now)?.needsDate, true)
+  const undated = taskCommand('Add a task: Network report with no deadline', now)
+  assert.equal(undated?.needsDate, false)
+  assert.equal(undated?.patch.title, 'Network report')
+  assert.equal(undated?.patch.dueAt, null)
+  const clear = taskCommand('Clear the deadline for task Network report', now)
+  assert.equal(clear?.kind, 'update_task')
+  assert.equal(clear?.target, 'Network report')
+  assert.equal(clear?.patch.dueAt, null)
+  assert.equal(taskCommand('Clear its deadline', now)?.target, 'it')
+  assert.equal(taskCommand('How do I clear its deadline?', now), undefined)
+})

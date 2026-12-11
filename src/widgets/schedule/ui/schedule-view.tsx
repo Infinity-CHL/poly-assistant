@@ -42,12 +42,6 @@ const shortDateFormat = (locale: string) => new Intl.DateTimeFormat(locale, {
   month: 'short',
   timeZone: 'Europe/Moscow',
 })
-const syncDateFormat = (locale: string) =>
-  new Intl.DateTimeFormat(locale, {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-    timeZone: 'Europe/Moscow',
-  })
 const display = (day: string) => new Date(moscowInstant(day))
 type Mode = 'day' | 'week' | 'exams'
 const modes = { day: 'scheduleDay', week: 'scheduleWeek', exams: 'scheduleExams' } as const
@@ -183,7 +177,6 @@ export function ScheduleView({
   const { language, locale } = useLanguage()
   const shortDate = shortDateFormat(locale)
   const weekdays = language === 'en' ? ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] : ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс']
-  const syncDate = syncDateFormat(locale)
   const now = useMinuteClock()
   const today = moscowDay(new Date(now))
   const [date, setDate] = useState(initialDate ?? today)
@@ -255,11 +248,6 @@ export function ScheduleView({
     : mode === 'exams'
       ? examData?.last_synced_at
       : summary.oldestSync
-  const changedAt = denied
-    ? undefined
-    : mode === 'exams'
-      ? examData?.last_changed_at
-      : summary.latestChange
   const hasCoverage = mode === 'exams' ? Boolean(examData) : summary.complete
   const stale =
     (mode === 'exams' && Boolean(examEnd && examEnd <= today)) ||
@@ -439,64 +427,19 @@ export function ScheduleView({
           }}
         />
       )}
-      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-lg bg-surface px-2.5 py-1.5">
-        <p
-          role="status"
-          aria-label={t('scheduleStatus')}
-          className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs"
-        >
-          <span
-            className={cn(
-              'inline-flex items-center gap-1 font-semibold',
-              stale
-                ? 'text-warning'
-                : syncedAt && !failed && 'text-schedule-foreground',
-            )}
-          >
-            <Icon name="history" className="size-4 shrink-0" />
-            {stale
-              ? t('scheduleStale')
-              : failed
-                ? syncedAt || rows.length
-                  ? t('scheduleSaved')
-                  : t('scheduleUnavailable')
-                : loading
-                  ? t('scheduleLoading')
-                  : !hasCoverage
-                    ? syncedAt || rows.length
-                      ? t('schedulePartial')
-                      : t('scheduleNoData')
-                    : syncedAt
-                      ? t('scheduleCurrent')
-                      : t('scheduleUnknownCheck')}
-          </span>
-          {changedAt && (
-            <span className="text-muted-foreground">
-              {language === 'en' ? 'Schedule changed' : 'Расписание изменилось'}{' '}
-              <time dateTime={changedAt}>
-                {syncDate.format(new Date(changedAt))}
-              </time>
+      <div className="flex min-w-0 flex-wrap items-center justify-end gap-x-3 gap-y-1">
+        {!loading && !failed && (stale || !hasCoverage || !syncedAt) && (
+          <p role="status" aria-label={t('scheduleStatus')}
+            className="flex min-w-0 basis-full items-start gap-1.5 text-xs text-warning">
+            <Icon name="info" className="mt-0.5 size-4 shrink-0" />
+            <span className="min-w-0 wrap-anywhere">
+              <span className="font-semibold">{stale ? t('scheduleStale') : !hasCoverage ? (syncedAt || rows.length ? t('schedulePartial') : t('scheduleNoData')) : t('scheduleUnknownCheck')}</span>
+              {stale && <span className="block">{t('scheduleLastAvailable')}</span>}
             </span>
-          )}
-          {syncedAt && (
-            <span className="text-muted-foreground">
-              {language === 'en' ? 'Checked' : 'Проверено'}{' '}
-              <time dateTime={syncedAt}>
-                {syncDate.format(new Date(syncedAt))}
-              </time>
-            </span>
-          )}
-        </p>
-        <a
-          className={scheduleLink}
-          href={
-            mode === 'exams'
-              ? universityLinks.schedule + 'session'
-              : universityLinks.schedule
-          }
-        >
-          {t('homeOfficial')}{' '}
-          <Icon name="external" className="size-4 shrink-0" />
+          </p>
+        )}
+        <a className={scheduleLink} href={mode === 'exams' ? universityLinks.schedule + 'session' : universityLinks.schedule}>
+          {t('homeOfficial')} <Icon name="external" className="size-4 shrink-0" />
         </a>
       </div>
       {loading && !failed && lessons.data === undefined && (
