@@ -24,7 +24,7 @@ export const scheduleQueries = {
   day: (viewerId: string, selection: ScheduleSelection, date: string) =>
     queryOptions({
       queryKey: ['schedule', viewerId, 'day', selection, date],
-      queryFn: () => reader().day(selection, date),
+      queryFn: ({ signal }) => reader(signal).day(selection, date),
     }),
 
   week: (viewerId: string, selection: ScheduleSelection, date: string) => {
@@ -50,7 +50,7 @@ export const scheduleQueries = {
   next: (viewerId: string, selection: ScheduleSelection) =>
     queryOptions({
       queryKey: ['schedule', viewerId, 'next', selection],
-      queryFn: () => reader().next(selection),
+      queryFn: ({ signal }) => reader(signal).next(selection),
     }),
 
   session: (

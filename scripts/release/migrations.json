@@ -21,5 +21,5 @@
     "20261206145439_pioneer_congratulations.sql": "6fdb1d613016fb7e112459147323f25327a2f317a4f77d77d8204ee9558a4155",
     "20261206162621_profile_badge_selection.sql": "fb73386275b759f56c5a0692ba929e03816f33ea6b7d346f6979a5f1dfe0ff53"
   },
-  "deferred": []
+  "deferred": ["20261211180710_profile_subgroup_choices.sql"]
 }
