@@ -15,7 +15,7 @@
 
 ## Эксплуатация и продукт
 
-- [Диагностика AI](development/observability.md) · [Приёмка v0.5.2](v0.5.2-release-acceptance.md)
+- [Диагностика AI](development/observability.md) · [Приёмка v0.5.4](v0.5.4-release-acceptance.md) · [Приёмка v0.5.3](v0.5.3-release-acceptance.md) · [Приёмка v0.5.2](v0.5.2-release-acceptance.md)
 
 - [CI/CD](ci-cd.md), [развёртывание](deployment.md), [приёмка](staging-checklist.md), [приёмка v0.5.0](release-v0.5.0-acceptance.md)
 - [Roadmap](roadmap.md), [архитектурный baseline](development/architecture-baseline.md), [обратная связь бета-тестирования](beta-feedback-2026-12-10.md)
