@@ -144,8 +144,8 @@ test('инструменты отличают импорт, пустой ден�
     now,
   )
   assert.match(next.text, /Ближайшее.*09:00.*А-201/)
-  assert.match(next.text, /Последняя успешная проверка:/)
-  assert.match(next.text, /Последнее изменение:/)
+  assert.doesNotMatch(next.text, /Последняя успешная проверка|Последнее изменение/)
+  assert.match(next.metadata?.sources[0]?.description ?? '', /Последняя успешная проверка:.*Последнее изменение:/)
   const restored = readAssistantMetadata(JSON.parse(JSON.stringify(next.metadata)))
   assert.equal(restored?.blocks[0]?.type, 'lesson')
   assert.equal(restored?.blocks[0]?.href, '/schedule?date=2026-11-30')
@@ -236,7 +236,7 @@ test('backend берёт группу и подтверждённую подгр
 test('QA-003: метка источника и подтверждение подгруппы студента отображаются отдельно', async () => {
   const row = lesson('2026-11-30T06:00:00Z', '2026-11-30T07:30:00Z', {
     audience: 'unknown',
-    location_label: 'А-201, п/г 2',
+    subject_name: 'Дисциплина (п/г 2)',
   })
   const reader = {
     between: async () => [row],
@@ -255,7 +255,7 @@ test('QA-003: метка источника и подтверждение под
       true,
     )
     const detail = result.metadata?.blocks[0]?.items?.[0]?.detail
-    assert.match(detail ?? '', /п\/г 2/)
+    assert.match(JSON.stringify(result.metadata?.blocks), /п\/г 2/)
     assert.doesNotMatch(detail ?? '', /не указана/)
     assert.doesNotMatch(result.text, /источник не указал/)
     assert.match(result.text, /не подтвержден|не удалось подтвердить/i)

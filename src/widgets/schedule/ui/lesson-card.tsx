@@ -1,4 +1,5 @@
 import { lessonLocationLabel, lessonTypeLabel } from '@/shared/lib/schedule-language'
+import { lessonSubgroupNumbers } from '@/shared/lib/schedule-subgroups'
 import { useTranslation } from 'react-i18next'
 import { useLanguage } from '@/shared/i18n'
 import { useState } from 'react'
@@ -60,14 +61,19 @@ function details({ lesson, campuses, rooms, subgroupNames }: LessonProps, langua
         ? item.id === room.building_id
         : item.code === campusCodeForRoom(label),
     )
-    return { label: room?.code ?? lessonLocationLabel(label, language) ?? label, campus }
+    return {
+      label: room?.code ?? lessonLocationLabel(label, language) ?? label,
+      campus,
+      route: campus && yandexMapsLink(campus.address, true),
+    }
   })
   return {
     teacher: [...new Set(teachers)].join(', ') || lesson.teacher_name,
     periods: lessonPeriodLabels(lesson.source_periods, lesson.starts_at, language),
     locations,
-    subgroups:
-      lesson.subgroup_ids?.flatMap((id) => subgroupNames.get(id) ?? []) ?? [],
+    subgroups: lesson.audience === 'unknown'
+      ? lessonSubgroupNumbers(lesson)
+      : lesson.subgroup_ids?.flatMap((id) => subgroupNames.get(id) ?? []) ?? [],
   }
 }
 
@@ -166,7 +172,7 @@ export function LessonCard({
       )}
       {subgroups.length > 0 && (
         <span className="text-xs font-medium text-muted-foreground wrap-anywhere">
-          {t('lessonSubgroups')}{' '}{subgroups.join(', ')}
+          {t(lesson.audience === 'unknown' ? 'lessonSubgroupSource' : 'lessonSubgroups')}{' '}{subgroups.join(', ')}
         </span>
       )}
     </Button>
@@ -229,7 +235,7 @@ export function LessonDetails({
         )}
         {locations.length > 0 && (
           <ul className="grid gap-2">
-            {locations.map(({ label, campus }, index) => (
+            {locations.map(({ label, campus, route }, index) => (
               <li
                 key={label + index}
                 className="rounded-lg border border-border p-2"
@@ -250,12 +256,12 @@ export function LessonDetails({
                       {label} · {campus.address}
                     </p>
                     <div className="mt-1 flex flex-wrap items-center gap-2">
-                      <a
+                      {route && <a
                         className="inline-flex min-h-11 items-center gap-1 font-semibold text-accent-foreground underline"
-                        href={yandexMapsLink(campus.address, true)}
+                        href={route}
                       >
                         <Icon name="navigation" /> {t('lessonDirections')}
-                      </a>
+                      </a>}
                       <IconButton
                         aria-label={t('lessonCopyAddress') + ': ' + campus.address}
                         onClick={() => {
@@ -282,8 +288,8 @@ export function LessonDetails({
             ))}
           </ul>
         )}
-        {subgroups.length > 0 && <p>{t('lessonSubgroups')}: {subgroups.join(', ')}</p>}
-        {lesson.audience === 'unknown' && (
+        {subgroups.length > 0 && <p>{t(lesson.audience === 'unknown' ? 'lessonSubgroupSource' : 'lessonSubgroups')}: {subgroups.join(', ')}</p>}
+        {lesson.audience === 'unknown' && subgroups.length === 0 && (
           <p className="text-muted-foreground">
             {t('lessonSubgroupsUnavailable')}
           </p>

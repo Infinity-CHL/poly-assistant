@@ -1,5 +1,6 @@
 export const releaseUi = {
   "ru": {
+    lessonSubgroupSource: 'Пометка источника о подгруппе',
     "releaseFeatures": "Новые возможности", "releaseImprovements": "Улучшения", "releaseFixes": "Исправления", "releaseHistory": "История обновлений", "releaseRunning": "Запущенная сборка · {{version}}", "releaseCheckFailed": "Не удалось проверить обновления", "releaseLatest": "Последняя опубликованная: {{version}}", "releaseInbox": "Обновления Поли", "releaseNew": "Новое", "releaseRead": "Прочитано", "releaseReadFailed": "Не удалось отметить обновление прочитанным.",
     "lessonTimeUnavailable": "Время не указано", "lessonNow": "Сейчас", "lessonNext": "Ближайшее", "lessonCancelled": "Отменено", "lesson": "Занятие", "lessonPeriod": "Период проведения занятий", "lessonSubgroups": "Подгруппы", "lessonSubgroupsUnavailable": "Подгруппы не указаны в источнике.", "lessonMinutes": "мин", "lessonDirections": "Маршрут", "lessonCopyAddress": "Скопировать адрес", "lessonCopied": "Адрес скопирован.", "lessonCopyFailed": "Не удалось скопировать адрес.", "lessonSource": "Источник", "lessonBack": "К расписанию",
     "createAction": "Создать задачу", "updateAction": "Изменить задачу", "completeAction": "Завершить задачу", "deleteAction": "Удалить задачу",
@@ -85,6 +86,7 @@ export const releaseUi = {
     "speechUnavailable": "Этот браузер не поддерживает озвучивание."
   },
   "en": {
+    lessonSubgroupSource: 'Source subgroup label',
     "releaseFeatures": "New features", "releaseImprovements": "Improvements", "releaseFixes": "Fixes", "releaseHistory": "Release history", "releaseRunning": "Running build · {{version}}", "releaseCheckFailed": "We couldn’t check for updates", "releaseLatest": "Latest published: {{version}}", "releaseInbox": "Poly updates", "releaseNew": "New", "releaseRead": "Mark as read", "releaseReadFailed": "We couldn’t mark this update as read.",
     "lessonTimeUnavailable": "Time not specified", "lessonNow": "Now", "lessonNext": "Next", "lessonCancelled": "Cancelled", "lesson": "Class", "lessonPeriod": "Teaching period", "lessonSubgroups": "Subgroups", "lessonSubgroupsUnavailable": "The source does not specify subgroups.", "lessonMinutes": "min", "lessonDirections": "Directions", "lessonCopyAddress": "Copy address", "lessonCopied": "Address copied.", "lessonCopyFailed": "We couldn’t copy the address.", "lessonSource": "Source", "lessonBack": "Back to schedule",
     "createAction": "Create task", "updateAction": "Edit task", "completeAction": "Complete task", "deleteAction": "Delete task",

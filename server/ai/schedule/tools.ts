@@ -1,4 +1,5 @@
 import { lessonLocationLabel, lessonTypeLabel } from '../../../src/shared/lib/schedule-language.ts'
+import { lessonSubgroupNumbers } from '../../../src/shared/lib/schedule-subgroups.ts'
 import type {
   AssistantBlock,
   AssistantMetadata,
@@ -58,14 +59,9 @@ const dateLabel = new Intl.DateTimeFormat(locale, {
   day: 'numeric',
   month: 'long',
 })
-const stamp = new Intl.DateTimeFormat(locale, {
-  timeZone: 'Europe/Moscow',
-  dateStyle: 'short',
-  timeStyle: 'short',
-})
 const dayLabel = (date: string) =>
   dateLabel.format(new Date(moscowInstant(date)))
-return { time, dateLabel, stamp, dayLabel }
+return { time, dateLabel, dayLabel }
 }
 const maxAge = 7 * 24 * 60 * 60 * 1000
 
@@ -109,9 +105,7 @@ function reliableLessons(rows: ScheduleEntry[]) {
 function hasSubgroupLabel(row: ScheduleEntry) {
   return (
     Boolean(row.subgroup_ids?.length) ||
-    /(?:^|[^\p{L}])(?:п\s*\/\s*г|подгрупп[аы]?|subgroup)\s*(?:№\s*)?\d+(?!\p{L}|\d)/iu.test(
-      row.location_label ?? '',
-    )
+    lessonSubgroupNumbers(row).length > 0
   )
 }
 
@@ -149,6 +143,23 @@ function sourceHref(rows: ScheduleEntry[]) {
   return match?.source_url ?? 'https://rasp.dmami.ru/'
 }
 
+export function scheduleSourceDescription(checked: string | undefined, changed: string | undefined, language: 'ru' | 'en', isCheck = true) {
+  const en = language === 'en'
+  const format = new Intl.DateTimeFormat(en ? 'en-GB' : 'ru-RU', {
+    timeZone: 'Europe/Moscow', dateStyle: 'short', timeStyle: 'short',
+  })
+  const stamp = (value: string | undefined, label: string) => {
+    const instant = Date.parse(value ?? '')
+    return Number.isFinite(instant) ? label + format.format(instant) : undefined
+  }
+  const notes = [
+    stamp(checked, isCheck ? (en ? 'Last checked: ' : 'Последняя успешная проверка: ')
+      : (en ? 'Records saved: ' : 'Дата сохранения записей: ')),
+    stamp(changed, en ? 'Last changed: ' : 'Последнее изменение: '),
+  ].filter(Boolean)
+  return notes.length ? [...notes, en ? 'Moscow time' : 'время Москвы'].join(' · ') : undefined
+}
+
 export async function runScheduleTool(
   reader: Reader,
   name: ScheduleTool,
@@ -159,7 +170,7 @@ export async function runScheduleTool(
   collectFacts = false,
   language: 'ru' | 'en' = 'ru',
 ): Promise<ScheduleAnswer> {
-  const { time, dateLabel, stamp, dayLabel } = scheduleFormats(language === 'en' ? 'en-GB' : 'ru-RU')
+  const { time, dateLabel, dayLabel } = scheduleFormats(language === 'en' ? 'en-GB' : 'ru-RU')
   let { start, end } = args
   const label = { ...labels[name], title: language === 'en' ? englishTitles[name] : labels[name].title }
   let raw: ScheduleEntry[]
@@ -407,21 +418,12 @@ export async function runScheduleTool(
         ? (language === 'en' ? "Part of this period is missing from the import." : 'Часть периода не покрыта импортом.')
         : raw.length ? (language === 'en' ? "Import coverage is unconfirmed. The saved schedule may be incomplete." : 'Покрытие импорта не подтверждено; сохранённые занятия могут быть неполными.') : ''
       : '',
-    unknownSubgroup
-      ? (language === 'en' ? 'The source does not specify a subgroup for some classes.' : 'У некоторых занятий источник не указал подгруппу.')
-      : '',
     unconfirmed && !student.subgroupId
       ? (language === 'en' ? 'Your subgroup is unconfirmed in your profile. Some classes may belong to another subgroup.' : 'Подгруппа не подтверждена в твоём профиле. Часть занятий может относиться к другой подгруппе.')
-      : unconfirmed && !unknownSubgroup
-        ? (language === 'en' ? 'Some classes could not be matched to your subgroup.' : 'Не удалось подтвердить, что все занятия относятся к твоей подгруппе.')
-        : '',
-    saved
-      ? (stale ? (language === 'en' ? "The data may be out of date. " : 'Данные могут быть устаревшими. ') : '') +
-        (sync ? (language === 'en' ? "Last successful check: " : 'Последняя успешная проверка: ') : (language === 'en' ? "Records saved: " : 'Дата сохранения записей: ')) +
-        stamp.format(new Date(saved)) +
-        (language === 'en' ? " (Moscow)." : ' (Москва).')
-      : '',
-    changed ? (language === 'en' ? "Last changed: " : 'Последнее изменение: ') + stamp.format(new Date(changed)) + (language === 'en' ? " (Moscow)." : ' (Москва).') : '',
+      : unknownSubgroup
+        ? (language === 'en' ? 'The source does not specify a subgroup for some classes.' : 'У некоторых занятий источник не указал подгруппу.')
+        : unconfirmed ? (language === 'en' ? 'Some classes could not be matched to your subgroup.' : 'Не удалось подтвердить, что все занятия относятся к твоей подгруппе.') : '',
+    stale ? (language === 'en' ? 'The schedule may be out of date.' : 'Данные могут быть устаревшими.') : '',
     items.length > 16 ||
     (lessons.length > 16 && !args.ordinal && name !== 'get_free_time')
       ? (language === 'en' ? "See Classes for the full list." : 'Полный список — в разделе «Пары».')
@@ -462,6 +464,7 @@ export async function runScheduleTool(
             {
               title: (language === 'en' ? "Official Moscow Polytech schedule" : 'Официальное расписание Московского Политеха'),
               url: sourceHref(raw),
+              description: scheduleSourceDescription(saved, changed, language, Boolean(sync)),
             },
           ]
         : [],

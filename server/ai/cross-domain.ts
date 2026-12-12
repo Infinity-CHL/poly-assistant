@@ -34,6 +34,7 @@ import {
 import { campusAnswer, findCampuses } from './student/campuses.ts'
 import { readTasks, taskAnswer, type TaskIntent } from './student/tasks.ts'
 import { briefingPlan, smartBriefing } from './smart-briefing.ts'
+import { studyTravelPlan } from './follow-up.ts'
 
 type Mode =
   'agenda' | 'task_window' | 'next_campus' | 'campus_day' | 'document_window'
@@ -221,6 +222,7 @@ function campusContext(
   namedRooms: ReadonlyMap<string, string>,
   next: boolean,
   language: 'ru' | 'en',
+  strict = false,
 ) {
   const campuses = new Set<string>()
   const sequence: string[] = []
@@ -238,17 +240,22 @@ function campusContext(
       continue
     }
     const codes = places.map(({ label, roomId }) => {
-      const direct =
-        (roomId && namedRooms.get(roomId)) || campusCodeForRoom(label)
+      const directoryCode = roomId ? namedRooms.get(roomId) : undefined
+      const prefixCode = campusCodeForRoom(label)
+      if (strict && directoryCode && prefixCode && directoryCode !== prefixCode) return undefined
+      const direct = directoryCode ?? prefixCode
       if (direct && verifiedCampuses.some((campus) => campus.code === direct))
         return direct
-      const matches = findCampuses(label)
+      const matches = strict ? [] : findCampuses(label)
       return matches.length === 1 ? matches[0]?.code : undefined
     })
-    for (const code of codes) if (code) campuses.add(code)
     const unique = [...new Set(codes)]
-    if (!unique.length || unique.length > 1 || !unique[0]) unclear = true
-    else sequence.push(unique[0])
+    if (!strict) for (const code of codes) if (code) campuses.add(code)
+    if (unique.length !== 1 || !unique[0]) unclear = true
+    else {
+      sequence.push(unique[0])
+      campuses.add(unique[0])
+    }
   }
   if (
     next &&
@@ -289,7 +296,7 @@ function campusContext(
   ]
     .filter(Boolean)
     .join(' ')
-  return { campuses, note }
+  return { campuses, note, unclear, remote }
 }
 
 async function settled<T>(promise: Promise<T>, signal: AbortSignal) {
@@ -318,7 +325,12 @@ export function createCrossDomainTools(
   ): Promise<ScheduleAnswer | undefined> {
     const now = new Date()
     const briefing = briefingPlan(query, now, previous)
-    const plan = briefing ? undefined : crossDomainPlan(query, now)
+    const travel = studyTravelPlan(query, previous, now)
+    if (travel && 'clarify' in travel)
+      return { text: language === 'en' ? 'Which day should I check for your classes?' : 'На какой день посмотреть, куда ехать на пары?' }
+    const plan = briefing ? undefined : travel
+      ? { mode: 'campus_day' as const, text: query, schedule: 'get_schedule' as const, args: travel.args }
+      : crossDomainPlan(query, now)
     if (!briefing && !plan) return undefined
     const client = createClient<Database>(url.href, key, {
       auth: {
@@ -338,7 +350,7 @@ export function createCrossDomainTools(
     const { mode, text, schedule } = plan
     const expected = plan.args
     // The model receives one safe tool description and dates. Scope and reads are decided on the server.
-    const choice = await provider
+    const choice = travel ? undefined : await provider
       .selectScheduleFunction(
         model,
         {
@@ -398,7 +410,12 @@ export function createCrossDomainTools(
         : undefined,
     ])
     const answer = scheduleResult.ok ? scheduleResult.value : undefined
-    const facts = answer?.facts
+    const readFacts = answer?.facts
+    const firstStart = readFacts?.lessons[0]?.starts_at
+    const facts = travel && readFacts
+      ? { ...readFacts, lessons: readFacts.lessons.filter((row) =>
+        travel.lesson ? row.id === travel.lesson : !travel.first || row.starts_at === firstStart) }
+      : readFacts
     const blocks: AssistantBlock[] = []
     const sources = [...(answer?.metadata?.sources ?? [])]
     const context: AssistantMetadata['context'] = {
@@ -415,7 +432,7 @@ export function createCrossDomainTools(
     else {
       notes.push(answer.text)
       blocks.push(...(answer.metadata?.blocks ?? []))
-      if (facts?.unconfirmed && !/подгрупп/u.test(answer.text))
+      if (facts?.unconfirmed && !/подгрупп|subgroup/iu.test(answer.text))
         notes.push((language === 'en' ? "Some class details are unverified." : 'Часть сведений о занятиях не подтверждена.'))
     }
     if (tasks) {
@@ -463,7 +480,7 @@ export function createCrossDomainTools(
               (language === 'en' ? "The saved schedule has no suitable gaps between classes." : 'В сохранённом расписании не найдено подходящих окон между парами.')
           if (facts.missingDays.length && window)
             notes.push((language === 'en' ? "Part of this period is missing from the import." : 'Часть периода не покрыта импортом.'))
-          if (!window && facts.stale && !notes[0]?.includes('устаревшими'))
+          if (!window && facts.stale && !/устарев|out of date/iu.test(notes[0] ?? ''))
             notes.push((language === 'en' ? "The schedule may be out of date." : 'Расписание может быть устаревшим.'))
           if (facts.unconfirmed && !window && !notes[0]?.includes('подгрупп'))
             notes.push((language === 'en' ? "Some class details are unverified." : 'Часть сведений о занятиях не подтверждена.'))
@@ -498,6 +515,20 @@ export function createCrossDomainTools(
         )
       }
     }
+    if (travel) {
+      if (!answer || !facts) return { text: language === 'en'
+        ? 'I couldn’t read your timetable. Which building or room should I check?'
+        : 'Не получилось прочитать расписание. Какой корпус или аудиторию проверить?' }
+      if (!facts.lessons.length && !facts.stale && !facts.missingDays.length) return answer
+      if (facts.stale || facts.missingDays.length || !facts.lessons.length) return {
+        text: language === 'en'
+          ? 'The timetable doesn’t confirm where to go. Which class or room should I check?'
+          : 'Расписание не подтверждает, куда ехать. Какую пару или аудиторию проверить?',
+        metadata: { blocks: [], sources, context },
+      }
+      notes.length = 0
+      blocks.length = 0
+    }
     if (
       facts &&
       (mode === 'next_campus' || mode === 'campus_day') &&
@@ -524,8 +555,20 @@ export function createCrossDomainTools(
             if (row.buildings?.code) namedRooms.set(row.id, row.buildings.code)
         signal.throwIfAborted()
       }
-      const location = campusContext(facts, namedRooms, mode === 'next_campus', language)
-      if (location.note) notes.push(location.note)
+      const location = campusContext(facts, namedRooms, mode === 'next_campus', language, Boolean(travel))
+      if (location.note && (!travel || location.campuses.size === 0)) notes.push(location.note)
+      if (travel && location.remote === facts.lessons.length) {
+        notes.push(language === 'en' ? 'You don’t need to go to a campus.' : 'Ехать в корпус не нужно.')
+      } else if (travel && (!location.campuses.size || location.unclear)) {
+        notes.push(language === 'en' ? 'Which room should I check?' : 'Какую аудиторию проверить?')
+      } else if (travel && location.campuses.size > 1) {
+        notes.push(language === 'en' ? 'Classes are listed at several campuses. Open the corresponding map card for directions.' : 'Пары указаны в нескольких корпусах. Маршрут — в карточке нужного корпуса.')
+        if (facts.unconfirmed) notes.push(language === 'en'
+          ? 'Some subgroup assignments are unconfirmed. Which class should I check?'
+          : 'Подгруппы указаны не для всех пар. Какую пару проверить?')
+      } else if (travel) {
+        notes.push(language === 'en' ? 'Open the campus card for the address and directions.' : 'Адрес и ссылка на маршрут — в карточке корпуса.')
+      }
       for (const code of location.campuses) {
         const campus = campusAnswer({
           name: 'get_campus_details',

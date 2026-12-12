@@ -5,6 +5,10 @@ export const secondId = '22222222-2222-4222-8222-222222222222'
 export const groupId = '33333333-3333-4333-8333-333333333333'
 export const secondGroupId = '33333333-3333-4333-8333-333333333334'
 export const subgroupId = '44444444-4444-4444-8444-444444444444'
+export const firstGroupSubgroups = [
+  '44444444-4444-4444-8444-444444444441',
+  '44444444-4444-4444-8444-444444444442',
+] as const
 export const existingChat = '55555555-5555-4555-8555-555555555555'
 export const friendChat = '55555555-5555-4555-8555-555555555556'
 export const password = 'QA-password-2026'
@@ -112,7 +116,10 @@ export const initialTables = (): Record<string, Row[]> => ({
     { id: groupId, code: '261-322' },
     { id: secondGroupId, code: '243-322' },
   ],
-  academic_subgroups: [{ id: subgroupId, group_id: secondGroupId, code: '1' }],
+  academic_subgroups: [
+    { id: subgroupId, group_id: secondGroupId, code: '1' },
+    ...firstGroupSubgroups.map((id, index) => ({ id, group_id: groupId, code: String(index + 1) })),
+  ],
   tasks: [
     task(
       '66666666-6666-4666-8666-666666666666',

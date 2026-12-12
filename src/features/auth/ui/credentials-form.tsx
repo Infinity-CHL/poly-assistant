@@ -53,6 +53,7 @@ export function CredentialsForm({ mode }: { mode: Mode }) {
     'name' | 'email' | 'password' | 'confirm'
   >()
   const errorId = useId()
+  const passwordHintId = useId()
   const fieldState = (field: typeof errorField) => ({
     'aria-invalid': Boolean(error && errorField === field) || undefined,
     'aria-describedby': error && errorField === field ? errorId : undefined,
@@ -299,12 +300,20 @@ export function CredentialsForm({ mode }: { mode: Mode }) {
                   label={localT('password')}
                   name="password"
                   {...fieldState('password')}
+                  aria-describedby={registration
+                    ? [passwordHintId, fieldState('password')['aria-describedby']].filter(Boolean).join(' ')
+                    : fieldState('password')['aria-describedby']}
                   onVisibilityChange={setPasswordVisible}
                   autoComplete={
                     mode === 'login' ? 'current-password' : 'new-password'
                   }
                   required
                 />
+                {registration && (
+                  <p id={passwordHintId} className="text-sm text-muted-foreground">
+                    {localT('passwordLength')}
+                  </p>
+                )}
                 {(registration || reset) && (
                   <PasswordInput
                     label={localT('repeatPassword')}

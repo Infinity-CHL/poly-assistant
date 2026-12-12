@@ -54,6 +54,7 @@ export function KnowledgeCards({ metadata }: { metadata: AssistantMetadata }) {
               >
                 {source.title}
               </a>
+              {source.description && <span className="block">{source.description}</span>}
               {source.verifiedOn && (
                 <>
                   <span className="block">

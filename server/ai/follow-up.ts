@@ -1,4 +1,6 @@
-import { parseCalendarDate } from '../../src/shared/lib/moscow-date.ts'
+import { addCalendarDays, parseCalendarDate } from '../../src/shared/lib/moscow-date.ts'
+import { validCalendarDate } from '../../src/shared/lib/data-validation.ts'
+import type { AssistantMetadata } from '../../src/shared/lib/assistant-response.ts'
 import { normalize } from './knowledge/retrieval.ts'
 import { scheduleIntent, type ScheduleIntent } from './schedule/intent.ts'
 import { isScheduleDateOnly } from './schedule/dates.ts'
@@ -27,6 +29,12 @@ const freeTime =
   /^(?:(?:когда|какое|есть ли).{0,26}(?:свободное время|свободные окна|окн[оа])|свободное время|свободные окна)$/u
 const travel =
   /^(?:(?:как|на чем)\s+(?:туда|до него|до нее|до этого корпуса)\s+(?:добраться|доехать|дойти)|как\s+(?:добраться|доехать|дойти)\s+(?:туда|до него|до нее|до этого корпуса)|покажи\s+(?:его\s+)?(?:на карте|адрес)|построй\s+(?:туда\s+)?маршрут|адрес(?:\s+этого корпуса)?|сколько (?:туда )?ехать)$/u
+const studyTravel = [
+  /^(?:куда(?: (?:сегодня|завтра|послезавтра))? (?:ехать|идти)(?: (?:сегодня|завтра|послезавтра))?(?: на учебу)?|на учебу)$/u,
+  /^в каком корпусе (?:у меня )?(?:(?:сегодня|завтра) )?первая пара(?: (?:сегодня|завтра))?$/u,
+  /^(?:where (?:should|do) i go(?: (?:today|tomorrow))?(?: for (?:class|classes|university))?(?: (?:today|tomorrow))?|(?:to|for) (?:class|classes|university))$/u,
+  /^(?:what|which) (?:building|campus) is (?:my |the )?first (?:class|lesson)(?: in)?(?: (?:today|tomorrow))?$/u,
+]
 const documentDetails =
   /^(?:(?:а\s+)?(?:можно\s+)?(?:поподробнее|подробнее|по шагам)|расскажи подробнее(?:\s+о (?:ней|нем))?|(?:где|как|когда|за сколько)\s+(?:(?:ее|его|это)\s+)?(?:заказать|получить|оформить|забрать)(?:\s+(?:ее|его|это))?|(?:какие|что)\s+(?:для этого\s+)?(?:нужны|нужно) (?:документы|принести))$/u
 const taskObject =
@@ -50,6 +58,7 @@ function followText(query: string) {
     case 'the day after tomorrow': return 'послезавтра'
     case 'what time is the second class':
     case 'what time is the second one': return 'во сколько вторая пара'
+    case 'how can i get there':
     case 'how do i get there': return 'как туда добраться'
     case 'tell me more': return 'подробнее'
     case 'how do i get it': return 'как ее получить'
@@ -63,6 +72,27 @@ function followText(query: string) {
     case 'when do i have free time': return 'свободное время'
     default: return text
   }
+}
+
+export function studyTravelPlan(query: string, context: AssistantMetadata['context'] | undefined, now: Date) {
+  const text = followText(query)
+  const explicit = studyTravel.some((pattern) => pattern.test(text))
+  const schedule = context?.topic && scheduleTopics.has(context.topic)
+  if (!explicit && !(schedule && context?.compound !== 'campus_day' && context?.compound !== 'next_campus' && travel.test(text)))
+    return undefined
+  const dated = /сегодня|завтра|\b(?:today|tomorrow)\b/u.test(text)
+  const first = /первая|\bfirst\b/u.test(text)
+  if (dated || (first && !context?.date)) {
+    const intent = scheduleIntent('Расписание ' + text, now)
+    if (intent && intent !== 'clarify')
+      return { args: { start: intent.args.start, end: intent.args.end }, first }
+  }
+  if (schedule && validCalendarDate(context?.date)) {
+    const bounds = period(context.date, context.periodEnd ?? addCalendarDays(context.date, 1))
+    if (bounds && parseCalendarDate(bounds.end) - parseCalendarDate(bounds.start) === 86_400_000)
+      return { args: bounds, first, ...(context.lesson && !first && travel.test(text) && { lesson: context.lesson }) }
+  }
+  return { clarify: true } as const
 }
 
 function taskFilter(text: string): TaskIntent | undefined {
@@ -94,6 +124,7 @@ export function mayNeedPrevious(query: string) {
     bareOrdinal.test(text) ||
     lessonDetails.test(text) ||
     travel.test(text) ||
+    studyTravel.some((pattern) => pattern.test(text)) ||
     documentDetails.test(text) ||
     taskObject.test(text) ||
     Boolean(taskFilter(text))

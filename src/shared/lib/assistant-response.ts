@@ -41,6 +41,7 @@ export interface AssistantSource {
   title: string
   url: string
   verifiedOn?: string
+  description?: string
 }
 export function taskActionCards(metadata?: AssistantMetadata) {
   return metadata?.taskAction
@@ -188,13 +189,14 @@ export function readAssistantMetadata(
     })
   }
   const sources = data.sources.slice(0, 8).flatMap((item: unknown) => {
-    const { title, url, verifiedOn } = object(item)
+    const { title, url, verifiedOn, description } = object(item)
     const href = typeof url === 'string' ? verifiedHttps(url) : undefined
     return typeof title === 'string' && href
       ? [
           {
             title: title.slice(0, 240),
             url: href,
+            ...(typeof description === 'string' && { description: description.slice(0, 240) }),
             verifiedOn:
               typeof verifiedOn === 'string' &&
               /^\d{4}-\d{2}-\d{2}$/.test(verifiedOn)

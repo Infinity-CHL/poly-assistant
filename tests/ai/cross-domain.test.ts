@@ -306,7 +306,8 @@ test('ближайшая пара сопоставляется с корпусо
   assert(campus?.routeHref)
   const route = new URL(campus.routeHref)
   assert.equal(route.origin, 'https://yandex.ru')
-  assert.equal(route.searchParams.get('rtext'), '~' + campus.summary)
+  assert.equal(route.searchParams.get('rtext'), '~55.819732,37.663565')
+  assert.equal(route.searchParams.get('rtt'), 'mt')
   const day = await run('Нужно ли мне завтра менять корпус?')
   assert.match(day?.text ?? '', /потребуется переход/)
   assert.equal(
@@ -379,4 +380,34 @@ test('English compound schedule windows use the selected locale and Moscow time'
   assert.match(window?.title ?? '', /30 November, 10:00–11:00/)
   assert.match(window?.detail ?? '', /60 min/)
   assert.match(result?.text ?? '', /How long/)
+})
+
+test('schedule navigation uses the previous day and verified campuses without a provider call', async (t) => {
+  const { run, requests, called } = scenario(t)
+  const context = { topic: 'schedule', tool: 'get_schedule', date: '2026-11-30', periodEnd: '2026-12-01' } as const
+  for (const [question, language] of [['Куда ехать?', 'ru'], ['На учёбу', 'ru'], ['Куда завтра ехать на учёбу?', 'ru'], ['Where should I go?', 'en']] as const) {
+    const result = await run(question, language, context)
+    assert.equal(result?.metadata?.context.date, context.date)
+    assert.equal(result?.metadata?.blocks.filter((block) => block.type === 'campus').length, 2)
+  }
+  const first = await run('В каком корпусе первая пара?', 'ru', context)
+  assert.equal(first?.metadata?.blocks.filter((block) => block.type === 'campus').length, 1)
+  assert.match(first?.metadata?.blocks.find((block) => block.type === 'campus')?.summary ?? '', /Корчагина, 22/)
+  const followup = resolveFollowUp('How do I get there?', {
+    question: 'Where is my first class?', answer: first?.text ?? '', metadata: first?.metadata,
+  }, now, 'en')
+  assert.equal(followup?.kind, 'student')
+  assert(requests.some((url) => url.pathname.endsWith('/schedule_calendar') &&
+    url.searchParams.get('starts_at') === 'gte.2026-11-29T21:00:00.000Z'))
+  assert.deepEqual(called, [])
+})
+
+test('an unqualified room or a new chat cannot generate a guessed campus route', async (t) => {
+  const { run, called } = scenario(t, { schedule: classes.map((item) => ({ ...item, location_label: '405' })) })
+  const isolated = await run('Куда ехать?')
+  assert.match(isolated?.text ?? '', /На какой день/)
+  const room = await run('Куда завтра ехать на учёбу?')
+  assert.match(room?.text ?? '', /Какую аудиторию проверить/)
+  assert(!room?.metadata?.blocks.some((block) => block.type === 'campus'))
+  assert.deepEqual(called, [])
 })

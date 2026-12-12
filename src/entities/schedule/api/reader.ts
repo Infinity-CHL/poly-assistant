@@ -1,4 +1,5 @@
 import { dataApiError } from '../../../shared/api/query-errors.ts'
+import { isLessonForSubgroup, normalizeLessonAudience, subgroupNumber } from '../../../shared/lib/schedule-subgroups.ts'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '@/shared/api/database.types'
 import {
@@ -17,7 +18,7 @@ export interface ScheduleSelection {
   subgroupId?: string
 }
 
-function lessons(client: Client, selection: ScheduleSelection) {
+function lessons(client: Client, selection: ScheduleSelection, filter = true) {
   const query = client
     .from('schedule_calendar')
     .select()
@@ -28,7 +29,7 @@ function lessons(client: Client, selection: ScheduleSelection) {
     ) {
       throw new TypeError('Некорректный идентификатор подгруппы')
     }
-    return query.or(
+    if (filter) return query.or(
       'audience.neq.subgroups,subgroup_ids.cs.{' + selection.subgroupId + '}',
     )
   }
@@ -36,6 +37,30 @@ function lessons(client: Client, selection: ScheduleSelection) {
 }
 
 export function createScheduleReader(client: Client, signal?: AbortSignal) {
+  const directories = new Map<string, Promise<{ id: string; code: string }[]>>()
+  function subgroupDirectory(selection: ScheduleSelection) {
+    if (!selection.subgroupId) return Promise.resolve([])
+    let pending = directories.get(selection.groupId)
+    if (!pending) {
+      pending = (async () => {
+        const query = client.from('academic_subgroups').select('id,code').eq('group_id', selection.groupId)
+        if (signal) query.abortSignal(signal)
+        const { data } = await query
+        signal?.throwIfAborted()
+        return data?.filter(({ code }) => typeof code === 'string' && subgroupNumber(code)) ?? []
+      })()
+      directories.set(selection.groupId, pending)
+    }
+    return pending
+  }
+
+  function personalRows<T extends Pick<ScheduleEntry, 'subject_name' | 'location_label' | 'audience' | 'subgroup_ids'>>(
+    rows: T[], selection: ScheduleSelection, catalog: Awaited<ReturnType<typeof subgroupDirectory>>,
+  ) {
+    return rows.map((row) => normalizeLessonAudience(row, catalog))
+      .filter((row) => isLessonForSubgroup(row, selection.subgroupId))
+  }
+
   async function between(
     selection: ScheduleSelection,
     start: string,
@@ -47,9 +72,10 @@ export function createScheduleReader(client: Client, signal?: AbortSignal) {
     if (from >= until) throw new RangeError('Некорректный период расписания')
 
     const pageSize = 250
+    const catalog = await subgroupDirectory(selection)
     const all: ScheduleEntry[] = []
     for (let offset = 0; ; offset += pageSize) {
-      const query = lessons(client, selection)
+      const query = lessons(client, selection, !catalog.length)
         .gte('starts_at', from)
         .lt('starts_at', until)
       if (session) query.eq('in_session', true)
@@ -59,7 +85,7 @@ export function createScheduleReader(client: Client, signal?: AbortSignal) {
         .order('id')
         .range(offset, offset + pageSize - 1)
       if (error) throw dataApiError(error, status)
-      all.push(...data)
+      all.push(...personalRows(data, selection, catalog))
       if (data.length < pageSize) return all
     }
   }
@@ -87,6 +113,20 @@ export function createScheduleReader(client: Client, signal?: AbortSignal) {
     },
 
     async next(selection: ScheduleSelection, from = new Date()) {
+      const catalog = await subgroupDirectory(selection)
+      if (catalog.length) {
+        const size = 50
+        for (let offset = 0; ; offset += size) {
+          const query = lessons(client, selection, false)
+            .eq('status', 'scheduled').gte('starts_at', from.toISOString())
+            .order('starts_at').order('id').range(offset, offset + size - 1)
+          if (signal) query.abortSignal(signal)
+          const { data, error, status } = await query
+          if (error) throw dataApiError(error, status)
+          const next = personalRows(data, selection, catalog)[0]
+          if (next || data.length < size) return next ?? null
+        }
+      }
       const query = lessons(client, selection)
       if (signal) query.abortSignal(signal)
       const { data, error, status } = await query
@@ -97,7 +137,7 @@ export function createScheduleReader(client: Client, signal?: AbortSignal) {
         .limit(1)
         .maybeSingle()
       if (error) throw dataApiError(error, status)
-      return data
+      return data ? personalRows([data], selection, catalog)[0] ?? null : null
     },
 
     session(
@@ -112,16 +152,18 @@ export function createScheduleReader(client: Client, signal?: AbortSignal) {
       if (!/^\d{3,6}$/.test(digits)) return []
       const rows: Pick<ScheduleEntry, 'room_id' | 'location_label' | 'locations'>[] = []
       const pageSize = 250
+      const catalog = await subgroupDirectory(selection)
       for (let offset = 0; ; offset += pageSize) {
-        const query = lessons(client, selection)
+        const query = lessons(client, selection, !catalog.length)
           .ilike('location_label', '%' + digits + '%')
           .eq('status', 'scheduled')
+          .select('room_id,location_label,locations,subject_name,audience,subgroup_ids')
           .order('id')
           .range(offset, offset + pageSize - 1)
         if (signal) query.abortSignal(signal)
         const { data, error, status } = await query
         if (error) throw dataApiError(error, status)
-        rows.push(...data)
+        rows.push(...personalRows(data, selection, catalog))
         if (data.length < pageSize) return rows
       }
     },

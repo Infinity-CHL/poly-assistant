@@ -9,6 +9,7 @@ import {
   profileNameMessage,
 } from '@/shared/lib/profile-name'
 import { readUuid } from '@/shared/lib/data-validation'
+import { subgroupNumber } from '@/shared/lib/schedule-subgroups'
 import { scheduleQueries } from '@/entities/schedule'
 import { getSupabaseClient } from '@/shared/api/supabase'
 import { Button } from '@/shared/ui/button'
@@ -219,9 +220,7 @@ export function ProfileForm() {
             </Button>
           </p>
         )}
-        {group &&
-          !subgroups.isPending &&
-          ((subgroups.data?.length ?? 0) > 0 || subgroup) && (
+        {group && !subgroups.isPending && (!subgroups.isError || subgroup) && (
             <label className="motion-reveal grid gap-1">
               {localT('subgroup')}
               <Select
@@ -242,7 +241,8 @@ export function ProfileForm() {
                 <option value="">{localT('noSubgroup')}</option>
                 {subgroups.data?.map((item) => (
                   <option key={item.id} value={item.id}>
-                    {item.code}
+                    {subgroupNumber(item.code) === '1' ? localT('subgroupFirst')
+                      : subgroupNumber(item.code) === '2' ? localT('subgroupSecond') : item.code}
                   </option>
                 ))}
                 {subgroup &&

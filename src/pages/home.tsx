@@ -4,7 +4,6 @@ import { useTranslation } from 'react-i18next'
 import type { common } from '@/shared/i18n/common'
 import { winterActive } from '@/shared/theme/winter-season'
 import { ProfileBadge } from '@/entities/achievement'
-import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 import {
   VoiceInputButton,
@@ -17,7 +16,6 @@ import { useMinuteClock } from '@/shared/lib/use-minute-clock'
 import { useQuery } from '@tanstack/react-query'
 import { useAuth } from '@/features/auth'
 import { normalizeProfileName } from '@/shared/lib/profile-name'
-import { useStudentInbox } from '@/features/student-inbox'
 import { scheduleQueries } from '@/entities/schedule'
 import { routes } from '@/shared/config/routes'
 import {
@@ -90,7 +88,6 @@ export default function HomePage() {
   const now = new Date(useMinuteClock())
   const winter = winterActive(now, preferences.winter)
   const selection = { groupId, subgroupId: profile?.subgroup_id ?? undefined }
-  const { unread, failed: inboxFailed } = useStudentInbox(id)
   const groupData = readableQueryData(group)
 
   return (
@@ -145,7 +142,7 @@ export default function HomePage() {
           />
         </div>
       </header>
-      <InstallEntry placement="home" />
+      <SmartDashboard owner={id} selection={selection} now={now.getTime()} />
       <section
         data-winter-cap
         className="rounded-xl bg-assistant-surface px-4 py-6 sm:px-8 lg:px-10"
@@ -190,9 +187,7 @@ export default function HomePage() {
           </form>
         </div>
       </section>
-      <SmartDashboard owner={id} selection={selection} now={now.getTime()} />
-      <StatusLink to={routes.notifications} title={t('homeUnread')}
-        value={unread !== undefined ? String(unread) : inboxFailed ? t('homeLoadError') : <StatusSkeleton />} />
+      <InstallEntry placement="home" />
       <section>
         <SectionHeader title={t('homeShortcuts')} />
         <ul className="grid gap-2 sm:grid-cols-3 sm:gap-3">
@@ -227,44 +222,5 @@ export default function HomePage() {
         </ul>
       </section>
     </div>
-  )
-}
-
-function StatusSkeleton() {
-  const { t } = useTranslation()
-  return (
-    <span role="status">
-      <span className="sr-only">{t('loading')}</span>
-      <Skeleton className="h-6 w-8" />
-    </span>
-  )
-}
-
-function StatusLink({
-  to,
-  title,
-  value,
-}: {
-  to: string
-  title: string
-  value: ReactNode
-}) {
-  return (
-    <Link
-      to={to}
-      data-winter-cap
-      className="grid min-h-16 gap-1 rounded-lg border border-border bg-surface px-3 py-2 hover:bg-muted"
-    >
-      <span className="text-sm text-muted-foreground">{title}</span>
-      <span
-        className={
-          typeof value === 'string'
-            ? 'motion-reveal font-semibold tabular-nums'
-            : 'font-semibold tabular-nums'
-        }
-      >
-        {value}
-      </span>
-    </Link>
   )
 }

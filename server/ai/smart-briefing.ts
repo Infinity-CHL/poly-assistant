@@ -11,7 +11,7 @@ import { universityLinks } from '../../src/shared/lib/university-links.ts'
 import { smartDayUi } from '../../src/shared/i18n/smart-day.ts'
 import { normalize } from './knowledge/retrieval.ts'
 import { studentSchedule } from './schedule/intelligence.ts'
-import type { ScheduleAnswer } from './schedule/tools.ts'
+import { scheduleSourceDescription, type ScheduleAnswer } from './schedule/tools.ts'
 import { readTasks, taskAnswer } from './student/tasks.ts'
 
 export const briefingTool = 'get_smart_day_briefing'
@@ -150,11 +150,17 @@ export async function smartBriefing(
   } else if (full || mode === 'tasks' || mode === 'preparation') {
     notes.push(en ? 'Your tasks are temporarily unavailable.' : 'Личные задачи временно недоступны.')
   }
+  const scheduleScope = daySpan ? scopes?.filter((scope) => scope.period_start <= start && scope.period_end > start)
+    .sort((a, b) => Date.parse(b.last_synced_at) - Date.parse(a.last_synced_at))[0] : sessionSync
   return {
     text: notes.join(' ') || (en ? 'See your study plan below.' : 'Учебный план — в карточке.'),
     metadata: {
       blocks,
-      sources: useSchedule ? [{ title: en ? 'Moscow Polytech timetable' : 'Расписание Московского Политеха', url: universityLinks.schedule }] : [],
+      sources: useSchedule ? [{
+        title: en ? 'Moscow Polytech timetable' : 'Расписание Московского Политеха',
+        url: universityLinks.schedule,
+        description: scheduleSourceDescription(scheduleScope?.last_synced_at, scheduleScope?.last_changed_at, language),
+      }] : [],
       context: {
         date: start, periodEnd: end, tool: briefingTool, topic: mode === 'tasks' ? 'tasks' : 'schedule',
         ...(full && { compound: 'agenda' as const }),

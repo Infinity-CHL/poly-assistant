@@ -73,6 +73,7 @@ test('day, week, session, calendar, lesson details and free time', async ({
   qa,
 }) => {
   await qa.useSession()
+  await page.clock.setFixedTime(new Date('2026-11-30T06:30:00Z'))
   await page.goto('/schedule?date=2026-11-30')
   await expect(page.getByText('Системное моделирование')).toBeVisible()
   await expect(page.getByText('Прикладная статистика')).toBeVisible()
@@ -91,6 +92,12 @@ test('day, week, session, calendar, lesson details and free time', async ({
   await page.keyboard.press('Escape')
   await page.getByRole('button', { name: 'Экзамены', exact: true }).click()
   await expect(page.getByText('Физика экзамен')).toBeVisible()
+
+  await qa.state({ uncertainLessonAudience: true })
+  await page.goto('/schedule?date=2026-11-30')
+  await expect(page.getByText('Системное моделирование')).toBeVisible()
+  await expect(page.getByText('Прикладная статистика')).toBeVisible()
+  await expect(page.getByText(/свободное окно|свободно|перерыв/i)).toHaveCount(0)
 })
 
 test('schedule shows empty day separately from source failure', async ({

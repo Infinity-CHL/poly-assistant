@@ -22,10 +22,8 @@ test('room navigation uses the verified campus address and never infers a floor'
     assert(block.summary.includes(address ?? ''))
     assert.match(result.text, /этаж и внутренний маршрут.*не подтверждены/)
     assert.match(result.text, /Маршрут до здания/)
-    assert.equal(
-      new URL(block.routeHref).searchParams.get('rtext'),
-      '~' + block.summary,
-    )
+    assert.match(new URL(block.routeHref).searchParams.get('rtext') ?? '', /^~55\.\d+,37\.\d+$/u)
+    assert.equal(new URL(block.routeHref).searchParams.get('rtt'), 'mt')
     assert.equal(result.metadata?.sources.length, 1)
   }
 })
