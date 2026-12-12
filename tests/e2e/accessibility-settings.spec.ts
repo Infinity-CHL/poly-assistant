@@ -422,7 +422,8 @@ test('auth, OTP and onboarding reflow at 200% in a 320 px viewport', async ({
     await expectReflow(route)
   }
   await page.getByLabel('Email', { exact: true }).fill(emailFor('new'))
-  await page.getByLabel('Имя', { exact: true }).fill('Анна-Мария QA')
+  await page.getByLabel('Фамилия', { exact: true }).fill('Соколова')
+  await page.getByLabel('Имя', { exact: true }).fill('Анна-Мария')
   await page.getByLabel('Пароль', { exact: true }).fill(password)
   await page.getByLabel('Подтверди пароль').fill(password)
   await page.getByRole('button', { name: 'Зарегистрироваться' }).click()
