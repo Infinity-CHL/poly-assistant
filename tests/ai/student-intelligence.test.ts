@@ -43,7 +43,8 @@ test('поиск корпусов понимает названия, адрес�
   assert(mapHref && routeHref && summary)
   assert.equal(new URL(mapHref).origin, 'https://yandex.ru')
   assert.equal(new URL(mapHref).searchParams.get('text'), summary)
-  assert.equal(new URL(routeHref).searchParams.get('rtext'), '~' + summary)
+  assert.equal(new URL(routeHref).searchParams.get('rtext'), '~55.819732,37.663565')
+  assert.equal(new URL(routeHref).searchParams.get('rtt'), 'mt')
   const oldCard = readAssistantMetadata({
     blocks: [
       {

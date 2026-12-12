@@ -275,7 +275,23 @@ test('all migrations preserve RLS, RPC privileges and isolation of two students'
       "insert into public.academic_groups (id,code) values ($1,'261-322'),($2,'262-611')",
       [groupA, groupB],
     )
+    const subgroupMigration = await readFile(new URL('20261211180710_profile_subgroup_choices.sql', directory), 'utf8')
+    await db.query("insert into public.academic_subgroups (group_id,code) values ($1,'п/г 1')", [groupA])
+    await db.exec(subgroupMigration)
+    await db.exec(subgroupMigration)
+    const groups = await db.query<{ id: string; group_id: string; code: string }>(
+      'select id,group_id,code from public.academic_subgroups order by group_id,code',
+    )
+    assert.deepEqual(groups.rows.map(({ code }) => code), ['2', 'п/г 1', '1', '2'])
+    const ownSubgroup = groups.rows.find(({ group_id, code }) => group_id === groupA && code === '2')
+    const foreignSubgroup = groups.rows.find(({ group_id }) => group_id === groupB)
+    assert(ownSubgroup && foreignSubgroup)
     await db.exec('set role authenticated')
+    const setSubgroup = 'update public.profiles set group_id=$2,subgroup_id=$3 where id=$1 returning subgroup_id'
+    assert.deepEqual((await db.query(setSubgroup, [a, groupA, ownSubgroup.id])).rows, [{ subgroup_id: ownSubgroup.id }])
+    assert.deepEqual((await db.query(setSubgroup, [b, groupB, foreignSubgroup.id])).rows, [])
+    await assert.rejects(db.query(setSubgroup, [a, groupA, foreignSubgroup.id]), { code: '23503' })
+    assert.deepEqual((await db.query(setSubgroup, [a, null, null])).rows, [{ subgroup_id: null }])
     const requestId = '77777777-7777-4777-8777-777777777777'
     const assignment = 'select public.set_curator_assignment($1,$2,$3,$4)'
     const assignedGroups =

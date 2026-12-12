@@ -1,51 +1,12 @@
+import { universityCampuses } from '../../../shared/lib/campus-directory.ts'
+
 export interface Campus {
   code: string
   name: string
   address: string
   id?: string
 }
-export const verifiedCampuses: readonly Campus[] = [
-  {
-    code: 'bs',
-    name: 'Большая Семёновская',
-    address: 'Москва, ул. Большая Семёновская, 38',
-  },
-  {
-    code: 'av',
-    name: 'Автозаводская',
-    address: 'Москва, ул. Автозаводская, 16',
-  },
-  {
-    code: 'pk',
-    name: 'Павла Корчагина',
-    address: 'Москва, ул. Павла Корчагина, 22',
-  },
-  {
-    code: 'pr',
-    name: 'Прянишникова',
-    address: 'Москва, ул. Прянишникова, 2А',
-  },
-  {
-    code: 'mh',
-    name: 'Михалковская',
-    address: 'Москва, ул. Михалковская, 7',
-  },
-  {
-    code: 'ss',
-    name: 'Садовая-Спасская',
-    address: 'Москва, ул. Садовая-Спасская, 6',
-  },
-  {
-    code: 'lv',
-    name: 'Лефортовский вал',
-    address: 'Москва, ул. Лефортовский вал, 26',
-  },
-  {
-    code: 'db',
-    name: '1-я Дубровская',
-    address: 'Москва, ул. 1-я Дубровская, 16а',
-  },
-]
+export const verifiedCampuses: readonly Campus[] = universityCampuses
 
 export function campusMatches(value: string, query: string) {
   const normalize = (text: string) =>
