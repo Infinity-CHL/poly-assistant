@@ -4,11 +4,10 @@ import { useAuth } from '@/features/auth'
 import { ProductFeedbackForm } from '@/features/product-feedback'
 import { PushSettings } from '@/features/push-settings'
 import { useLayoutEffect, useRef, useState } from 'react'
-import { useLocation } from 'react-router'
+import { Navigate, useLocation } from 'react-router'
 import { AccessibilitySettings } from '@/widgets/accessibility-settings'
 import { PreferenceToggle } from '@/shared/ui/preference-toggle'
 import { ReleaseHistory } from '@/widgets/release-updates'
-import { version } from '../../package.json'
 import { InstallEntry } from '@/features/pwa-install'
 import { brand } from '@/shared/config/brand'
 import { routes } from '@/shared/config/routes'
@@ -100,7 +99,6 @@ const sectionTitles = {
   speech: 'settingsSpeech',
   notifications: 'settingsNotifications',
   installation: 'settingsInstallation',
-  updates: 'settingsUpdates',
   privacy: 'settingsPrivacy',
   account: 'settingsAccount',
   feedback: 'settingsFeedback',
@@ -116,7 +114,8 @@ export default function SettingsPage() {
   const { t } = useTranslation()
   const { language } = useLanguage()
   const enabled = (value: boolean) => t(value ? 'settingsEnabled' : 'settingsDisabled')
-  const owner = useAuth().user?.id
+  const { user } = useAuth()
+  const owner = user?.id
   const { preferences, mode, setPreferences } = useTheme()
   const { hash, key } = useLocation()
   const section = hash.slice(1) as keyof typeof sectionTitles
@@ -127,6 +126,8 @@ export default function SettingsPage() {
     target?.scrollIntoView({ block: 'start', inline: 'nearest' })
     target?.focus({ preventScroll: true })
   }, [hash, key])
+
+  if (hash === '#updates') return <Navigate to="#about" replace />
 
   if (Object.hasOwn(sectionTitles, section)) {
     const content = {
@@ -183,11 +184,6 @@ export default function SettingsPage() {
           <InstallEntry placement="settings" />
         </Card>
       ),
-      updates: (
-        <Card>
-          <ReleaseHistory />
-        </Card>
-      ),
       privacy: (
         <Card>
           <div className="space-y-2 pb-3 text-muted-foreground">
@@ -205,6 +201,7 @@ export default function SettingsPage() {
       ),
       account: (
         <div className="grid gap-3">
+          {user?.email && <Card><p className="text-sm font-medium">Email</p><p className="wrap-anywhere">{user.email}</p></Card>}
           <SettingsGroup title={t('settingsProfile')}>
             <SettingsRow
               to={routes.profile}
@@ -224,6 +221,7 @@ export default function SettingsPage() {
         </Card>
       ),
       about: (
+        <>
         <Card>
           <div className="space-y-3 pb-2 text-muted-foreground">
             <p>
@@ -233,8 +231,6 @@ export default function SettingsPage() {
                 </strong>
                 <Badge tone="brand">Beta</Badge>
               </span>
-              <br />
-              {t('runningBuild', { version })}
             </p>
             <p>{t('settingsBetaNotice')}</p>
             <p>{t('settingsAboutDescription')}</p>
@@ -264,6 +260,8 @@ export default function SettingsPage() {
             </dl>
           </div>
         </Card>
+        <Card><ReleaseHistory /></Card>
+        </>
       ),
     }
     return (
@@ -346,8 +344,8 @@ export default function SettingsPage() {
           icon="monitor"
         />
         <SettingsRow
-          to="#updates"
-          title={t(sectionTitles.updates)}
+          to="#about"
+          title={t('settingsUpdates')}
           icon="history"
         />
         <SettingsRow to="#privacy" title={t(sectionTitles.privacy)} icon="info" />

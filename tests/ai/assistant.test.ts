@@ -1510,6 +1510,28 @@ test('QA-002/004: вопросы о сдаче и присутствии обх�
   )
 })
 
+test('independent questions keep both answers and verified cards without model generation or writes', async (t) => {
+  const base = mockStore(async () => {})
+  const post = await start(t, () => assert.fail('Unexpected model generation'), {
+    ...base,
+    async begin(owner, turn) {
+      return { ...(await base.begin(owner, turn)), history: [{ role: 'user', content: turn.text ?? '' }] }
+    },
+  }, {
+    schedule: async () => ({ text: 'Class at 9:00.', metadata: { blocks: [{ type: 'schedule', title: 'Classes' }], sources: [], context: { topic: 'schedule' } } }),
+    retrieveKnowledge: async () => ({ text: 'Use the university guide.', metadata: { blocks: [{ type: 'document', title: 'Certificate' }], sources: [], context: { topic: 'document' } } }),
+    taskActions: async () => assert.fail('No task proposal expected'),
+  })
+  const text = 'What classes do I have on Monday? Where can I get a student status certificate?'
+  const frames = await framesOf(await post({ ...input, text, language: 'en' }))
+  const answer = frames.flatMap((frame) => frame.type === 'delta' ? frame.text : []).join('')
+  assert.match(answer, /1\. Class at 9:00\.[\s\S]*2\. Use the university guide\./)
+  const end = frames.at(-1)
+  assert(end?.type === 'end')
+  assert.deepEqual(end.metadata?.blocks.map(({ type }) => type), ['schedule', 'document'])
+  assert.deepEqual(end.metadata?.context, {})
+})
+
 test('International questions and ambiguous deadlines are resolved by RAG before the model or schedule', async (t) => {
   const base = mockStore(async () => {})
   const post = await start(t, () => assert.fail('Unexpected model generation'), {

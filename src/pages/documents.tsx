@@ -3,10 +3,11 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { common } from '@/shared/i18n/common'
 import { useQuery } from '@tanstack/react-query'
-import { knowledgeQueries } from '@/entities/knowledge'
+import { englishKnowledgeEntry, isInsuranceSearch, knowledgeQueries } from '@/entities/knowledge'
+import { routes } from '@/shared/config/routes'
 import { queryErrorMessage, readableQueryData } from '@/shared/api/query-errors'
 import { verifiedHttps } from '@/shared/lib/assistant-response'
-import { Button } from '@/shared/ui/button'
+import { Button, ButtonLink } from '@/shared/ui/button'
 import { SearchInput, Select } from '@/shared/ui/fields'
 import { Icon } from '@/shared/ui/icon'
 import { Badge, Card } from '@/shared/ui/surfaces'
@@ -42,6 +43,7 @@ export default function DocumentsPage() {
   )
 
   const documents = readableQueryData(query)
+  const showInsurance = isInsuranceSearch(term) && (!category || category === 'documents')
 
   return (
     <>
@@ -116,7 +118,14 @@ export default function DocumentsPage() {
           retry={() => void query.refetch()}
         />
       )}
-      {!query.isError && documents && !documents.length && (
+      {showInsurance && (
+        <Card className="mb-3">
+          <ButtonLink variant="ghost" to={routes.internationalApp + '/insurance'}>
+            {t('insurance', { ns: 'international' })}
+          </ButtonLink>
+        </Card>
+      )}
+      {!query.isError && documents && !documents.length && !showInsurance && (
         <EmptyState
           icon="documents"
           title={t('knowledgeEmpty')}
@@ -133,7 +142,10 @@ export default function DocumentsPage() {
       )}
       <ul className="grid gap-2">
         {documents?.map((item) => {
-          const answer = item.answer
+          const english = language === 'en' ? englishKnowledgeEntry(item.id, item.verified_on) : undefined
+          const title = english?.title ?? item.title
+          const question = english?.question ?? item.question
+          const answer = english?.answer ?? item.answer
           const record =
             answer && typeof answer === 'object' && !Array.isArray(answer)
               ? answer
@@ -169,7 +181,7 @@ export default function DocumentsPage() {
                         {categoryLabel ? t(categoryLabel) : item.category}
                       </Badge>
                     )}
-                    <span className="block font-semibold">{item.title}</span>
+                    <span className="block font-semibold">{title}</span>
                   </span>
                   <Icon
                     name="down"
@@ -177,8 +189,8 @@ export default function DocumentsPage() {
                   />
                 </summary>
                 <div className="max-w-prose space-y-3 px-4 pb-4 text-foreground wrap-anywhere sm:px-5 sm:pb-5">
-                  {item.question && (
-                    <p className="font-semibold">{item.question}</p>
+                  {question && (
+                    <p className="font-semibold">{question}</p>
                   )}
                   {summary && <p>{summary}</p>}
                   {!!steps.length && (
@@ -202,6 +214,9 @@ export default function DocumentsPage() {
                         {item.source_title ?? t('knowledgeSource')}{' '}
                         <Icon name="external" className="size-4" />
                       </a>
+                    )}
+                    {source && language === 'en' && (
+                      <p className="text-muted-foreground">{t('universityLanguage', { ns: 'international' })}</p>
                     )}
                     {item.verified_on && (
                       <p className="text-muted-foreground tabular-nums">

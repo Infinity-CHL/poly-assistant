@@ -48,7 +48,7 @@ test('учебный план группирует сроки по Москве 
       ['completed', 2],
     ],
   )
-  assert.deepEqual(counts, { active: 6, overdue: 2, completed: 2 })
+  assert.deepEqual(counts, { active: 4, overdue: 2, completed: 2 })
 })
 
 test('фильтры статуса, календарного срока, приоритета и названия пересекаются', () => {
@@ -66,7 +66,7 @@ test('фильтры статуса, календарного срока, при
     result.groups.map((group) => group.tasks.map((task) => task.title)),
     [['Сдать отчёт']],
   )
-  assert.deepEqual(result.counts, { active: 6, overdue: 2, completed: 2 })
+  assert.deepEqual(result.counts, { active: 4, overdue: 2, completed: 2 })
   const titles = (filters: Partial<typeof defaultStudyPlanFilters>) =>
     makeStudyPlan(
       tasks,
@@ -79,6 +79,8 @@ test('фильтры статуса, календарного срока, при
     'Готовый отчёт',
   ])
   assert.deepEqual(titles({ status: 'completed', deadline: 'overdue' }), [])
+  assert.equal(titles({ status: 'active' }).length, 4)
+  assert.equal(titles({ status: 'overdue' }).length, 2)
   assert.deepEqual(titles({ deadline: 'undated', priority: 'low' }), [
     'Выбрать тему',
   ])

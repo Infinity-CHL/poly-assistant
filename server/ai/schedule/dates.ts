@@ -27,6 +27,8 @@ const weekdays = [
   'суббот(?:а|у|е|ы)',
   'воскресень(?:е|я|ю)',
 ]
+const englishWeekdays = 'monday tuesday wednesday thursday friday saturday sunday'.split(' ')
+const englishWeekdayExpression = String.raw`(?:(this|next|last)\s+)?(${englishWeekdays.join('|')})`
 const dayWord = weekdays.join('|')
 const qualifier = 'эт(?:от|а|у|ом|ой|ого|ому|о)|следующ(?:ий|ая|ую|ее|ем|ей|его|ему)|прошл(?:ый|ая|ую|ое|ом|ой|ого|ому)'
 const weekWord = 'недел(?:я|ю|е|и)'
@@ -49,7 +51,9 @@ const onlyDate = new RegExp(
 
 export function isScheduleDateOnly(query: string) {
   const text = query.toLowerCase().replaceAll('ё', 'е').trim()
-  return onlyDate.test(text) || /^(?:а\s+)?(?:(?:на\s+)?выходных|через\s+(?:неделю|месяц))[?!.\s]*$/u.test(text)
+  return onlyDate.test(text) ||
+    new RegExp(String.raw`^(?:(?:and|what about)\s+)?(?:on\s+)?${englishWeekdayExpression}[?!.\s]*$`, 'u').test(text) ||
+    /^(?:а\s+)?(?:(?:на\s+)?выходных|через\s+(?:неделю|месяц))[?!.\s]*$/u.test(text)
 }
 
 const weekOffset = (word: string | undefined) =>
@@ -102,7 +106,16 @@ export function resolveSchedulePeriod(
     if (offset !== undefined) dates.push(addCalendarDays(today, offset))
   }
   const days = [...text.matchAll(matching(weekdayExpression))]
-  if (days.length > 1) return 'clarify'
+  const englishDays = [...text.matchAll(matching(englishWeekdayExpression))]
+  if (days.length + englishDays.length > 1) return 'clarify'
+  for (const match of englishDays) {
+    const index = englishWeekdays.indexOf(match[2] ?? '') + 1
+    const offset = match[1] === 'next' ? 7 : match[1] === 'last' ? -7 : 0
+    if (match[1] && week?.[1] && offset !== weekOffset(week[1])) return 'clarify'
+    dates.push(match[1] || week
+      ? addCalendarDays(monday, (match[1] ? offset : weekOffset(week?.[1])) + index - 1)
+      : addCalendarDays(today, (index - isoWeekday(today) + 7) % 7))
+  }
   for (const match of days) {
     const index = weekdays.findIndex((pattern) => new RegExp('^(?:' + pattern + ')$', 'u').test(match[2] ?? '')) + 1
     if (!index) return 'clarify'
@@ -116,7 +129,7 @@ export function resolveSchedulePeriod(
     )
   }
   if (dates.some((date) => !validCalendarDate(date))) return 'clarify'
-  if (new Set(dates).size > 1 || (week && dates.length && !days.length)) return 'clarify'
+  if (new Set(dates).size > 1 || (week && dates.length && !days.length && !englishDays.length)) return 'clarify'
   const date = dates[0]
   if (date) return { start: date, end: addCalendarDays(date, 1) }
   if (week) return { start: weekStart, end: addCalendarDays(weekStart, 7) }

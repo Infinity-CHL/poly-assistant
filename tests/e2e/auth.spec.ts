@@ -22,8 +22,12 @@ test('protected route, invalid input, registration, OTP and onboarding', async (
   await expect(page.locator('[id="' + description + '"]')).toContainText(
     'корректный email',
   )
+  await email.fill('anna@example..com')
+  await page.getByRole('button', { name: 'Зарегистрироваться' }).click()
+  await expect(email).toHaveAttribute('aria-invalid', 'true')
   await email.fill(emailFor('new'))
-  await page.getByLabel('Имя', { exact: true }).fill('Анна-Мария QA')
+  await page.getByLabel('Фамилия', { exact: true }).fill('QA')
+  await page.getByLabel('Имя', { exact: true }).fill('Анна-Мария')
   await page.getByLabel('Пароль', { exact: true }).fill(password)
   await page.getByLabel('Подтверди пароль').fill(password)
   await page.getByRole('button', { name: 'Зарегистрироваться' }).click()

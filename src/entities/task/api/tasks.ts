@@ -1,5 +1,5 @@
 import { readUuid } from '@/shared/lib/data-validation'
-import { readTaskTitle, validTaskChanges } from '@/shared/lib/task-values'
+import { isPastTaskDeadline, readTaskTitle, validTaskChanges } from '@/shared/lib/task-values'
 import { queryOptions } from '@tanstack/react-query'
 import type { TablesInsert } from '@/shared/api/database.types'
 import { dataApiError } from '@/shared/api/query-errors'
@@ -38,7 +38,7 @@ export function tasksQuery(owner: string) {
 
 export const taskApi = {
   async create(draft: TaskDraft) {
-    if (!readTaskTitle(draft.title) || !validTaskChanges(draft))
+    if (!readTaskTitle(draft.title) || !validTaskChanges(draft) || isPastTaskDeadline(draft.due_at, Date.now()))
       throw new Error('Проверьте поля задачи.')
     const { error, status } = await requireSupabaseClient()
       .from('tasks')

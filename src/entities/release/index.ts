@@ -7,6 +7,8 @@ import {
   type ReleaseNotes,
 } from '@/shared/lib/release-version'
 import base from '../../../releases/published/0.1.1.json'
+import candidate from '../../../releases/candidate.json'
+import englishCandidate from '../../../releases/candidate.en.json'
 
 export type AppRelease = {
   version: string
@@ -20,6 +22,13 @@ export type AppRelease = {
 
 const publishedKey = ['app-releases'] as const
 const receiptKey = (owner: string) => ['app-release-reads', owner] as const
+
+export function localizedRelease(release: AppRelease, language?: string) {
+  if (language === 'en' && release.version === englishCandidate.version &&
+    release.version === candidate.version && release.summary === candidate.summary)
+    return { ...release, summary: englishCandidate.summary, notes: englishCandidate.notes, translated: true }
+  return { ...release, translated: false }
+}
 
 async function readAll<T>(page: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: unknown }>) {
   const result: T[] = []

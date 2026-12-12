@@ -1,6 +1,26 @@
 import { mkdir } from 'node:fs/promises'
 import { test, expect } from './fixtures'
 
+test('direct landing anchors survive reload; login links to public International Hub', async ({ qa, page }) => {
+  await qa.state()
+  await page.setViewportSize({ width: 390, height: 844 })
+  for (const [hash, id] of [['FAQ', 'questions'], ['Installation', 'install'], ['Features', 'features']]) {
+    await page.goto('/welcome#' + hash)
+    await expect(page.locator('#' + id + '-heading')).toBeInViewport()
+    await page.reload()
+    await expect(page.locator('#' + id + '-heading')).toBeInViewport()
+  }
+  await page.goto('/login')
+  await page.getByRole('link', { name: 'Помощь иностранным студентам' }).click()
+  await page.getByRole('link', { name: 'Страхование' }).focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('heading', { name: 'Страхование', exact: true })).toBeFocused()
+  await page.getByRole('link', { name: 'Назад', exact: true }).click()
+  await expect(page).toHaveURL(/\/international$/)
+  await page.goBack()
+  await expect(page).not.toHaveURL(/\/international\/insurance$/)
+})
+
 for (const theme of ['light', 'dark']) {
   test(
     'public landing, account routes and mobile accessibility in ' + theme,

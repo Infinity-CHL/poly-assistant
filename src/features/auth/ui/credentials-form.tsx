@@ -4,7 +4,6 @@ import { useBlockAppUpdate } from '@/shared/lib/update-safety'
 import { useId, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useLocation } from 'react-router'
 import { routes } from '@/shared/config/routes'
-import { profileNameMessage } from '@/shared/lib/profile-name'
 import { Button } from '@/shared/ui/button'
 import { Input, PasswordInput } from '@/shared/ui/fields'
 import { Icon } from '@/shared/ui/icon'
@@ -18,7 +17,7 @@ import {
   profileNameLimit,
   validEmail,
   validName,
-  validPassword,
+  newPasswordIssue,
 } from '../model/auth-rules'
 import { OtpForm, otpResendDelay } from './otp-form'
 
@@ -45,12 +44,14 @@ export function CredentialsForm({ mode }: { mode: Mode }) {
   )
   const [emailPosition, setEmailPosition] = useState(0)
   const [passwordVisible, setPasswordVisible] = useState(false)
+  const [passwordIssue, setPasswordIssue] = useState<ReturnType<typeof newPasswordIssue>>()
   const [confirmationVisible, setConfirmationVisible] = useState(false)
   const [reaction, setReaction] = useState<'success' | 'error' | null>(null)
   const [pending, setPending] = useState(false)
+  const [dirty, setDirty] = useState(false)
   const [error, setError] = useState('')
   const [errorField, setErrorField] = useState<
-    'name' | 'email' | 'password' | 'confirm'
+    'lastName' | 'firstName' | 'middleName' | 'email' | 'password' | 'confirm'
   >()
   const errorId = useId()
   const passwordHintId = useId()
@@ -58,10 +59,14 @@ export function CredentialsForm({ mode }: { mode: Mode }) {
     'aria-invalid': Boolean(error && errorField === field) || undefined,
     'aria-describedby': error && errorField === field ? errorId : undefined,
   })
+  const fieldError = (field: NonNullable<typeof errorField>) =>
+    errorField === field && error ? (
+      <p id={errorId} role="alert" className="text-sm text-destructive wrap-anywhere">{error}</p>
+    ) : null
   const [message, setMessage] = useState('')
   const [challenge, setChallenge] = useState<Challenge>()
   const [emailDraft, setEmailDraft] = useState('')
-  const [nameDraft, setNameDraft] = useState('')
+  const [nameDraft, setNameDraft] = useState({ lastName: '', firstName: '', middleName: '' })
   const [unconfirmedEmail, setUnconfirmedEmail] = useState('')
   const inFlight = useRef(false)
   const emailInput = useRef<HTMLInputElement>(null)
@@ -70,7 +75,7 @@ export function CredentialsForm({ mode }: { mode: Mode }) {
   const reset = mode === 'reset'
   const passwordField = mode !== 'forgot'
 
-  useBlockAppUpdate(pending || (reset && auth.recovery))
+  useBlockAppUpdate(pending || dirty || (reset && auth.recovery))
   useAuthPersona({
     enabled: !challenge,
     field: activeField,
@@ -98,6 +103,7 @@ export function CredentialsForm({ mode }: { mode: Mode }) {
   }
 
   function showCode(email: string, purpose: OtpPurpose) {
+    setDirty(false)
     setPasswordVisible(false)
     setConfirmationVisible(false)
     setActiveField(null)
@@ -113,7 +119,7 @@ export function CredentialsForm({ mode }: { mode: Mode }) {
       await auth.resendSignup(unconfirmedEmail)
       showCode(unconfirmedEmail, 'signup')
     } catch (problem) {
-      reportError(authMessage(problem))
+      reportError(authMessage(problem, i18n.resolvedLanguage))
     } finally {
       inFlight.current = false
       setPending(false)
@@ -136,24 +142,31 @@ export function CredentialsForm({ mode }: { mode: Mode }) {
     const get = (name: string) => String(fields.get(name) ?? '')
     const email = get('email').trim()
     const password = get('password')
+    const names = { lastName: get('lastName').trim(), firstName: get('firstName').trim(), middleName: get('middleName').trim() }
+    const displayName = Object.values(names).filter(Boolean).join(' ')
     if (!reset && !validEmail(email))
       return invalid('email', localT('emailInvalid'))
-    if (registration && !validName(get('name')))
-      return invalid('name', profileNameMessage)
-    if ((registration || reset) && !validPassword(password))
-      return invalid('password', localT('passwordLength'))
+    if (registration) {
+      for (const field of ['lastName', 'firstName', 'middleName'] as const) {
+        if ((field !== 'middleName' || names[field]) && !validName(names[field]))
+          return invalid(field, localT('nameInvalid'))
+      }
+      if (!validName(displayName)) return invalid('lastName', localT('nameInvalid'))
+    }
+    const issue = (registration || reset) ? newPasswordIssue(password) : undefined
+    if (issue) return invalid('password', localT(issue))
     if ((registration || reset) && password !== get('confirm'))
       return invalid('confirm', localT('passwordMismatch'))
     if (mode === 'login' && !password)
       return invalid('password', localT('passwordRequired'))
 
     if (!reset) setEmailDraft(email)
-    if (registration) setNameDraft(get('name'))
+    if (registration) setNameDraft(names)
     inFlight.current = true
     setPending(true)
     try {
       if (mode === 'login') await auth.signIn(email, password)
-      if (registration && !(await auth.signUp(get('name'), email, password))) {
+      if (registration && !(await auth.signUp(displayName, email, password))) {
         showCode(email, 'signup')
       }
       if (mode === 'forgot') {
@@ -169,7 +182,7 @@ export function CredentialsForm({ mode }: { mode: Mode }) {
     } catch (problem) {
       if (mode === 'login' && authErrorCode(problem) === 'email_not_confirmed')
         setUnconfirmedEmail(email)
-      reportError(authMessage(problem))
+      reportError(authMessage(problem, i18n.resolvedLanguage))
     } finally {
       inFlight.current = false
       setPending(false)
@@ -178,6 +191,7 @@ export function CredentialsForm({ mode }: { mode: Mode }) {
 
   if (challenge) {
     return (
+      <>
       <OtpForm
         {...challenge}
         onEditEmail={() => {
@@ -188,6 +202,13 @@ export function CredentialsForm({ mode }: { mode: Mode }) {
           setChallenge(undefined)
         }}
       />
+      {challenge.purpose === 'signup' && (
+        <nav className="mt-2 flex flex-wrap gap-3 text-sm" aria-label={localT('accountAccess')}>
+          <Link className={authLink} to={routes.login + returnSearch}>{localT('backToLogin')}</Link>
+          <Link className={authLink} to={routes.forgotPassword + returnSearch}>{localT('recover')}</Link>
+        </nav>
+      )}
+      </>
     )
   }
 
@@ -208,7 +229,7 @@ export function CredentialsForm({ mode }: { mode: Mode }) {
           {message}
         </p>
       )}
-      {error && (
+      {error && !errorField && (
         <p
           id={errorId}
           role="alert"
@@ -230,6 +251,7 @@ export function CredentialsForm({ mode }: { mode: Mode }) {
         <form
           noValidate
           onChange={(event) => {
+            setDirty(true)
             if (
               event.target instanceof HTMLInputElement &&
               event.target.name === errorField
@@ -242,20 +264,26 @@ export function CredentialsForm({ mode }: { mode: Mode }) {
             disabled={pending || !auth.configured}
             className="grid min-w-0 gap-3"
           >
-            {registration && (
+            {registration && ([
+              ['lastName', 'family-name'], ['firstName', 'given-name'], ['middleName', 'additional-name'],
+            ] as const).map(([field, autoComplete]) => (
+              <div key={field} className="grid gap-1">
               <label className="grid gap-1 text-sm">
-                {localT('name')}
+                {localT(field)}
                 <Input
-                  name="name"
-                  autoComplete="name"
+                  name={field}
+                  autoComplete={autoComplete}
                   maxLength={profileNameLimit * 2}
-                  {...fieldState('name')}
-                  defaultValue={nameDraft}
-                  required
+                  {...fieldState(field)}
+                  defaultValue={nameDraft[field]}
+                  required={field !== 'middleName'}
                 />
               </label>
-            )}
+              {fieldError(field)}
+              </div>
+            ))}
             {!reset && (
+              <div className="grid gap-1">
               <label className="grid gap-1 text-sm">
                 Email
                 <Input
@@ -283,6 +311,8 @@ export function CredentialsForm({ mode }: { mode: Mode }) {
                   required
                 />
               </label>
+              {fieldError('email')}
+              </div>
             )}
             {passwordField && (
               <div
@@ -300,20 +330,28 @@ export function CredentialsForm({ mode }: { mode: Mode }) {
                   label={localT('password')}
                   name="password"
                   {...fieldState('password')}
-                  aria-describedby={registration
+                  aria-describedby={registration || reset
                     ? [passwordHintId, fieldState('password')['aria-describedby']].filter(Boolean).join(' ')
                     : fieldState('password')['aria-describedby']}
                   onVisibilityChange={setPasswordVisible}
+                  onChange={(event) => {
+                    if (registration || reset) {
+                      const value = event.currentTarget.value
+                      setPasswordIssue(value ? newPasswordIssue(value) : undefined)
+                    }
+                  }}
                   autoComplete={
                     mode === 'login' ? 'current-password' : 'new-password'
                   }
                   required
                 />
-                {registration && (
+                {fieldError('password')}
+                {(registration || reset) && (
                   <p id={passwordHintId} className="text-sm text-muted-foreground">
-                    {localT('passwordLength')}
+                    {localT(passwordIssue ?? 'passwordLength')}
                   </p>
                 )}
+                {fieldError('confirm')}
                 {(registration || reset) && (
                   <PasswordInput
                     label={localT('repeatPassword')}
@@ -369,6 +407,11 @@ export function CredentialsForm({ mode }: { mode: Mode }) {
         {mode === 'login' && (
           <Link className={authLink} to={routes.register + returnSearch}>
             {localT('registerTitle')}
+          </Link>
+        )}
+        {mode === 'login' && (
+          <Link className={authLink} to={routes.international}>
+            {i18n.t('support', { ns: 'common' })}
           </Link>
         )}
         {(mode === 'login' || (reset && !auth.recovery && !message)) && (

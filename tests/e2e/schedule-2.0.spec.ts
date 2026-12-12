@@ -82,9 +82,9 @@ test('Sunday exam and lesson appear in the week and failure preserves data witho
   await expect(main.getByText('Воскресная консультация')).toBeVisible()
   await expect(main.getByText('Воскресный экзамен')).toBeVisible()
   const status = main.getByRole('status', { name: 'Статус расписания' })
-  await expect(status).toContainText('Данные устарели')
+  await expect(status).toHaveCount(0)
   await expect(status.locator('time')).toHaveCount(0)
-  await expect(status).toContainText('Показаны последние доступные данные')
+  await expect(main.getByText('Показаны последние доступные данные', { exact: false })).toHaveCount(0)
 
   await qa.state({ failedSchedule: true })
   await page.clock.fastForward(31_000)

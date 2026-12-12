@@ -32,35 +32,33 @@ import { InstallEntry } from '@/features/pwa-install'
 import { PolyPersona } from '@/shared/ui/poly-persona'
 import { Badge } from '@/shared/ui/surfaces'
 import { Skeleton } from '@/shared/ui/skeleton'
+import { useProfileSubgroups } from '@/widgets/profile'
 
 const shortcuts: {
   to: string
   title: keyof typeof common.ru
-  description: keyof typeof common.ru
   icon: IconName
   color: string
 }[] = [
   {
-    to: routes.tasks,
-    title: 'tasks',
-    description: 'homeStudyTasks',
-    icon: 'tasks',
+    to: routes.semester,
+    title: 'homeSemester',
+    icon: 'schedule',
     color: 'bg-tasks-surface text-tasks-foreground',
   },
   {
     to: routes.documents,
     title: 'documents',
-    description: 'homeGuidance',
     icon: 'documents',
     color: 'bg-documents-surface text-documents-foreground',
   },
   {
     to: routes.navigation,
     title: 'campuses',
-    description: 'homeRooms',
     icon: 'navigation',
     color: 'bg-navigation-surface text-navigation-foreground',
   },
+  { to: routes.internationalApp, title: 'support', icon: 'navigation', color: 'bg-navigation-surface text-navigation-foreground' },
 ]
 
 export default function HomePage() {
@@ -89,9 +87,11 @@ export default function HomePage() {
   const winter = winterActive(now, preferences.winter)
   const selection = { groupId, subgroupId: profile?.subgroup_id ?? undefined }
   const groupData = readableQueryData(group)
+  const subgroups = useProfileSubgroups(groupId)
+  const subgroup = subgroups.data?.find(({ id }) => id === profile?.subgroup_id)
 
   return (
-    <div className="grid min-w-0 grid-cols-1 gap-6 wrap-anywhere lg:gap-8">
+    <div className="grid min-w-0 grid-cols-1 gap-4 wrap-anywhere lg:gap-6">
       <header className="flex items-center gap-3 sm:gap-6">
         <div className="min-w-0 flex-1">
           <time
@@ -118,6 +118,7 @@ export default function HomePage() {
                 t('profileGroupUnavailable')
               )}
             </Badge>
+            {subgroup && <Badge className="ms-2">{t('profileSubgroup', { code: subgroup.code })}</Badge>}
           </div>
           {winter && (
             <p
@@ -142,20 +143,16 @@ export default function HomePage() {
           />
         </div>
       </header>
-      <SmartDashboard owner={id} selection={selection} now={now.getTime()} />
       <section
         data-winter-cap
-        className="rounded-xl bg-assistant-surface px-4 py-6 sm:px-8 lg:px-10"
+        className="rounded-xl bg-assistant-surface p-4 sm:px-6"
       >
         <div className="min-w-0 max-w-lg">
-          <h2 className="text-h1 font-semibold tracking-tight">
+          <h2 className="text-h3 font-semibold tracking-tight">
             {t('homeAssistant')}
           </h2>
-          <p className="mt-2 max-w-[31ch] text-sm text-foreground sm:text-base">
-            {t('homeIntro')}
-          </p>
           <form
-            className="mt-4 grid gap-2"
+            className="mt-2 grid gap-2"
             onSubmit={(event) => {
               event.preventDefault()
               voice.cancel()
@@ -187,16 +184,16 @@ export default function HomePage() {
           </form>
         </div>
       </section>
-      <InstallEntry placement="home" />
+      <SmartDashboard owner={id} selection={selection} now={now.getTime()} />
       <section>
         <SectionHeader title={t('homeShortcuts')} />
-        <ul className="grid gap-2 sm:grid-cols-3 sm:gap-3">
-          {shortcuts.map(({ to, title, description, icon, color }) => (
+        <ul className="grid gap-2 sm:grid-cols-2 sm:gap-3">
+          {shortcuts.map(({ to, title, icon, color }) => (
             <li key={to} className="min-w-0">
               <Link
                 to={to}
                 data-winter-cap
-                className="flex min-h-18 items-center gap-3 rounded-lg border border-border bg-surface p-3 transition-colors hover:bg-muted sm:min-h-32 sm:flex-col sm:items-start"
+                className="flex min-h-14 items-center gap-3 rounded-lg border border-border bg-surface p-2 transition-colors hover:bg-muted"
               >
                 <span
                   className={
@@ -208,9 +205,6 @@ export default function HomePage() {
                 </span>
                 <span className="min-w-0 flex-1 wrap-anywhere">
                   <span className="block font-semibold">{t(title)}</span>
-                  <span className="block text-sm text-muted-foreground">
-                    {t(description)}
-                  </span>
                 </span>
                 <Icon
                   name="right"
@@ -221,6 +215,7 @@ export default function HomePage() {
           ))}
         </ul>
       </section>
+      <InstallEntry placement="home" />
     </div>
   )
 }

@@ -1,3 +1,4 @@
+import { englishKnowledgeEntry } from '../../../src/entities/knowledge/model/english-catalog.ts'
 import { internationalGuides } from '../../../src/shared/lib/international-guides.ts'
 import { readInternationalCategory } from '../../../src/shared/lib/international-categories.ts'
 import { international } from '../../../src/shared/i18n/international.ts'
@@ -6,7 +7,7 @@ import type { Database } from '../../../src/shared/api/database.types.ts'
 import type { AssistantMetadata } from '../../../src/shared/lib/assistant-response.ts'
 import { createKnowledgeReader } from '../../../src/entities/knowledge/api/reader.ts'
 import {
-  enrollmentQuery,
+  enrollmentQuery, ambiguousStudyCertificate,
   knowledgeQuery,
   knowledgeReviewDue,
   scanKnowledgeCatalog,
@@ -203,10 +204,10 @@ function groundInternational(query: string, referenceId: string | undefined, lan
 
 export function asksUniversityKnowledge(query: string) {
   const text = normalize(query)
-  return Boolean(internationalKnowledgeIntent(query) || academicPolicyIntent(query)) || knowledgeQuery(query) !== query || /\b(?:enrol(?:l)?ment certificate|proof of enrol(?:l)?ment|student id card|academic leave|student portal|university dormitory)\b/u.test(text) || topic.test(text) || /(?:подтвер|доказ).*(?:студент|обуч)/u.test(text)
+  return Boolean(internationalKnowledgeIntent(query) || academicPolicyIntent(query)) || ambiguousStudyCertificate(query) || knowledgeQuery(query) !== query || /\b(?:enrol(?:l)?ment certificate|proof of enrol(?:l)?ment|student id card|academic leave|student portal|university dormitory)\b/u.test(text) || topic.test(text) || /(?:подтвер|доказ).*(?:студент|обуч)/u.test(text)
 }
 
-function reviewNotice(docs: ReturnType<typeof rankKnowledge>, language: 'ru' | 'en', now: Date) {
+function reviewNotice(docs: readonly Pick<ReturnType<typeof rankKnowledge>[number], 'source'>[], language: 'ru' | 'en', now: Date) {
   return docs.some((doc) => knowledgeReviewDue(doc.source.verifiedOn, now))
     ? language === 'en'
       ? 'Some guides have not been reviewed in the last 90 days. Check the official source for current details.'
@@ -219,7 +220,10 @@ export function groundKnowledge(
   language: 'ru' | 'en' = 'ru',
   now = new Date(),
 ): KnowledgeGrounding | undefined {
-  const best = docs.slice(0, 2)
+  const best = docs.slice(0, 2).map((document) => {
+    const english = language === 'en' ? englishKnowledgeEntry(document.id, document.source.verifiedOn) : undefined
+    return english ? { ...document, title: english.title, ...english.answer } : document
+  })
   const first = best[0]
   if (!first) return undefined
 
@@ -227,7 +231,9 @@ export function groundKnowledge(
     text: [
       language === 'en'
         ? best.length === 1
-          ? 'I found a verified university guide. Open the card for the original instructions and official source.'
+          ? englishKnowledgeEntry(first.id, first.source.verifiedOn)
+            ? first.summary + ' See the card for the official source.'
+            : 'I found a verified university guide. See the card for the original instructions and official source.'
           : 'I found several relevant guides. Which one do you need?'
         : best.length === 1
         ? first.summary + ' Подробности — в карточке.'
@@ -331,6 +337,21 @@ export function createKnowledgeRetrieval(url: URL, publishableKey: string) {
       }
       const comparison = comparisonQueries(query)
       if (comparison) return compareKnowledge(catalog, comparison, language)
+      if (ambiguousStudyCertificate(query)) {
+        const cards = catalog.filter(({ id }) =>
+          id === 'enrollment-certificate' || id === 'study-certificate',
+        ).flatMap((row) => {
+          const item = verifiedDocument(row)
+          return item ? [item] : []
+        })
+        const ground = groundKnowledge(cards, language)
+        if (ground && cards.length === 2) return {
+          ...ground,
+          text: language === 'en'
+            ? 'Do you need proof that you are currently enrolled, or a list of the courses you have taken? The university provides a separate certificate for each purpose.'
+            : 'Что нужно подтвердить: текущий статус студента или список прослушанных дисциплин? Для этого университет выдаёт разные справки.',
+        }
+      }
       const ranked = rankKnowledge(catalog, query)
       const canonical =
         knowledgeQuery(query) === enrollmentQuery &&

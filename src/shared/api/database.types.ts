@@ -357,6 +357,7 @@ export type Database = {
           body: string
           created_at: string
           dedupe_key: string | null
+          dismissed_at: string | null
           id: string
           owner_id: string
           read_at: string | null
@@ -366,6 +367,7 @@ export type Database = {
           body: string
           created_at?: string
           dedupe_key?: string | null
+          dismissed_at?: string | null
           id?: string
           owner_id: string
           read_at?: string | null
@@ -375,6 +377,7 @@ export type Database = {
           body?: string
           created_at?: string
           dedupe_key?: string | null
+          dismissed_at?: string | null
           id?: string
           owner_id?: string
           read_at?: string | null

@@ -32,7 +32,7 @@ export function OtpForm({
   resendAfter: number
   onEditEmail: () => void
 }) {
-  const { t: localT } = useTranslation('auth')
+  const { t: localT, i18n } = useTranslation('auth')
   const auth = useAuth()
   const id = useId()
   const input = useRef<HTMLInputElement>(null)
@@ -84,7 +84,7 @@ export function OtpForm({
       await auth.verifyEmailOtp(purpose, email, digits)
       setReaction('success')
     } catch (problem) {
-      setError(authMessage(problem))
+      setError(authMessage(problem, i18n.resolvedLanguage))
       setReaction('error')
       input.current?.select()
     } finally {
@@ -110,7 +110,7 @@ export function OtpForm({
       setNotice(localT('codeNotice'))
       setReaction('success')
     } catch (problem) {
-      setError(authMessage(problem))
+      setError(authMessage(problem, i18n.resolvedLanguage))
       setReaction('error')
     } finally {
       operation.current = false

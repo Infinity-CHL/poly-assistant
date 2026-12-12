@@ -45,6 +45,17 @@ test('task priority and notifications are isolated, generated once, and owned by
     )
     await db.exec(`insert into public.tasks (title,due_at,priority)
       values ('Скоро', now() + interval '1 hour', 'high'), ('Просрочена', now() - interval '1 hour', 'low')`)
+    await db.exec('reset role')
+    for (const name of [
+      '20261212202212_task_write_validation.sql',
+      '20261212202827_notification_dismissal.sql',
+    ]) await db.exec(await readFile(new URL('../../supabase/migrations/' + name, import.meta.url), 'utf8'))
+    await db.exec('set role authenticated')
+    await assert.rejects(db.query("insert into public.tasks (title,due_at) values ('Новое задание', statement_timestamp() - interval '1 minute')"), { message: 'task_deadline_past' })
+    await assert.rejects(db.query('insert into public.tasks (title) values ($1)', ['\u200b\u2060\u0007']), { message: 'task_title_required' })
+    await db.query("update public.tasks set priority = 'high', due_at = due_at where title = 'Просрочена'")
+    await assert.rejects(db.query("update public.tasks set due_at = now() - interval '2 hours' where title = 'Просрочена'"), { message: 'task_deadline_past' })
+    await db.query("insert into public.tasks (title) values ('👩‍🔬 相機')")
     await assert.rejects(
       db.query(
         "insert into public.tasks (title, priority) values ('Некорректно', 'urgent')",
@@ -143,6 +154,10 @@ test('task priority and notifications are isolated, generated once, and owned by
       ).rows,
       [{ title: 'Занятие перенесено' }],
     )
+    await db.exec("update public.notifications set dismissed_at = now() where dedupe_key like 'lesson:%'")
+    assert.equal((await db.query("select id from public.notifications where dismissed_at is null and dedupe_key like 'lesson:%'")).rows.length, 0)
+    assert.equal((await db.query("select id from public.notifications where dismissed_at is not null")).rows.length, 1)
+    assert.deepEqual((await db.query('select public.refresh_student_notifications() as n')).rows, [{ n: 0 }])
     await db.exec(
       "reset role; set request.jwt.claim.sub = '" +
         other +

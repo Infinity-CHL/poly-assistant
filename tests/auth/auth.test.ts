@@ -18,10 +18,14 @@ import { createAuthService } from '../../src/features/auth/api/service.ts'
 test('credentials and return routes are validated', () => {
   assert.equal(validEmail('student@example.invalid'), true)
   assert.equal(validEmail('missing@'), false)
+  assert.equal(validEmail('anna@example..com'), false)
   assert.equal(validName('   '), false)
   assert.equal(validPassword('short'), false)
   assert.equal(validPassword('ёж'.repeat(30)), false)
-  assert.equal(validPassword('password-1'), true)
+  assert.equal(validPassword('password-1'), false)
+  assert.equal(validPassword('123456789012345'), false)
+  assert.equal(validPassword('🌿'.repeat(18)), false)
+  assert.equal(validPassword('ёж-🖋-password-231'), true)
   assert.equal(safeDestination('/assistant/abc-123?x=1'), '/')
   assert.equal(
     safeDestination('/assistant/11111111-1111-4111-8111-111111111111?x=1'),
@@ -147,12 +151,12 @@ test('auth service uses SDK operations and keeps recovery responses neutral', as
   try {
     const service = createAuthService(client)
     assert.equal(
-      await service.signUp(' Имя ', 'good@example.invalid', 'password-1'),
+      await service.signUp(' Имя ', 'good@example.invalid', 'long-password-1'),
       false,
     )
     assert.deepEqual(calls[0], {
       email: 'good@example.invalid',
-      password: 'password-1',
+      password: 'long-password-1',
       options: {
         emailRedirectTo: 'http://localhost:5173/auth/callback',
         data: { display_name: 'Имя' },
@@ -160,7 +164,7 @@ test('auth service uses SDK operations and keeps recovery responses neutral', as
     })
     signUpError = { code: 'over_email_send_rate_limit' }
     assert.equal(
-      await service.signUp('Имя', 'good@example.invalid', 'password-1'),
+      await service.signUp('Имя', 'good@example.invalid', 'long-password-1'),
       false,
     )
     await service.signIn('good@example.invalid', 'password-1')

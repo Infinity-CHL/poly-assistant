@@ -4,7 +4,7 @@ import { useIsMutating, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useRegisterSW } from 'virtual:pwa-register/react'
 import { version } from '../../package.json'
 import { useAuth } from '@/features/auth'
-import { useReleaseReceipts, useReleases } from '@/entities/release'
+import { localizedRelease, useReleaseReceipts, useReleases } from '@/entities/release'
 import { compareReleaseVersions } from '@/shared/lib/release-version'
 import { updateBlocked, useAppUpdateBlocked } from '@/shared/lib/update-safety'
 import { activateWaitingWorker, untilAborted } from '@/shared/lib/pwa-activation'
@@ -33,7 +33,7 @@ async function liveBuild(signal?: AbortSignal) {
 }
 
 export function PwaUpdate() {
-  const { t: releaseT } = useTranslation('releaseUi')
+  const { t: releaseT, i18n } = useTranslation('releaseUi')
   const owner = useAuth().user?.id
   const { latest, releases } = useReleases()
   const receipts = useReleaseReceipts(owner)
@@ -76,6 +76,7 @@ export function PwaUpdate() {
   const showNotes = Boolean(
     owner &&
     installed &&
+    (installed.notes.features.length || installed.notes.improvements.length) &&
     receipts.ready &&
     !receipts.seen?.includes(version) &&
     closedNotes !== owner + ':' + version &&
@@ -156,7 +157,7 @@ export function PwaUpdate() {
           <p className="text-sm font-semibold">{releaseT('newRelease')}{' '}{latest.version}
           </p>
           <p className="mt-1 text-sm text-muted-foreground wrap-anywhere">
-            {latest.summary}
+            {localizedRelease(latest, i18n.resolvedLanguage).summary}
           </p>
           {(wait || error) && (
             <p role="status" className="mt-1 text-xs text-muted-foreground">

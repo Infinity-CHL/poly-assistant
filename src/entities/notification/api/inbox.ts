@@ -3,10 +3,11 @@ import { queryOptions } from '@tanstack/react-query'
 import { requireSupabaseClient } from '@/shared/api/supabase'
 
 export const inboxKey = (owner: string) => ['student-inbox', owner] as const
+export const inboxPageSize = 30
 
-export function inboxQuery(owner: string) {
+export function inboxQuery(owner: string, unreadOnly = false, page = 0) {
   return queryOptions({
-    queryKey: inboxKey(owner),
+    queryKey: [...inboxKey(owner), unreadOnly, page],
     staleTime: 30_000,
     async queryFn({ signal, client: cache }) {
       const client = requireSupabaseClient()
@@ -21,27 +22,32 @@ export function inboxQuery(owner: string) {
       })
       if (signal.aborted) throw signal.reason
       if (isAccessError(refreshError)) throw refreshError
-      const [recent, unread] = await Promise.all([
-        client
+      const recentQuery = client
           .from('notifications')
           .select('id,title,body,read_at,created_at,dedupe_key')
           .eq('owner_id', owner)
+          .is('dismissed_at', null)
           .order('created_at', { ascending: false })
           .order('id')
-          .limit(100)
-          .abortSignal(signal),
+          .range(page * inboxPageSize, (page + 1) * inboxPageSize)
+          .abortSignal(signal)
+      if (unreadOnly) recentQuery.is('read_at', null)
+      const [recent, unread] = await Promise.all([
+        recentQuery,
         client
           .from('notifications')
           .select('id', { count: 'exact', head: true })
           .eq('owner_id', owner)
           .is('read_at', null)
+          .is('dismissed_at', null)
           .abortSignal(signal),
       ])
       if (recent.error) throw dataApiError(recent.error, recent.status)
       if (unread.error) throw dataApiError(unread.error, unread.status)
       if (unread.count === null) throw new Error('Inbox count is unavailable')
       return {
-        items: recent.data,
+        items: recent.data.slice(0, inboxPageSize),
+        more: recent.data.length > inboxPageSize,
         unread: unread.count,
         refreshError,
       }
@@ -55,7 +61,17 @@ export async function markNotificationsRead(owner: string, id?: string) {
     .update({ read_at: new Date().toISOString() })
     .eq('owner_id', owner)
     .is('read_at', null)
+    .is('dismissed_at', null)
   if (id) query.eq('id', id)
   const { error } = await query
+  if (error) throw error
+}
+
+export async function dismissNotification(owner: string, id: string) {
+  const { error } = await requireSupabaseClient()
+    .from('notifications')
+    .update({ dismissed_at: new Date().toISOString() })
+    .eq('owner_id', owner)
+    .eq('id', id)
   if (error) throw error
 }

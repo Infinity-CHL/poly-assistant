@@ -31,11 +31,17 @@ function terms(value: string) {
 
 export const enrollmentQuery = 'справка об обучении статус обучающегося'
 
+export function ambiguousStudyCertificate(value: string) {
+  const plain = normalize(value)
+  return /справк\p{L}*\s+об\s+обучени|\b(?:student|study) certificate\b/u.test(plain) &&
+    !/статус|подтвер|прослушан|дисциплин|предмет|работ|социальн|вызов|\b(?:status|enrolment|enrollment|courses|subjects)\b/u.test(plain)
+}
+
 // Search aliases point to topics in the verified catalog. They do not
 // translate or generate the official instructions themselves.
 const englishAliases: readonly [RegExp, string][] = [
   [/\b(?:certificate (?:of |listing |showing )?(?:courses|subjects) (?:taken|completed)|certificate listing (?:courses|subjects)|record of (?:courses|subjects) (?:taken|completed))\b/u, 'справка о прослушанных дисциплинах перечень предметов'],
-  [/\b(?:enrol(?:l)?ment certificate|proof of enrol(?:l)?ment)\b/u, enrollmentQuery],
+  [/\b(?:enrol(?:l)?ment certificate|proof of enrol(?:l)?ment|student status certificate)\b/u, enrollmentQuery],
   [/\b(?:return|resume|end|finish).{0,30}academic leave\b/u, 'выход из академического отпуска'],
   [/\bacademic leave\b/u, 'заявление академический отпуск'],
   [/\b(?:dormitory|dorm|student housing)\b.{0,30}\b(?:cost|fee|rent|payment|price)s?\b|\b(?:cost|fee|rent|payment|price)s?\b.{0,30}\b(?:dormitory|dorm|student housing)\b/u, 'стоимость проживания в общежитии оплата'],
@@ -53,6 +59,7 @@ export function knowledgeQuery(value: string) {
   const alias = englishAliases.find(([pattern]) => pattern.test(plain))
   if (alias) return alias[1]
   if (
+    !ambiguousStudyCertificate(value) &&
     !/прослушан|дисциплин|социальн|вызов/u.test(plain) &&
     /справк.*(?:учеб|обуч|работ|университет)|(?:подтвер|доказ).*(?:студент|обуч)/u.test(
       plain,
