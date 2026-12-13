@@ -155,13 +155,13 @@ export async function readTasks(
   if (intent.name === 'get_overdue_tasks') {
     query.eq('status', 'pending').lte('due_at', nowIso)
   } else if (intent.name === 'get_upcoming_deadlines') {
-    query.eq('status', 'pending')
-    if (intent.range === 'upcoming') query.gt('due_at', nowIso)
+    query.eq('status', 'pending').gt('due_at', nowIso)
     if (intent.range === 'next_24h')
-      query.gt('due_at', nowIso).lte('due_at', new Date(now.getTime() + taskReminderWindowMs).toISOString())
+      query.lte('due_at', new Date(now.getTime() + taskReminderWindowMs).toISOString())
   } else if (intent.filter !== 'all') {
     query.eq('status', intent.filter === 'completed' ? 'completed' : 'pending')
     if (intent.filter === 'undated') query.is('due_at', null)
+    if (intent.filter === 'active') query.or('due_at.is.null,due_at.gt.' + nowIso)
     if (intent.filter === 'urgent') {
       const before = moscowInstant(addCalendarDays(date, 2))
       query.or('priority.eq.high,due_at.lt.' + before)

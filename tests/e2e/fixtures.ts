@@ -20,8 +20,8 @@ type Qa = {
 export const test = base.extend<{ qa: Qa; firstLanguageVisit: boolean; initialLanguage: void }>({
   firstLanguageVisit: [false, { option: true }],
   initialLanguage: [async ({ context, firstLanguageVisit }, use) => {
-    // Existing scenarios start after the first-language screen. The explicit
-    // first-visit regression exercises the real choice with empty storage.
+    // Most scenarios assert Russian labels. The first-visit regression
+    // exercises browser detection with empty storage.
     if (!firstLanguageVisit) await context.addInitScript(() => {
       if (!localStorage.getItem('poly-assistant:language'))
         localStorage.setItem('poly-assistant:language', 'ru')

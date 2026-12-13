@@ -40,7 +40,7 @@ test('normalizes UUID, rejects malformed URLs and validates Unicode and real dat
   assert.equal(validTimestamp(timestamp), true)
 })
 
-test('task input follows SQL limits, enum values and Moscow deadlines, including dates in the past', () => {
+test('task input accepts future Moscow deadlines and retains unchanged past deadlines on edit', () => {
   const valid = {
     title: '  Дедлайн  ',
     description: ' ',
@@ -48,13 +48,18 @@ test('task input follows SQL limits, enum values and Moscow deadlines, including
     date: '2020-01-02',
     clock: '00:15',
   }
-  const normalized = parseTaskEditor(valid)
+  const instant = Date.parse('2020-01-01T21:15:00Z')
+  const normalized = parseTaskEditor(valid, { now: instant - 1 })
   assert.deepEqual(normalized.draft, {
     title: 'Дедлайн',
     description: null,
     priority: 'normal',
     due_at: '2020-01-01T21:15:00.000Z',
   })
+  assert.equal(parseTaskEditor(valid, { now: instant }).error, 'deadline_past')
+  assert.deepEqual(parseTaskEditor(valid, { now: instant + 1, previousDue: normalized.draft?.due_at }).draft, normalized.draft)
+  assert.equal(parseTaskEditor({ ...valid, title: '\u200b\u2060\u0007' }).field, 'title')
+  assert.equal(parseTaskEditor({ ...valid, title: '👩‍🔬 相機' }, { now: instant - 1 }).draft?.title, '👩‍🔬 相機')
   for (const [field, overrides] of [
     ['title', { title: ' ' }],
     ['title', { title: 'я'.repeat(241) }],

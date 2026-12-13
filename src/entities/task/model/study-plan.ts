@@ -21,7 +21,7 @@ export const taskGroups = {
 
 type TaskGroup = keyof typeof taskGroups
 export type StudyPlanDeadline = Exclude<TaskGroup, 'completed'> | 'all' | 'soon'
-export type StudyPlanStatus = Exclude<TaskFilter, 'overdue'>
+export type StudyPlanStatus = TaskFilter
 export interface StudyPlanFilters {
   status: StudyPlanStatus
   deadline: StudyPlanDeadline
@@ -40,8 +40,8 @@ export function filtersForTaskView(view?: TaskView): StudyPlanFilters {
   switch (view) {
     case 'completed': return { ...defaultStudyPlanFilters, status: 'completed' }
     case 'active': return { ...defaultStudyPlanFilters, status: 'active' }
+    case 'overdue': return { ...defaultStudyPlanFilters, status: 'overdue' }
     case 'soon':
-    case 'overdue':
     case 'undated': return { ...defaultStudyPlanFilters, status: 'active', deadline: view }
     default: return { ...defaultStudyPlanFilters }
   }
@@ -83,8 +83,8 @@ export function makeStudyPlan<T extends PlanningTask>(
     const overdue = isOverdue(task, now)
     const completed = task.status === 'completed'
     if (completed) counts.completed += 1
+    else if (overdue) counts.overdue += 1
     else counts.active += 1
-    if (overdue) counts.overdue += 1
 
     if (
       !matchesTaskFilter(task, filters.status, now) ||

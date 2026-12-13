@@ -1,3 +1,5 @@
 export { createKnowledgeReader } from './api/reader'
 export type { KnowledgeFilter } from './api/reader'
 export { knowledgeQueries } from './api/queries'
+export { englishKnowledgeEntry } from './model/english-catalog'
+export { isInsuranceSearch } from './model/search'

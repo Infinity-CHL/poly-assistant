@@ -4,16 +4,15 @@ import { useTranslation } from 'react-i18next'
 import { campusCodeForRoom, campusQuery, verifiedCampuses } from '@/entities/campus'
 import { scheduleQueries, type ScheduleSelection } from '@/entities/schedule'
 import { tasksQuery } from '@/entities/task'
-import { useSemesterSchedule } from '@/features/smart-day'
 import { readableQueryData } from '@/shared/api/query-errors'
 import { routes } from '@/shared/config/routes'
 import { useLanguage } from '@/shared/i18n'
 import { addCalendarDays } from '@/shared/lib/moscow-date'
 import { scheduleHref } from '@/shared/lib/schedule-link'
-import { lessonLocationLabel, lessonTypeLabel } from '@/shared/lib/schedule-language'
+import { lessonLocationLabel } from '@/shared/lib/schedule-language'
 import { smartDay } from '@/shared/lib/smart-day'
 import { moscowClock, moscowDateLabel, moscowDay } from '@/shared/lib/student-date'
-import { taskViewHref } from '@/shared/lib/task-view-link'
+import { yandexMapsLink } from '@/shared/lib/yandex-maps'
 import { universityLinks } from '@/shared/lib/university-links'
 import { Button } from '@/shared/ui/button'
 import { Icon } from '@/shared/ui/icon'
@@ -23,7 +22,6 @@ import { Badge, Card } from '@/shared/ui/surfaces'
 
 const linkStyle = 'inline-flex min-h-11 items-center gap-1 font-semibold text-accent-foreground hover:underline'
 const muted = 'text-sm text-muted-foreground'
-const displayTime = (instant: number) => moscowClock(new Date(instant).toISOString())
 
 export function SmartDashboard({ owner, selection, now }: {
   owner: string; selection: ScheduleSelection; now: number
@@ -38,7 +36,6 @@ export function SmartDashboard({ owner, selection, now }: {
   const coverage = useQuery({ ...scheduleQueries.coverageRange(owner, selection.groupId, day, end, 'regular'), enabled })
   const upcoming = useQuery({ ...scheduleQueries.next(owner, selection), enabled, refetchInterval: 60_000 })
   const tasks = useQuery({ ...tasksQuery(owner), enabled: Boolean(owner) })
-  const session = useSemesterSchedule(owner, selection, day, now)
   const taskData = readableQueryData(tasks)
   const snapshot = smartDay({
     day, now, owner, rows: readableQueryData(lessons), scopes: readableQueryData(coverage),
@@ -54,12 +51,15 @@ export function SmartDashboard({ owner, selection, now }: {
   const prefix = campusCodeForRoom(next?.location_label ?? '')
   const campus = verifiedCampuses.find(({ code }) =>
     code === (building && prefix && building.code !== prefix ? undefined : building?.code ?? prefix))
-  const exam = session.events[0]
   const waiting = enabled && (lessons.isPending || coverage.isPending)
   const failed = lessons.isError || coverage.isError || upcoming.isError
-  const stale = snapshot.state === 'stale' || session.stale
-  const limited = snapshot.state !== 'confirmed' || snapshot.uncertain || session.partial || exam?.uncertain
-  const hasWindows = snapshot.windows.length > 0
+  const checkTime = Date.parse(next?.synced_at ?? '')
+  const confirmed = next && !snapshot.uncertain && (
+    next === fallback
+      ? Number.isFinite(checkTime) && now - checkTime <= 7 * 86_400_000
+      : snapshot.state === 'confirmed'
+  )
+  const route = campus && confirmed && yandexMapsLink(campus.address, true)
   const nextDay = next?.starts_at ? moscowDay(new Date(next.starts_at)) : undefined
   return (
     <div className="grid min-w-0 gap-4">
@@ -67,33 +67,21 @@ export function SmartDashboard({ owner, selection, now }: {
         <SectionHeader title={t('day')} action={<Link className={linkStyle} to={scheduleHref(day)}>{common('homeAllClasses')}</Link>} />
         {waiting ? (
           <SkeletonStatus label={common('homeLoadingClasses')}><Skeleton className="h-9 w-full" /></SkeletonStatus>
-        ) : (
-          <div className="grid gap-2">
-            <div className="flex flex-wrap gap-2">
-              {snapshot.lessons.length > 0 && <Badge>{t('classes', { count: snapshot.lessons.length })}</Badge>}
-              {snapshot.state === 'confirmed' && !snapshot.lessons.length && !snapshot.uncertain && <span className={muted}>{t('noClasses')}</span>}
-              {snapshot.due.length > 0 && <Badge>{t('deadlines', { count: snapshot.due.length })}</Badge>}
-              {snapshot.overdue.length > 0 && <Link className={linkStyle} to={taskViewHref('overdue')}>{t('overdue', { count: snapshot.overdue.length })}</Link>}
-            </div>
-            {(stale || limited || failed) && (
-              <details className="max-w-prose rounded-lg border border-border px-3 text-sm" data-schedule-status>
-                <summary className="cursor-pointer rounded-sm py-2 font-medium">
-                  {t(stale ? 'sourceStale' : 'sourceLimited')}
-                </summary>
-                <div className={'space-y-1 ' + muted}>
-                  {(snapshot.state === 'unconfirmed' || session.partial) && <p>{t('unconfirmed')}</p>}
-                  {stale && <p>{t('stale')}</p>}
-                  {(snapshot.uncertain || exam?.uncertain) && <p>{t('uncertain')}</p>}
-                  {failed && <Button variant="ghost" onClick={() => void Promise.all([lessons.refetch(), coverage.refetch(), upcoming.refetch()])}>{common('retry')}</Button>}
-                  <a className={linkStyle} href={universityLinks.schedule}>{common('homeOfficial')}</a>
-                </div>
-              </details>
+        ) : !next && (
+          <div className="grid justify-items-start gap-1">
+            <p className={muted} role={failed ? 'status' : undefined}>
+              {failed ? common('homeClassRefreshError') :
+                snapshot.state === 'confirmed' && !snapshot.uncertain ? t('noClasses') : common('scheduleNoData')}
+            </p>
+            {(failed || snapshot.state !== 'confirmed') && (
+              <a className={linkStyle} href={universityLinks.schedule}>{common('homeOfficial')}</a>
             )}
+            {failed && <Button variant="ghost" onClick={() => void Promise.all([lessons.refetch(), coverage.refetch(), upcoming.refetch()])}>{common('retry')}</Button>}
           </div>
         )}
         {next?.starts_at && <Card className="mt-2 grid gap-1" data-winter-cap>
           <span className="flex items-center gap-2"><Icon name="schedule" className="size-4" />
-            <Badge tone="brand">{t(snapshot.current ? 'current' : 'next')}</Badge>
+            <Badge tone="brand">{confirmed ? t(snapshot.current ? 'current' : 'next') : common('homeSavedSchedule')}</Badge>
           </span>
           <Link className={linkStyle} to={scheduleHref(nextDay)}>{next.subject_name || common('homeClass')}</Link>
           <span className={muted}>{nextDay !== day && moscowDateLabel(new Date(next.starts_at), language) + ' · '}
@@ -101,24 +89,9 @@ export function SmartDashboard({ owner, selection, now }: {
             {next.location_label && ' · ' + lessonLocationLabel(next.location_label, language)}
             {campus && ' · ' + campus.name}
           </span>
+          {route && <a className={linkStyle} href={route} target="_blank" rel="noreferrer"><Icon name="navigation" />{common('routeAction')}</a>}
         </Card>}
       </section>
-      {snapshot.agenda.length > 0 && (
-        <section>
-          <SectionHeader title={t('timeline')} />
-          <Card><ol className="divide-y divide-border">
-            {snapshot.agenda.map((item, index) => (
-              <li className="flex flex-wrap items-baseline gap-x-3" key={item.kind + (item.kind === 'lesson' ? item.lesson.row.id ?? index : item.task.id)}>
-                <time dateTime={new Date(item.at).toISOString()} className={muted}>{displayTime(item.at)}</time>
-                <Link className={linkStyle} to={item.kind === 'lesson' ? scheduleHref(day) : routes.tasks}>
-                  {item.kind === 'lesson' ? item.lesson.row.subject_name || common('homeClass') : item.task.title}
-                </Link>
-                {item.kind === 'task' && <span className={muted}>{t('due')}</span>}
-              </li>
-            ))}
-          </ol></Card>
-        </section>
-      )}
       <section>
         <SectionHeader title={t('priority')} action={<Link className={linkStyle} to={routes.tasks}>{common('homeAllTasks')}</Link>} />
         {tasks.isPending ? (
@@ -140,38 +113,6 @@ export function SmartDashboard({ owner, selection, now }: {
             ) : <p className={muted}>{t('noTasks')}</p>)}
           </>
         )}
-      </section>
-      {(hasWindows || snapshot.breaks.length > 0) && (
-        <section aria-label={t(hasWindows ? 'windows' : 'breaks')}>
-          <SectionHeader title={t(hasWindows ? 'windows' : 'breaks')} />
-          <Card className="space-y-2">
-            <ul className="space-y-2">
-              {snapshot.windows.map((gap) => {
-                const candidate = gap.end > now && snapshot.priorities.find((task) => !task.due_at || Date.parse(task.due_at) >= gap.end)
-                return <li key={gap.start}>
-                  <p className="font-semibold">{displayTime(gap.start)}–{displayTime(gap.end)} · {t('minutes', { count: gap.minutes })}</p>
-                  {gap.travel && <p className={muted}>{t('travel')}</p>}
-                  {candidate && <p className={muted}>{t('taskSuggestion', { title: candidate.title })}</p>}
-                </li>
-              })}
-            </ul>
-            {snapshot.breaks.length > 0 && <div>
-              {hasWindows && <h3 className="font-semibold">{t('breaks')}</h3>}
-              <ul className={muted}>{snapshot.breaks.map((gap) => (
-                <li key={gap.start}>{displayTime(gap.start)}–{displayTime(gap.end)} · {t('minutes', { count: gap.minutes })}{gap.travel && ' · ' + t('travel')}</li>
-              ))}</ul>
-            </div>}
-          </Card>
-        </section>
-      )}
-      <section>
-        <SectionHeader title={t('session')} action={<Link className={linkStyle} to={routes.semester}>{t('semester')}</Link>} />
-        {session.pending ? <SkeletonStatus label={common('loading')}><Skeleton className="h-9 w-full" /></SkeletonStatus> :
-          exam ? <Card className="grid gap-1" data-winter-cap>
-            <p className="font-semibold">{exam.row.subject_name || common('homeClass')}</p>
-            <p className={muted}>{lessonTypeLabel(exam.row.lesson_type, language)} · {moscowDateLabel(new Date(exam.start), language)}, {displayTime(exam.start)} · {t('days', { count: exam.days })}</p>
-            {exam.row.location_label && <p className={muted}>{lessonLocationLabel(exam.row.location_label, language)}</p>}
-          </Card> : <p className={muted}>{t('noUpcomingSession')}</p>}
       </section>
     </div>
   )

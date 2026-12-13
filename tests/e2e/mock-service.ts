@@ -1,3 +1,4 @@
+import releaseCandidate from '../../releases/candidate.json' with { type: 'json' }
 import { randomUUID } from 'node:crypto'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { TaskAction } from '../../src/shared/lib/task-action.ts'
@@ -278,6 +279,7 @@ async function rest(
   }
   const scoped = stored.filter((row) => {
     if (table === 'profiles') return row.id === owner
+    if (table === 'notifications' && row.dismissed_at) return false
     if (table === 'chat_messages')
       return mock.tables.chats?.some(
         (chat) => chat.owner_id === owner && chat.id === row.chat_id,
@@ -625,6 +627,11 @@ export async function handleMock(
         mock.tables.app_releases?.push(mockRelease)
         mock.holdWorker = patch.holdWorker === true
         if (!mock.holdWorker) mock.sw++
+      }
+      if (patch.installedRelease === true) {
+        mock.tables.app_releases?.push({
+          ...mockRelease, ...releaseCandidate,
+        })
       }
       if (typeof patch.failedTask === 'boolean')
         mock.failedTask = patch.failedTask

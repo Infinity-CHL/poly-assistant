@@ -27,7 +27,7 @@ export function matchesTaskFilter(
     case 'all':
       return true
     case 'active':
-      return task.status === 'pending'
+      return task.status === 'pending' && !isOverdue(task, now)
     case 'completed':
       return task.status === 'completed'
     case 'overdue':

@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from 'react'
 import { Link, Navigate, useLocation, useParams } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { routes } from '@/shared/config/routes'
@@ -35,6 +36,12 @@ export default function InternationalPage() {
     pathname.startsWith(routes.internationalApp + '/')
   const base = embedded ? routes.internationalApp : routes.international
   const category = readInternationalCategory(slug)
+  const heading = useRef<HTMLHeadingElement>(null)
+  useLayoutEffect(() => {
+    if (!category) return
+    const frame = requestAnimationFrame(() => heading.current?.focus())
+    return () => cancelAnimationFrame(frame)
+  }, [category])
   if (slug && !category) return <Navigate to={base} replace />
 
   const template = category
@@ -53,7 +60,7 @@ export default function InternationalPage() {
     >
       {!embedded && (
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <ButtonLink variant="ghost" to={category ? base : routes.welcome}>
+          <ButtonLink variant="ghost" replace={Boolean(category)} to={category ? base : routes.welcome}>
             <Icon name="left" /> {t('back', { ns: 'common' })}
           </ButtonLink>
           <LanguagePicker />
@@ -61,7 +68,7 @@ export default function InternationalPage() {
       )}
 
       <div className="grid gap-2">
-        <h1 className="text-h1 font-semibold tracking-tight wrap-anywhere">
+        <h1 ref={heading} tabIndex={-1} className="text-h1 font-semibold tracking-tight wrap-anywhere">
           {category ? t(category) : t('support', { ns: 'common' })}
         </h1>
         <p className="text-sm text-muted-foreground wrap-anywhere">

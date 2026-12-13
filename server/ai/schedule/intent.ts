@@ -57,6 +57,7 @@ export function scheduleIntent(
       .replace(/\btomorrow\b/gu, 'завтра')
       .replace(/\btoday\b/gu, 'сегодня')
       .replace(/\bnext week\b/gu, 'на следующей неделе')
+      .replace(/\blast week\b/gu, 'на прошлой неделе')
       .replace(/\bthis week\b/gu, 'на этой неделе')
       .replace(/\bnext (?:class|lesson)\b/gu, 'ближайшая пара')
       .replace(/\b(first|second|third|fourth|fifth|sixth|seventh|eighth) (?:class|lesson)\b/gu, (_, word: string) => String(['first','second','third','fourth','fifth','sixth','seventh','eighth'].indexOf(word) + 1) + ' пара')

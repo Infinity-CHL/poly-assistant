@@ -60,14 +60,8 @@ function storedLanguage() {
   }
 }
 
-let languageConfirmedInTab = false
-export function hasLanguagePreference() {
-  return languageConfirmedInTab || isLanguage(storedLanguage())
-}
-
 export async function confirmLanguage(language: Language) {
   await i18n.changeLanguage(language)
-  languageConfirmedInTab = true
   try {
     globalThis.localStorage?.setItem(languageStorageKey, language)
   } catch {
@@ -78,12 +72,12 @@ export async function confirmLanguage(language: Language) {
 export const i18n = createInstance()
 const initialLanguage = detectLanguage(
   storedLanguage(),
-  globalThis.navigator?.languages ?? [],
+  globalThis.navigator?.languages?.length ? globalThis.navigator.languages : [globalThis.navigator?.language ?? ''],
 )
 void i18n.use(initReactI18next).init({
   resources,
   lng: initialLanguage,
-  fallbackLng: 'ru',
+  fallbackLng: 'en',
   supportedLngs: ['ru', 'en'],
   defaultNS: 'common',
   initAsync: false,
@@ -94,11 +88,6 @@ if (typeof document !== 'undefined')
 i18n.on('languageChanged', (language) => {
   if (!isLanguage(language)) return
   if (typeof document !== 'undefined') document.documentElement.lang = language
-  try {
-    globalThis.localStorage?.setItem(languageStorageKey, language)
-  } catch {
-    // The preference still applies for the life of this tab.
-  }
 })
 
 export function useLanguage() {

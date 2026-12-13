@@ -17,5 +17,5 @@ export function detectLanguage(
     const language = locale.toLowerCase().split('-')[0]
     if (isLanguage(language)) return language
   }
-  return 'ru'
+  return 'en'
 }

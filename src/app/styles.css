@@ -619,12 +619,15 @@
 .pwa-update {
   position: fixed;
   z-index: 30;
-  inset: calc(env(safe-area-inset-top, 0px) + 0.75rem)
+  inset: calc(env(safe-area-inset-top, 0px) + 6rem)
     max(0.75rem, var(--right-inset)) auto auto;
   max-width: min(
     24rem,
     calc(100% - var(--left-inset) - var(--right-inset) - 1.5rem)
   );
+}
+body:has(.pwa-update) .app-header {
+  z-index: 31;
 }
 .pwa-install-sheet {
   position: fixed;

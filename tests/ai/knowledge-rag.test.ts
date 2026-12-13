@@ -12,8 +12,25 @@ import {
   internationalFollowUp,
 } from '../../server/ai/knowledge/rag.ts'
 import { rankKnowledge } from '../../server/ai/knowledge/retrieval.ts'
+import { englishKnowledgeEntry } from '../../src/entities/knowledge/model/english-catalog.ts'
+import { isInsuranceSearch, matchesDocument } from '../../src/entities/knowledge/model/search.ts'
 
 type Row = Database['public']['Views']['knowledge_documents']['Row']
+
+test('all 33 published guides have translated content; bilingual search handles common address queries', async () => {
+  const rows = (await catalog()).filter((row) => row.id !== 'student-id-unified-date' && row.id !== 'dorm-single-payment-channel')
+  assert.equal(rows.length, 33)
+  for (const row of rows) {
+    const english = englishKnowledgeEntry(row.id, row.verified_on)
+    assert(english?.title && english.question && english.answer.summary && english.answer.steps.length, row.id ?? undefined)
+  }
+  const campus = rows.find((row) => row.id === 'campus-address')!
+  for (const query of ['Campuses', 'Address', 'Adress', 'адреса', 'корпуса']) assert(matchesDocument(campus, query), query)
+  assert(rows.filter((row) => matchesDocument(row, 'Student Certificate')).some((row) => row.id === 'enrollment-certificate'))
+  assert(isInsuranceSearch('Страховой полис'))
+  assert(isInsuranceSearch('health insurance'))
+  assert.equal(englishKnowledgeEntry('campus-address', '2026-12-12'), undefined)
+})
 
 async function catalog() {
   type SourceFixture = { id: string; title: string; url: string }
@@ -70,7 +87,7 @@ async function catalog() {
 test('ранжирование ищет справку по перефразированному вопросу и исключает неподтверждённый материал', async () => {
   const rows = await catalog()
   for (const question of [
-    'Как получить справку об обучении?',
+    'Как получить справку, чтобы подтвердить свой статус обучающегося?',
     'Где взять справку для работы?',
     'Как подтвердить, что я студент?',
   ]) {
