@@ -24,6 +24,7 @@ export default defineConfig({
     '**/assistant.spec.ts',
     '**/application-reliability.spec.ts',
     '**/pwa.spec.ts',
+    ...(process.env.QA_GUEST_ORIGIN ? ['**/guest-experience.spec.ts'] : []),
     '**/product-metrics-feedback.spec.ts',
   ],
   outputDir: 'test-results/mobile-focus',

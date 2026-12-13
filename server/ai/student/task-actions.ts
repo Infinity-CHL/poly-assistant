@@ -212,11 +212,10 @@ export function taskCommand(
   ) {
     const priority =
       /\s+с\s+(высоким|низким|обычным|средним)\s+приоритетом/iu.exec(match[1])
-    const body = stripTask(
-      priority ? match[1].replace(priority[0], '') : match[1],
-    ).replace(/^(?:мне\s+)?(?:нужно|надо)\s+/iu, '')
+    const body = (priority ? match[1].replace(priority[0], '') : match[1]).trim()
     const noDeadline = /\s+без (?:срока|дедлайна)$/iu.test(body)
-    const cleanBody = body.replace(/\s+без (?:срока|дедлайна)$/iu, '')
+    const cleanBody = stripTask(body.replace(/\s+без (?:срока|дедлайна)$/iu, ''))
+      .replace(/^(?:мне\s+)?(?:нужно|надо)\s+/iu, '')
     const normalized = normalize(cleanBody)
     const marker = dateWord.exec(normalized)
     const bareDate = /(?:^|\s)(?:сегодня|послезавтра|завтра)(?=\s|$)/u.exec(

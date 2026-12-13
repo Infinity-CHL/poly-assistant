@@ -73,3 +73,31 @@ test('guest expiry clears local auth, keeps the end screen on reload and starts 
   expect(newOwner).toBeTruthy()
   expect(newOwner).not.toBe(expiredOwner)
 })
+
+test('guest resumes through /demo in a mobile English dark workspace', async ({ page }) => {
+  const origin = new URL(guestOrigin!)
+  expect(['localhost', '127.0.0.1']).toContain(origin.hostname)
+  await page.setViewportSize({ width: 320, height: 720 })
+  await page.addInitScript(() => {
+    localStorage.setItem('poly-assistant:language', 'en')
+    localStorage.setItem('poly-assistant:theme', 'dark')
+  })
+  let signups = 0
+  page.on('request', (request) => {
+    if (new URL(request.url()).pathname === '/auth/v1/signup') signups++
+  })
+
+  await page.goto(new URL('/demo', origin).href)
+  await expect(page).toHaveURL(origin.href)
+  await page.goto(new URL('/profile', origin).href)
+  await expect(page.getByText('Guest mode', { exact: true })).toBeVisible()
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+  await page.evaluate(() => sessionStorage.removeItem('poly-assistant:guest-mode'))
+
+  await page.goto(new URL('/demo', origin).href)
+  await expect(page).toHaveURL(origin.href)
+  await page.goto(new URL('/profile', origin).href)
+  await expect(page.getByText('Guest mode', { exact: true })).toBeVisible()
+  expect(signups).toBe(1)
+})
