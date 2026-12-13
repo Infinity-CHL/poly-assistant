@@ -17,7 +17,7 @@ export default defineConfig([
     languageOptions: { globals: globals.browser },
   },
   {
-    files: ['public/poly-push.js'],
+    files: ['public/poly-push.js', 'public/poly-sw-auth-navigation.js'],
     languageOptions: { globals: globals.serviceworker },
   },
   {

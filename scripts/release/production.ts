@@ -165,6 +165,9 @@ async function main() {
   const vercelOrg = required('VERCEL_ORG_ID')
   const supabase = 'https://' + projectRef + '.supabase.co'
   const supabaseKey = required('VITE_SUPABASE_PUBLISHABLE_KEY')
+  const turnstileSiteKey = required('VITE_TURNSTILE_SITE_KEY').trim()
+  if (!/^0x[\w-]+$/.test(turnstileSiteKey))
+    throw new Error('Production requires a non-test Turnstile site key')
   if (required('SUPABASE_PROJECT_REF') !== projectRef)
     throw new Error('Unexpected Supabase project')
   if (!supabaseKey.startsWith('sb_publishable_'))
@@ -428,6 +431,8 @@ async function main() {
                 ...safeEnv,
                 VITE_SUPABASE_URL: supabase,
                 VITE_SUPABASE_PUBLISHABLE_KEY: supabaseKey,
+                VITE_TURNSTILE_SITE_KEY: turnstileSiteKey,
+                VITE_GUEST_DEMO_ENABLED: String(env.VITE_GUEST_DEMO_ENABLED === 'true'),
                 VITE_ASSISTANT_API_URL: backend,
                 VITE_STAFF_CONSOLE_ENABLED: String(
                   env.VITE_STAFF_CONSOLE_ENABLED === 'true',
