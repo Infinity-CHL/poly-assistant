@@ -296,6 +296,9 @@ test('the Auth verifier accepts only authenticated UUID subjects', async (t) => 
     publishableKey: 'example-publishable-key',
   })
   const signal = new AbortController().signal
+  const anonymousClaims = Buffer.from(JSON.stringify({ is_anonymous: true })).toString('base64url')
+  assert.equal(await verify('fixture.' + anonymousClaims + '.jwt', signal), null)
+  assert.equal(fetchMock.mock.callCount(), 0)
   assert.equal(await verify('owner.test.jwt', signal), chatId)
   payload = { id: chatId, is_anonymous: true }
   assert.equal(await verify('owner.test.jwt', signal), null)

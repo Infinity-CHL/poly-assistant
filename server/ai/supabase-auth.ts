@@ -1,11 +1,24 @@
 import { readUuid } from '../../src/shared/lib/data-validation.ts'
 import { ChatError } from './types.ts'
 
+function hasGuestClaim(token: string) {
+  const claims = token.split('.')[1]
+  if (!claims) return false
+  try {
+    return JSON.parse(Buffer.from(claims, 'base64url').toString('utf8'))?.is_anonymous === true
+  } catch {
+    return false
+  }
+}
+
 export function createSupabaseVerifier(config: {
   supabaseUrl: URL
   publishableKey: string
 }) {
   return async (token: string, signal: AbortSignal): Promise<string | null> => {
+    // An unverified claim may only deny access. GoTrue still verifies all
+    // candidate student tokens and rejects live anonymous users independently.
+    if (hasGuestClaim(token)) return null
     const response = await fetch(new URL('/auth/v1/user', config.supabaseUrl), {
       headers: {
         apikey: config.publishableKey,

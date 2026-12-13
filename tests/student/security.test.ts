@@ -10,6 +10,7 @@ test('all migrations preserve RLS, RPC privileges and isolation of two students'
     await db.exec(`
       create role anon;
       create role authenticated;
+      create role authenticator;
       create role service_role bypassrls;
       create role supabase_auth_admin;
       create schema auth;
@@ -84,6 +85,7 @@ test('all migrations preserve RLS, RPC privileges and isolation of two students'
       assert.equal(
         member,
         [
+          'initialize_guest_demo',
           'refresh_student_notifications',
           'get_admin_dashboard',
           'get_curator_groups',

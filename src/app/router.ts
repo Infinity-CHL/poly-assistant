@@ -23,6 +23,9 @@ const StaffLayout = lazy(() =>
 
 const children: RouteObject[] = [
   { path: routes.welcome, Component: lazy(() => import('@/pages/welcome')) },
+  ...(import.meta.env.VITE_GUEST_DEMO_ENABLED === 'true'
+    ? [{ path: routes.demo, Component: lazy(() => import('@/pages/demo')) }]
+    : []),
   {
     path: routes.international + '/:category?',
     Component: InternationalPage,
