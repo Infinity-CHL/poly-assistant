@@ -7,6 +7,7 @@ import {
   authMessage,
   guardDecision,
   isComplete,
+  newPasswordIssue,
   safeDestination,
   sessionEvent,
   validEmail,
@@ -20,12 +21,6 @@ test('credentials and return routes are validated', () => {
   assert.equal(validEmail('missing@'), false)
   assert.equal(validEmail('anna@example..com'), false)
   assert.equal(validName('   '), false)
-  assert.equal(validPassword('short'), false)
-  assert.equal(validPassword('ёж'.repeat(30)), false)
-  assert.equal(validPassword('password-1'), false)
-  assert.equal(validPassword('123456789012345'), false)
-  assert.equal(validPassword('🌿'.repeat(18)), false)
-  assert.equal(validPassword('ёж-🖋-password-231'), true)
   assert.equal(safeDestination('/assistant/abc-123?x=1'), '/')
   assert.equal(
     safeDestination('/assistant/11111111-1111-4111-8111-111111111111?x=1'),
@@ -40,6 +35,19 @@ test('credentials and return routes are validated', () => {
     '/auth/callback',
   ])
     assert.equal(safeDestination(route), '/')
+})
+
+test('new passwords enforce six Unicode code points, the blocklist and the bcrypt byte limit', () => {
+  assert.equal(newPasswordIssue('A7!ёж'), 'passwordLength')
+  assert.equal(validPassword('A7!ёж🌿'), true)
+  assert.equal(newPasswordIssue('123456'), 'passwordCommon')
+  assert.equal(newPasswordIssue('QWERTY'), 'passwordCommon')
+  assert.equal(newPasswordIssue('password-1'), 'passwordCommon')
+  assert.equal(newPasswordIssue('123456789012345'), 'passwordCommon')
+  assert.equal(newPasswordIssue('🌿'.repeat(18)), 'passwordCommon')
+  const maximum = 'a' + '🌿'.repeat(17) + 'bcd'
+  assert.equal(validPassword(maximum), true)
+  assert.equal(newPasswordIssue(maximum + 'e'), 'passwordTooLong')
 })
 
 test('guards handle startup, errors, onboarding, recovery and completed profiles', () => {

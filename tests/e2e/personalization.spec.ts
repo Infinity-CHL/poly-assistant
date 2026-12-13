@@ -44,10 +44,10 @@ test('subgroup selection survives reload and filters tagged lessons on Classes a
 
 test('registration describes the password policy before submit in both languages', async ({ page }) => {
   await page.goto('/register')
-  await expect(page.getByLabel('Пароль', { exact: true })).toHaveAccessibleDescription(/не менее 15 символов/i)
+  await expect(page.getByLabel('Пароль', { exact: true })).toHaveAccessibleDescription(/не менее 6 символов/i)
   await page.evaluate(() => localStorage.setItem('poly-assistant:language', 'en'))
   await page.reload()
-  await expect(page.getByLabel('Password', { exact: true })).toHaveAccessibleDescription(/at least 15 characters/i)
+  await expect(page.getByLabel('Password', { exact: true })).toHaveAccessibleDescription(/at least 6 characters/i)
   await page.goto('/international/insurance')
   await expect(page.locator('a[href="https://mospolytech.ru/studencheskaya-zhizn/medical-help/medicinskaya-slujba/"]')).toBeVisible()
 })

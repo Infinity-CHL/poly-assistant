@@ -2,7 +2,6 @@ import { test, expect } from './fixtures'
 import {
   emailFor,
   otp,
-  password,
   secondGroupId,
   subgroupId,
   secondId,
@@ -28,8 +27,8 @@ test('protected route, invalid input, registration, OTP and onboarding', async (
   await email.fill(emailFor('new'))
   await page.getByLabel('Фамилия', { exact: true }).fill('QA')
   await page.getByLabel('Имя', { exact: true }).fill('Анна-Мария')
-  await page.getByLabel('Пароль', { exact: true }).fill(password)
-  await page.getByLabel('Подтверди пароль').fill(password)
+  await page.getByLabel('Пароль', { exact: true }).fill('P8!z4K')
+  await page.getByLabel('Подтверди пароль').fill('P8!z4K')
   await page.getByRole('button', { name: 'Зарегистрироваться' }).click()
   const code = page.getByLabel('Код из письма')
   await code.fill('000000')
@@ -110,9 +109,17 @@ test('password recovery through a separate OTP challenge', async ({
   await page.getByLabel('Код из письма').fill(otp)
   await page.getByRole('button', { name: 'Подтвердить' }).click()
   await expect(page).toHaveURL(/\/reset-password/)
-  await page.getByLabel('Пароль', { exact: true }).fill('QA-recovered-2026')
-  await page.getByLabel('Подтверди пароль').fill('QA-recovered-2026')
-  await page.getByRole('button', { name: 'Сохранить пароль' }).click()
+  const password = page.getByLabel('Пароль', { exact: true })
+  const confirmation = page.getByLabel('Подтверди пароль')
+  const save = page.getByRole('button', { name: 'Сохранить пароль' })
+  await password.fill('T2!ka')
+  await confirmation.fill('T2!ka')
+  await save.click()
+  await expect(password).toHaveAttribute('aria-invalid', 'true')
+  await expect(page.getByRole('alert')).toContainText('не менее 6 символов')
+  await password.fill('T2!ka8')
+  await confirmation.fill('T2!ka8')
+  await save.click()
   await expect(page.getByRole('status')).toContainText('Пароль обновлён')
   await page.getByRole('link', { name: 'К входу' }).click()
   await expect(page).toHaveURL(/\/login/)
