@@ -2,7 +2,7 @@ import { useCallback, useRef, useState } from 'react'
 
 export const turnstileSiteKey = import.meta.env.VITE_TURNSTILE_SITE_KEY?.trim()
 
-type Status = 'loading' | 'ready' | 'error' | 'expired' | 'used'
+type Status = 'loading' | 'ready' | 'error' | 'expired' | 'timeout' | 'used'
 type Report = Exclude<Status, 'used'>
 export type CaptchaInput = { captchaToken?: string }
 
