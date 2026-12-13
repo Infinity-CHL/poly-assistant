@@ -13,13 +13,11 @@ test.describe('first visit language choice', () => {
   })
   await page.setViewportSize({ width: 320, height: 900 })
   await page.goto('/register')
-  await expect(page.getByRole('heading', { name: 'Choose your app language' })).toBeVisible()
-  await expect(page.getByLabel('Name', { exact: true })).toHaveCount(0)
-  await page.getByRole('button', { name: 'English', exact: true }).click()
   await expect(
     page.getByRole('heading', { name: 'Registration' }),
   ).toBeVisible()
-  await page.getByLabel('Name', { exact: true }).fill('Amélie O’Neill')
+  await expect(page.getByLabel('Family name', { exact: true })).toBeVisible()
+  await page.getByLabel('Given name', { exact: true }).fill('Amélie')
   const picker = page.getByRole('button', { name: /^(RU|EN)$/ })
   await picker.click()
   await expect(page.getByText('More languages')).toBeVisible()
@@ -29,7 +27,7 @@ test.describe('first visit language choice', () => {
   await page.getByRole('button', { name: 'Русский', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Регистрация' })).toBeVisible()
   await expect(page.getByLabel('Имя', { exact: true })).toHaveValue(
-    'Amélie O’Neill',
+    'Amélie',
   )
   await page.reload()
   await expect(page.locator('html')).toHaveAttribute('lang', 'ru')

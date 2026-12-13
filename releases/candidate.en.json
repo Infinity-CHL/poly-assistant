@@ -1,0 +1,9 @@
+{
+  "version": "0.6.2",
+  "summary": "A more compact home screen, clearer task deadlines and English university guides.",
+  "notes": {
+    "features": ["English versions of 33 university guides, with bilingual search."],
+    "improvements": ["The home screen shows your next class and up to three priority tasks.", "Personal notifications and release notes are separate."],
+    "fixes": ["Improved weekday recognition in English and clarified certificate requests.", "New task deadlines must be in the future."]
+  }
+}

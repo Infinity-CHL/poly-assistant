@@ -97,7 +97,7 @@ export function TaskFilters({
               onChange={(event) => {
                 const deadline = event.currentTarget.value as StudyPlanFilters['deadline']
                 onChange({ ...value, deadline,
-                  status: deadline === 'soon' || deadline === 'overdue' ? 'active' : value.status,
+                  status: deadline === 'overdue' ? 'overdue' : deadline === 'soon' ? 'active' : value.status,
                 })
               }}
             >

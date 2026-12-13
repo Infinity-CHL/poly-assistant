@@ -1,6 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
 import { inboxQuery } from '@/entities/notification'
-import { useReleaseReceipts, useReleases } from '@/entities/release'
 import {
   isTemporaryQueryError,
   readableQueryData,
@@ -16,21 +15,10 @@ export function useStudentInbox(owner: string, live = false) {
         : false,
   })
   const data = readableQueryData(inbox)
-  const { releases, ready, unavailable } = useReleases()
-  const receipts = useReleaseReceipts(owner)
-  const published = releases.filter((release) => release.sha !== null)
-  const unread =
-    data && ready && receipts.seen
-      ? data.unread +
-        published.filter(({ version }) => !receipts.seen?.includes(version))
-          .length
-      : undefined
   return {
     inbox,
     data,
-    published,
-    receipts,
-    unread,
-    failed: inbox.isError || unavailable || receipts.unavailable,
+    unread: data?.unread,
+    failed: inbox.isError,
   }
 }

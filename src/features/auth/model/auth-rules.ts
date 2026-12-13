@@ -61,7 +61,10 @@ export function validEmail(value: string) {
   return (
     email !== null &&
     new TextEncoder().encode(email).length <= 254 &&
-    /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
+    /^[^\s@]+@(?:[a-z\d](?:[a-z\d-]{0,61}[a-z\d])?\.)+[a-z\d](?:[a-z\d-]{0,61}[a-z\d])?$/iu.test(email) &&
+    !email.includes('..') &&
+    !email.startsWith('.') &&
+    !email.includes('.@')
   )
 }
 
@@ -69,8 +72,20 @@ export function validName(value: string) {
   return normalizeProfileName(value) !== null
 }
 
+const commonPasswords = new Set([
+  'passwordpassword', 'password12345678', '123456789012345', '1234567890123456',
+  'qwertyuiopasdfgh', 'qwerty123456789', 'letmeinletmein123', 'iloveyouiloveyou',
+])
+
+export function newPasswordIssue(value: string) {
+  if ([...value].length < 15) return 'passwordLength'
+  if (new TextEncoder().encode(value).length > 72) return 'passwordTooLong'
+  if (commonPasswords.has(value.toLowerCase()) || /^(.)\1+$/su.test(value))
+    return 'passwordCommon'
+}
+
 export function validPassword(value: string) {
-  return [...value].length >= 8 && new TextEncoder().encode(value).length <= 72
+  return newPasswordIssue(value) === undefined
 }
 
 export function authErrorCode(error: unknown) {
@@ -79,7 +94,29 @@ export function authErrorCode(error: unknown) {
     : null
 }
 
-export function authMessage(error: unknown) {
+export function authMessage(error: unknown, language?: string) {
+  if (language === 'en') {
+    const code = authErrorCode(error)
+    if (error && typeof error === 'object') {
+      if ('status' in error && error.status === 429) return 'Too many attempts. Try again later.'
+      if ('message' in error && error.message === 'poly_disposable_email')
+        return 'Use a permanent email address.'
+      if ('message' in error && error.message === 'poly_email_required')
+        return 'Enter a valid email address.'
+    }
+    switch (code) {
+      case 'invalid_credentials': return 'Incorrect email address or password.'
+      case 'email_not_confirmed': return 'Confirm your email using the code or request a new one.'
+      case 'otp_expired':
+      case 'otp_disabled':
+      case 'invalid_otp': return 'The code is incorrect or expired. Check it or request another one.'
+      case 'weak_password': return 'Choose a stronger password.'
+      case 'over_request_rate_limit':
+      case 'over_email_send_rate_limit':
+      case 'over_sms_send_rate_limit': return 'Too many attempts. Try again later.'
+      default: return 'We couldn’t complete the request. Check your connection and try again.'
+    }
+  }
   if (error && typeof error === 'object') {
     if ('status' in error && error.status === 429)
       return 'Слишком много попыток. Повторите позже.'

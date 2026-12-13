@@ -1,7 +1,7 @@
 import { test, expect } from './fixtures'
 import { groupId, secondGroupId } from './data'
 
-test('QA-007 combines unread app releases and the exact personal inbox count', async ({
+test('QA-007 keeps releases out of the exact count and reads the entire inbox in one request', async ({
   page,
   qa,
 }) => {
@@ -10,20 +10,50 @@ test('QA-007 combines unread app releases and the exact personal inbox count', a
   await page.goto('/')
   const summary = page.locator('header.app-header').getByRole('link', { name: /Уведомления/ })
   await expect(page.getByRole('link', { name: /Непрочитанные/ })).toHaveCount(0)
-  await expect(summary).toHaveAccessibleName(/Уведомления \(106\)/)
+  await expect(summary).toHaveAccessibleName(/Уведомления \(105\)/)
+  await expect(page.getByRole('complementary', { name: 'Обновление приложения' })).toBeVisible()
+  await page.locator('header.app-header').getByRole('button', { name: 'RU', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'English', exact: true })).toBeVisible()
+  await page.keyboard.press('Escape')
   await page.getByRole('complementary', { name: 'Обновление приложения' })
     .getByRole('button', { name: 'Позже' }).click()
   await summary.click()
-  await page
-    .getByRole('list', { name: 'Обновления Поли' })
-    .getByRole('button', { name: 'Прочитано' })
-    .click()
-  await page.goBack()
-  await expect(summary).toHaveAccessibleName(/Уведомления \(105\)/)
-  await summary.click()
+  await expect(page.getByRole('list', { name: 'Обновления Поли' })).toHaveCount(0)
+  let markAll = 0
+  page.on('request', (request) => {
+    if (request.method() === 'PATCH' && new URL(request.url()).pathname === '/rest/v1/notifications') markAll++
+  })
   await page.getByRole('button', { name: 'Прочитать все' }).click()
   await page.goBack()
   await expect(summary).toHaveAccessibleName('Уведомления')
+  expect(markAll).toBe(1)
+})
+
+test('dismissed notifications stay out of both views and the count after reload', async ({ page, qa }) => {
+  await qa.useSession()
+  await page.goto('/notifications')
+  await page.getByRole('button', { name: 'Непрочитанные', exact: true }).click()
+  const notification = page.getByRole('listitem').filter({ hasText: 'Проверка уведомлений' })
+  await notification.getByRole('button', { name: 'Убрать из списка' }).click()
+  await expect(notification).toHaveCount(0)
+  await page.reload()
+  await expect(page.getByText('Проверка уведомлений', { exact: true })).toHaveCount(0)
+  await expect(page.locator('header.app-header').getByRole('link', { name: 'Уведомления', exact: true })).toBeVisible()
+})
+
+test('English notes for the running release appear once and stay in release history', async ({ page, qa }) => {
+  await qa.useSession()
+  await qa.state({ installedRelease: true })
+  await page.addInitScript(() => localStorage.setItem('poly-assistant:language', 'en'))
+  await page.goto('/')
+  const notes = page.getByRole('dialog', { name: /What’s new/ })
+  await expect(notes.getByText('English versions of 33 university guides, with bilingual search.')).toBeVisible()
+  await notes.getByRole('button', { name: 'Got it' }).click()
+  await expect.poll(async () => (await qa.state()).tables.app_release_reads?.length).toBe(1)
+  await page.reload()
+  await expect(notes).toHaveCount(0)
+  await page.goto('/settings#about')
+  await expect(page.getByRole('region', { name: 'Release history' })).toContainText('Reliability & UX')
 })
 
 test('QA-008 uses the authorized schedule and lists both locations for an ambiguous room', async ({

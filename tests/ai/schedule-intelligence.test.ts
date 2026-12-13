@@ -58,6 +58,15 @@ const classes = [
   }),
 ]
 
+test('English weekday refers to a single Moscow day, including next-week qualifiers', () => {
+  assert.deepEqual(scheduleIntent('What classes do I have on Monday?', now), {
+    name: 'get_schedule', args: scheduleDate,
+  })
+  assert.deepEqual(scheduleIntent('What classes do I have on Wednesday next week?', now), {
+    name: 'get_schedule', args: { start: '2026-12-02', end: '2026-12-03' },
+  })
+})
+
 test('московская дата, неделя и уточнение о второй паре используют текущий диалог', () => {
   assert.deepEqual(scheduleIntent('Какие у меня завтра пары?', now), {
     name: 'get_schedule',
@@ -125,9 +134,14 @@ test('инструменты отличают импорт, пустой ден�
     student,
     now,
   )
-  assert.equal(free.metadata?.blocks[0]?.items?.length, 1)
-  assert.match(free.metadata?.blocks[0]?.items?.[0]?.title ?? '', /10:30–11:00/)
-  assert.match(free.text, /источник не указал|Подгруппа не подтверждена/)
+  assert.equal(free.metadata?.blocks[0]?.items?.length ?? 0, 0)
+  assert.match(free.text, /Не могу подтвердить свободное время/)
+  const confirmed = await runScheduleTool(
+    { ...reader, between: async () => classes.slice(0, 2) },
+    'get_free_time', scheduleDate, student, now,
+  )
+  assert.equal(confirmed.metadata?.blocks[0]?.items?.length, 1)
+  assert.match(confirmed.metadata?.blocks[0]?.items?.[0]?.title ?? '', /10:30–11:00/)
   const exam = await runScheduleTool(
     reader,
     'get_exam_schedule',
@@ -145,7 +159,8 @@ test('инструменты отличают импорт, пустой ден�
   )
   assert.match(next.text, /Ближайшее.*09:00.*А-201/)
   assert.doesNotMatch(next.text, /Последняя успешная проверка|Последнее изменение/)
-  assert.match(next.metadata?.sources[0]?.description ?? '', /Последняя успешная проверка:.*Последнее изменение:/)
+  assert.match(next.metadata?.sources[0]?.url ?? '', /^https:\/\/rasp\.dmami\.ru\//)
+  assert.equal(next.metadata?.sources[0]?.description, undefined)
   const restored = readAssistantMetadata(JSON.parse(JSON.stringify(next.metadata)))
   assert.equal(restored?.blocks[0]?.type, 'lesson')
   assert.equal(restored?.blocks[0]?.href, '/schedule?date=2026-11-30')
@@ -170,7 +185,7 @@ test('инструменты отличают импорт, пустой ден�
     student,
     new Date('2026-12-10'),
   )
-  assert.match(empty.text, /занятий нет.*устаревшими/)
+  assert.match(empty.text, /Не могу подтвердить, есть ли занятия в этот период/)
 })
 
 test('backend берёт группу и подтверждённую подгруппу профиля под JWT и игнорирует опасные аргументы модели', async (t) => {

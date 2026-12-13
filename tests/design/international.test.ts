@@ -18,10 +18,11 @@ import { internationalTaskTemplates, readInternationalTaskTemplate } from '../..
 import { moscowDateLabel, greetStudent } from '../../src/shared/lib/student-date.ts'
 import { queryErrorMessage } from '../../src/shared/api/query-errors.ts'
 
-test('explicit language wins, then the first supported device locale, then Russian', () => {
+test('explicit language wins, then the first supported device locale, then English', () => {
   assert.equal(detectLanguage('ru', ['en-US']), 'ru')
   assert.equal(detectLanguage(null, ['de-DE', 'en-AU', 'ru-RU']), 'en')
-  assert.equal(detectLanguage('invalid', ['pt-BR']), 'ru')
+  assert.equal(detectLanguage(null, ['ru-RU', 'en-AU']), 'ru')
+  assert.equal(detectLanguage('invalid', ['pt-BR']), 'en')
   assert.equal(intlLocales.en, 'en-GB')
 })
 

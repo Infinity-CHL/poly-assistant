@@ -40,9 +40,6 @@ export default function ProfilePage() {
               <ProfileBadgePicker key={auth.user.id} owner={auth.user.id} />
             )}
           </div>
-          <p className="mt-1 text-sm text-muted-foreground wrap-anywhere">
-            {auth.user?.email}
-          </p>
           <div className="mt-3 flex flex-wrap justify-center gap-2 sm:justify-start">
             <Badge tone="brand">
               {groups.data

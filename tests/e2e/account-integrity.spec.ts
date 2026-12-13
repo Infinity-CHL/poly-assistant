@@ -1,6 +1,6 @@
 import { test, expect } from './fixtures'
 import { emailFor, password } from './data'
-import { profileNameMessage } from '../../src/shared/lib/profile-name'
+import { auth } from '../../src/shared/i18n/auth'
 
 test('recovery presents the same OTP screen after a normal or address-limited result', async ({
   qa,
@@ -48,6 +48,7 @@ test('signup validates names, maps the hook denial and keeps duplicate signup ne
   await page.route('**/auth/v1/signup*', async (route) => {
     signups += 1
     const input = route.request().postDataJSON()
+    expect(input.data.display_name).toBe('da Silva José')
     if (input.email === 'person@MAILINATOR.COM') {
       await route.fulfill({
         status: 400,
@@ -56,7 +57,6 @@ test('signup validates names, maps the hook denial and keeps duplicate signup ne
       })
       return
     }
-    expect(input.data.display_name).toBe('José da Silva')
     await allowedRequest
     await route.fulfill({
       status: 422,
@@ -67,18 +67,21 @@ test('signup validates names, maps the hook denial and keeps duplicate signup ne
 
   await page.goto('/register')
   const email = page.getByLabel('Email', { exact: true })
+  const surname = page.getByLabel('Фамилия', { exact: true })
   const name = page.getByLabel('Имя', { exact: true })
   const submit = page.getByRole('button', { name: 'Зарегистрироваться' })
   await email.fill('person@MAILINATOR.COM')
+  await surname.fill('  da\u00a0  Silva ')
   await name.fill('Аня*')
   await page.getByLabel('Пароль', { exact: true }).fill(password)
   await page.getByLabel('Подтверди пароль').fill(password)
   await submit.click()
   await expect(name).toHaveAttribute('aria-invalid', 'true')
-  await expect(page.getByRole('alert')).toHaveText(profileNameMessage)
+  await expect(name).toHaveAccessibleDescription(auth.ru.nameInvalid)
+  await expect(page.getByRole('alert')).toHaveText(auth.ru.nameInvalid)
   expect(signups).toBe(0)
 
-  await name.fill('  Jose\u0301  da Silva ')
+  await name.fill('  Jose\u0301 ')
   await submit.click()
   await expect(page.getByRole('alert')).toContainText('одноразовой почты')
   expect(signups).toBe(1)

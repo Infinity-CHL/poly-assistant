@@ -92,7 +92,7 @@ function TaskEditor({
 }) {
   const { t } = useTranslation()
   const { t: intlT } = useTranslation('international')
-  const [error, setError] = useState<{ field: keyof typeof taskFieldErrors }>()
+  const [error, setError] = useState<{ field: keyof typeof taskFieldErrors; error: string | true }>()
   const errorId = useId()
   const fieldState = (
     field: 'title' | 'description' | 'priority' | 'due-time',
@@ -126,7 +126,7 @@ function TaskEditor({
       date: dueDate,
       clock: values.get('due-time'),
       priority: values.get('priority'),
-    })
+    }, { previousDue: task?.due_at })
     if (!parsed.draft) {
       setError(parsed)
       event.currentTarget
@@ -143,7 +143,8 @@ function TaskEditor({
       </h2>
       {error && (
         <p id={errorId} role="alert" className="mb-3 text-destructive">
-          {documentExpiry && error.field === 'title' ? intlT('documentNameError') :
+          {error.error === 'deadline_past' ? t('taskDeadlinePast') :
+            documentExpiry && error.field === 'title' ? intlT('documentNameError') :
             documentExpiry && error.field === 'due-time' ? intlT('documentExpiryError') : t(taskFieldErrors[error.field])}
         </p>
       )}
@@ -489,9 +490,10 @@ export default function TasksPage() {
         )
       )}
       <div role="group" aria-label={t('taskQuickViews')}
-        className="mb-3 grid max-w-3xl grid-cols-3 gap-1 rounded-xl bg-muted p-1">
+        className="mb-3 grid max-w-3xl grid-cols-2 gap-1 rounded-xl bg-muted p-1 sm:grid-cols-4">
         {([
           ['active', 'taskCountActive'],
+          ['overdue', 'taskGroupOverdue'],
           ['completed', 'taskGroupDone'],
           ['all', 'taskAll'],
         ] as const).map(([status, label]) => (
@@ -633,7 +635,7 @@ function TaskCard({
         {completed ? <Icon name="check" className="size-6" /> : <span aria-hidden="true" className="size-5 rounded-full border-2 border-current" />}
       </IconButton>
       <div className="grid min-w-0 flex-1 gap-2 py-2">
-        <h3 className={'font-semibold leading-snug wrap-anywhere ' + (completed ? 'text-muted-foreground line-through' : '')}>{task.title}</h3>
+        <h3 className="font-semibold leading-snug wrap-anywhere">{task.title}</h3>
         {task.description && !isDocumentExpiryTask(task) && <p className="text-sm whitespace-pre-wrap text-muted-foreground wrap-anywhere">{task.description}</p>}
         <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-xs">
           {task.due_at && Number.isFinite(Date.parse(task.due_at)) ? (

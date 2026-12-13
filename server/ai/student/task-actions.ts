@@ -1,5 +1,6 @@
 import { object } from '../../../src/shared/lib/assistant-response.ts'
 import {
+  isPastTaskDeadline,
   isTaskPriority,
   readTaskTitle,
 } from '../../../src/shared/lib/task-values.ts'
@@ -717,6 +718,12 @@ export function createTaskActionProposer(url: URL, key: string, provider?: Provi
     signal: AbortSignal,
     language: 'ru' | 'en' = 'ru',
   ): Promise<{ text: string; metadata?: AssistantMetadata }> {
+    if (isPastTaskDeadline(command.patch.dueAt, Date.now()))
+      return {
+        text: language === 'en'
+          ? 'Choose a future deadline or leave the task without a deadline.'
+          : 'Укажи будущий срок или оставь задачу без дедлайна.',
+      }
     if (command.needsPatch)
       return {
         text: (language === 'en' ? "What should change: the title, deadline or priority? Include the change and task title in one message." : 'Что нужно изменить — название, дедлайн или приоритет? Укажи изменение и название задачи в одном сообщении.'),

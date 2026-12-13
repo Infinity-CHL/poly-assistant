@@ -41,7 +41,8 @@ test('daily briefing reuses scoped readers and keeps RU/EN questions determinist
 test('daily briefing suppresses windows after a failed or stale schedule read', async (t) => {
   const { run } = scenario(t, { stale: true, unavailable: 'tasks' })
   const result = await run('Какие планы на завтра?')
-  assert.match(result?.text ?? '', /устаревшим/)
+  assert.match(result?.text ?? '', /Занятий в сохранённом расписании/)
+  assert.doesNotMatch(result?.text ?? '', /устаревшим/)
   assert.match(result?.text ?? '', /Личные задачи временно недоступны/)
   assert(!result?.metadata?.blocks.some((block) => block.type === 'free_time'))
 })
@@ -57,6 +58,11 @@ test('briefing finds exam dates deterministically and keeps the existing task re
   assert.equal(readAssistantMetadata(exam?.metadata)?.blocks[0]?.href, '/schedule/semester')
   const prep = await run('Что мне подготовить к сессии?')
   assert.match(prep?.text ?? '', /Уточни у преподавателя формат/)
+  for (const [question, language] of [['Как подготовиться к первой сессии?', 'ru'], ['How can I prepare for my first exam session?', 'en']] as const) {
+    const suggested = await run(question, language)
+    assert.equal(suggested?.metadata?.context.tool, 'get_smart_day_briefing')
+    assert(suggested?.metadata?.blocks.some((block) => block.href === '/schedule/semester'))
+  }
   const week = await run('Какие дедлайны на этой неделе?')
   assert.equal(week?.metadata?.context.date, '2026-11-23')
   assert.deepEqual(called, [])
@@ -259,7 +265,7 @@ test('расписание и дедлайны за московский ден�
     requests
       .find((request) => request.pathname.endsWith('/tasks'))
       ?.searchParams.getAll('due_at'),
-    ['gte.2026-11-29T21:00:00.000Z', 'lt.2026-11-30T21:00:00.000Z'],
+    ['gte.2026-11-29T21:00:00.000Z', 'lt.2026-11-30T21:00:00.000Z', 'gt.2026-11-29T07:00:00.000Z'],
   )
   assert.equal(metadata?.context.compound, 'agenda')
   assert.deepEqual(
@@ -369,7 +375,7 @@ test('отсутствующий импорт отличается от пуст
 test('устаревшее расписание не выдаёт маршрут к ближайшей паре', async (t) => {
   const { run } = scenario(t, { stale: true })
   const result = await run('Где будет моя следующая пара?')
-  assert.match(result?.text ?? '', /устаревшими/)
+  assert.match(result?.text ?? '', /Подтвердить корпус ближайшей пары по этим данным нельзя/)
   assert(!result?.metadata?.blocks.some((block) => block.type === 'campus'))
 })
 

@@ -63,7 +63,10 @@ test('task quick view supports deep links and reload without replacing advanced 
   await qa.useSession()
   await page.goto('/tasks?view=soon')
   const quickViews = page.getByRole('group', { name: 'Быстрые фильтры задач' })
-  await expect(quickViews.getByRole('button')).toHaveCount(3)
+  await expect(quickViews.getByRole('button')).toHaveCount(4)
+  for (const name of ['Активные', 'Просроченные', 'Выполненные', 'Все']) {
+    await expect(quickViews.getByRole('button', { name, exact: true })).toBeVisible()
+  }
   const active = quickViews.getByRole('button', { name: 'Активные', exact: true })
   const soon = page.getByRole('button', { name: 'Убрать фильтр: Ближайшие 24 часа' })
   await expect(active).toHaveAttribute('aria-pressed', 'true')
@@ -79,4 +82,9 @@ test('task quick view supports deep links and reload without replacing advanced 
   await page.getByRole('searchbox').fill('Отчёт')
   await expect(page).toHaveURL(/\/tasks$/u)
   await expect(page.getByRole('searchbox')).toHaveValue('Отчёт')
+  await page.goto('/tasks?view=overdue')
+  const overdue = quickViews.getByRole('button', { name: 'Просроченные', exact: true })
+  await expect(overdue).toHaveAttribute('aria-pressed', 'true')
+  await page.reload()
+  await expect(overdue).toHaveAttribute('aria-pressed', 'true')
 })

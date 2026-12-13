@@ -1,3 +1,4 @@
+import { independentQuestions } from './independent-questions.ts'
 import { ScheduleError } from '../schedule/contract.ts'
 import type { createOnDemandSchedule } from '../schedule/on-demand.ts'
 import { assistantRole, type AssistantAccess } from './access.ts'
@@ -452,6 +453,46 @@ export function createAssistantServer(
           async function* answer() {
             if (taskActions && (previous?.metadata?.context.taskDraft || previous?.metadata?.context.taskChange) && cancelsTaskDraft(query)) {
               yield language === 'en' ? 'Task draft cancelled.' : 'Черновик задачи отменён.'
+              return
+            }
+            const questions = independentQuestions(query)
+            if (questions) {
+              const results = []
+              for (const question of questions.slice(0, 4)) {
+                signal.throwIfAborted()
+                const action = taskCommand(question) || needsSemanticTaskIntent(question) ||
+                  unsupportedExternalAction(question, language)
+                if (action) {
+                  results.push({ text: language === 'en'
+                    ? 'Send the action separately so you can review and confirm it.'
+                    : 'Отправь действие отдельно, чтобы его можно было проверить и подтвердить.',
+                  })
+                  continue
+                }
+                const result = await (async () => {
+                  if (academicPolicyIntent(question) || asksUniversityKnowledge(question)) {
+                    return retrieveKnowledge?.(accessToken, question, signal, undefined, language)
+                  }
+                  return (await crossDomain?.(verifiedOwner, accessToken, question, signal, language)) ??
+                    (await student?.(verifiedOwner, accessToken, question, signal, undefined, language)) ??
+                    (await schedule?.(verifiedOwner, accessToken, question, signal, undefined, undefined, language))
+                })().catch(() => undefined)
+                signal.throwIfAborted()
+                results.push(result ?? { text: language === 'en'
+                  ? 'I couldn’t verify an answer. Send this question separately.'
+                  : 'Не удалось подтвердить ответ. Отправь этот вопрос отдельно.',
+                })
+              }
+              const recorded = results.flatMap((result) => 'metadata' in result && result.metadata ? [result.metadata] : [])
+              if (recorded.length) metadata = {
+                blocks: recorded.flatMap((result) => result.blocks).slice(0, 12),
+                sources: [...new Map(recorded.flatMap((result) => result.sources).map((source) => [source.url, source])).values()].slice(0, 12),
+                context: recorded.length === 1 ? recorded[0]!.context : {},
+              }
+              yield results.map(({ text }, index) => String(index + 1) + '. ' + text).join('\n\n')
+              if (questions.length > results.length) yield language === 'en'
+                ? '\n\nSend the remaining questions in a new message.'
+                : '\n\nОтправь оставшиеся вопросы в новом сообщении.'
               return
             }
             // Unsupported external actions remain read-only. Task commands produce proposals.

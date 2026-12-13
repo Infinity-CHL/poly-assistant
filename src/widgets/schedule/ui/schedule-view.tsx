@@ -436,13 +436,12 @@ export function ScheduleView({
         />
       )}
       <div className="flex min-w-0 flex-wrap items-center justify-end gap-x-3 gap-y-1">
-        {!loading && !failed && (stale || !hasCoverage || !syncedAt) && (
+        {!loading && !failed && !rows.length && (!hasCoverage || stale) && (
           <p role="status" aria-label={t('scheduleStatus')}
             className="flex min-w-0 basis-full items-start gap-1.5 text-xs text-warning">
             <Icon name="info" className="mt-0.5 size-4 shrink-0" />
             <span className="min-w-0 wrap-anywhere">
-              <span className="font-semibold">{stale ? t('scheduleStale') : !hasCoverage ? (syncedAt || rows.length ? t('schedulePartial') : t('scheduleNoData')) : t('scheduleUnknownCheck')}</span>
-              {stale && <span className="block">{t('scheduleLastAvailable')}</span>}
+              <span className="font-semibold">{t('scheduleNoData')}</span>
             </span>
           </p>
         )}

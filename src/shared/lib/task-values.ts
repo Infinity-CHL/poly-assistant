@@ -4,12 +4,20 @@ import {
   validTimestamp,
 } from './data-validation.ts'
 import { moscowInstant } from './moscow-date.ts'
+import { moscowClock, moscowDay } from './student-date.ts'
 
 export const taskTitleLimit = 240
 export const taskDescriptionLimit = 4000
 
 export function readTaskTitle(value: unknown) {
-  return readText(value, taskTitleLimit)
+  const title = readText(value, taskTitleLimit)
+  return title && /[^\p{White_Space}\p{Default_Ignorable_Code_Point}\p{Cc}]/u.test(title)
+    ? title
+    : null
+}
+
+export function isPastTaskDeadline(value: string | null | undefined, now: number) {
+  return value != null && Date.parse(value) <= now
 }
 
 export function isTaskPriority(
@@ -28,7 +36,7 @@ export function parseTaskEditor(input: {
   date: unknown
   clock: unknown
   priority: unknown
-}) {
+}, options: { now?: number; previousDue?: string | null } = {}) {
   const title = readTaskTitle(input.title)
   if (title === null)
     return {
@@ -58,6 +66,10 @@ export function parseTaskEditor(input: {
       } as const
     try {
       due_at = moscowInstant(input.date, input.clock)
+      const previous = options.previousDue
+      if (validTimestamp(previous) && moscowDay(new Date(previous)) === input.date &&
+        moscowClock(previous) === input.clock)
+        due_at = previous
     } catch {
       return {
         field: 'due-time',
@@ -65,6 +77,12 @@ export function parseTaskEditor(input: {
       } as const
     }
   }
+  if (
+    due_at !== null &&
+    Date.parse(due_at) !== Date.parse(options.previousDue ?? '') &&
+    isPastTaskDeadline(due_at, options.now ?? Date.now())
+  )
+    return { field: 'due-time', error: 'deadline_past' } as const
   return {
     draft: {
       title,

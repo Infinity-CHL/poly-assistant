@@ -11,7 +11,7 @@ import { universityLinks } from '../../src/shared/lib/university-links.ts'
 import { smartDayUi } from '../../src/shared/i18n/smart-day.ts'
 import { normalize } from './knowledge/retrieval.ts'
 import { studentSchedule } from './schedule/intelligence.ts'
-import { scheduleSourceDescription, type ScheduleAnswer } from './schedule/tools.ts'
+import type { ScheduleAnswer } from './schedule/tools.ts'
 import { readTasks, taskAnswer } from './student/tasks.ts'
 
 export const briefingTool = 'get_smart_day_briefing'
@@ -22,7 +22,7 @@ export function briefingPlan(query: string, now: Date, previous?: AssistantMetad
   let mode: 'agenda' | 'tasks' | 'windows' | 'next_exam' | 'preparation'
   if (/^(?:когда (?:у меня )?(?:ближайший|следующий) экзамен|when is (?:my|the) (?:next|nearest) exam)$/u.test(text)) {
     mode = 'next_exam'
-  } else if (/^(?:что (?:мне )?подготовить к сессии|как подготовиться к сессии|what (?:should|do) i (?:prepare|need to prepare) for (?:my |the )?(?:exam session|exams)|how (?:can|should) i prepare for (?:my |the )?(?:exam session|exams))$/u.test(text)) {
+  } else if (/^(?:что (?:мне )?подготовить к (?:первой )?сессии|как подготовиться к (?:первой )?сессии|what (?:should|do) i (?:prepare|need to prepare) for (?:my |the )?(?:first )?(?:exam session|exams)|how (?:can|should) i prepare for (?:my |the )?(?:first )?(?:exam session|exams))$/u.test(text)) {
     mode = 'preparation'
   } else if (/^(?:когда (?:у меня )?(?:будет )?свободное время|when (?:do i have|is my) free time)(?: (?:сегодня|завтра|today|tomorrow))?$/u.test(text)) {
     mode = 'windows'
@@ -81,10 +81,13 @@ export async function smartBriefing(
     : { title: time(item.at) + ' · ' + item.task.title, detail: words.due })
   if (daySpan) {
     if (student && (!rows || !scopes)) notes.push(en ? 'The schedule is temporarily unavailable.' : 'Расписание временно недоступно.')
-    if (data.state !== 'confirmed') notes.push(words[data.state])
+    if (data.state !== 'confirmed' && (mode === 'windows' || !first) && rows && scopes)
+      notes.push(en ? 'I can’t verify the schedule for this period. Check the official timetable.' : 'Не могу подтвердить расписание на этот период. Проверь официальный источник.')
     if (data.uncertain) notes.push(words.uncertain)
     if (full && first && data.latestEnd !== undefined) {
-      notes.push(count(words.classes, data.lessons.length) + '. ' + words.firstLast
+      const countLabel = data.state === 'confirmed' ? words.classes
+        : en ? 'Classes in the saved schedule: {{count}}' : 'Занятий в сохранённом расписании: {{count}}'
+      notes.push(count(countLabel, data.lessons.length) + '. ' + words.firstLast
         .replace('{{first}}', time(first.start)).replace('{{last}}', time(data.latestEnd) + '.'))
     } else if (full && data.state === 'confirmed' && !data.uncertain) notes.push(words.noClasses)
     if (full && timeline.length) blocks.push({ type: 'schedule', title: words.timeline + ' · ' + calendarDateLabel(start, language), items: timeline.slice(0, 16), href: scheduleHref(start) })
@@ -150,8 +153,6 @@ export async function smartBriefing(
   } else if (full || mode === 'tasks' || mode === 'preparation') {
     notes.push(en ? 'Your tasks are temporarily unavailable.' : 'Личные задачи временно недоступны.')
   }
-  const scheduleScope = daySpan ? scopes?.filter((scope) => scope.period_start <= start && scope.period_end > start)
-    .sort((a, b) => Date.parse(b.last_synced_at) - Date.parse(a.last_synced_at))[0] : sessionSync
   return {
     text: notes.join(' ') || (en ? 'See your study plan below.' : 'Учебный план — в карточке.'),
     metadata: {
@@ -159,7 +160,6 @@ export async function smartBriefing(
       sources: useSchedule ? [{
         title: en ? 'Moscow Polytech timetable' : 'Расписание Московского Политеха',
         url: universityLinks.schedule,
-        description: scheduleSourceDescription(scheduleScope?.last_synced_at, scheduleScope?.last_changed_at, language),
       }] : [],
       context: {
         date: start, periodEnd: end, tool: briefingTool, topic: mode === 'tasks' ? 'tasks' : 'schedule',

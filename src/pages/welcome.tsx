@@ -1,7 +1,8 @@
 import { i18n } from '@/shared/i18n'
 import { useTranslation } from 'react-i18next'
 import { LanguagePicker } from '@/shared/ui/language-picker'
-import { Link } from 'react-router'
+import { useEffect } from 'react'
+import { Link, useLocation } from 'react-router'
 import { InstallEntry } from '@/features/pwa-install'
 import { brand } from '@/shared/config/brand'
 import { routes } from '@/shared/config/routes'
@@ -74,6 +75,19 @@ export default function WelcomePage() {
   const { t } = useTranslation()
   const { resolved, setMode } = useTheme()
   const dark = resolved === 'dark'
+  const { hash } = useLocation()
+  useEffect(() => {
+    const anchors: Record<string, string> = {
+      features: 'features', install: 'install', installation: 'install',
+      questions: 'questions', faq: 'questions',
+    }
+    const id = anchors[hash.slice(1).toLowerCase()]
+    if (!id) return
+    const frame = requestAnimationFrame(() =>
+      document.getElementById(id)?.scrollIntoView({ block: 'start' }),
+    )
+    return () => cancelAnimationFrame(frame)
+  }, [hash])
 
   return (
     <div className="min-w-0 px-4 wrap-anywhere sm:px-7 lg:px-10">
@@ -91,15 +105,15 @@ export default function WelcomePage() {
           className="order-last flex w-full flex-wrap gap-1 sm:order-none sm:w-auto"
           aria-label={localT('pageNav')}
         >
-          <a className={sectionLink} href="#features">
+          <Link className={sectionLink} to="#features">
             {localT('features')}
-          </a>
-          <a className={sectionLink} href="#install">
+          </Link>
+          <Link className={sectionLink} to="#install">
             {localT('install')}
-          </a>
-          <a className={sectionLink} href="#questions">
+          </Link>
+          <Link className={sectionLink} to="#questions">
             {localT('questions')}
-          </a>
+          </Link>
         </nav>
         <div className="flex flex-wrap items-center gap-1">
           <LanguagePicker />

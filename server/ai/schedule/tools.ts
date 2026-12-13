@@ -126,12 +126,7 @@ function coverage(scopes: Scope[], start: string, end: string) {
     if (synced) daily.push(synced)
     else missingDays.push(day)
   }
-  const changed = relevant
-    .map(({ last_changed_at }) => last_changed_at)
-    .filter((value): value is string => typeof value === 'string' && Number.isFinite(Date.parse(value)))
-    .sort(byTime)
-    .at(-1)
-  return { missingDays, sync: daily.sort(byTime)[0], changed }
+  return { missingDays, sync: daily.sort(byTime)[0] }
 }
 
 function sourceHref(rows: ScheduleEntry[]) {
@@ -141,23 +136,6 @@ function sourceHref(rows: ScheduleEntry[]) {
       URL.parse(row.source_url)?.origin === 'https://rasp.dmami.ru',
   )
   return match?.source_url ?? 'https://rasp.dmami.ru/'
-}
-
-export function scheduleSourceDescription(checked: string | undefined, changed: string | undefined, language: 'ru' | 'en', isCheck = true) {
-  const en = language === 'en'
-  const format = new Intl.DateTimeFormat(en ? 'en-GB' : 'ru-RU', {
-    timeZone: 'Europe/Moscow', dateStyle: 'short', timeStyle: 'short',
-  })
-  const stamp = (value: string | undefined, label: string) => {
-    const instant = Date.parse(value ?? '')
-    return Number.isFinite(instant) ? label + format.format(instant) : undefined
-  }
-  const notes = [
-    stamp(checked, isCheck ? (en ? 'Last checked: ' : 'Последняя успешная проверка: ')
-      : (en ? 'Records saved: ' : 'Дата сохранения записей: ')),
-    stamp(changed, en ? 'Last changed: ' : 'Последнее изменение: '),
-  ].filter(Boolean)
-  return notes.length ? [...notes, en ? 'Moscow time' : 'время Москвы'].join(' · ') : undefined
 }
 
 export async function runScheduleTool(
@@ -226,7 +204,8 @@ export async function runScheduleTool(
     scopes = coverageRows
   }
 
-  const { missingDays, sync, changed } = coverage(scopes, start, end)
+  const { missingDays, sync } = coverage(scopes, start, end)
+  const staleCoverage = Boolean(sync && now.getTime() - Date.parse(sync) > maxAge)
   const available = reliableLessons(raw).filter(
     ({ row }) =>
       (!selection?.id || row.id === selection.id) &&
@@ -283,7 +262,10 @@ export async function runScheduleTool(
     : dayLabel(start) + ' — ' + dayLabel(addCalendarDays(end, -1))
   const windows: ScheduleFacts['windows'] = []
   const freeItems: NonNullable<AssistantBlock['items']> = []
-  if (name === 'get_free_time' || collectFacts) {
+  const reliableWindows = sync && !missingDays.length && !staleCoverage &&
+    !unconfirmed && !unknownSubgroup &&
+    !raw.some((row) => row.status === 'scheduled' && !available.some((lesson) => lesson.row === row))
+  if (reliableWindows && (name === 'get_free_time' || collectFacts)) {
     for (let d = start; d < end; d = addCalendarDays(d, 1)) {
       if (missingDays.includes(d)) continue
       const daily = lessons.filter((lesson) => moscowDate(lesson.start) === d)
@@ -317,8 +299,8 @@ export async function runScheduleTool(
   let items: AssistantBlock['items'] = lessons.slice(0, 16).map(rowItem)
   if (name === 'get_free_time') {
     items = freeItems
-    text = !sync
-      ? (language === 'en' ? "There is no imported schedule for this period, so I can’t determine your free time." : 'На этот период расписание не импортировано, поэтому определить свободное время нельзя.')
+    text = !reliableWindows
+      ? (language === 'en' ? 'I can’t verify free time for this period. Check the official timetable.' : 'Не могу подтвердить свободное время на этот период. Проверь официальное расписание.')
       : items.length
         ? (language === 'en' ? "The saved schedule shows gaps or days without classes. See the card for times." : 'По сохранённому расписанию есть окна или дни без занятий. Смотри интервалы в карточке.')
         : (language === 'en' ? "There are no gaps between classes in the available part of the schedule." : 'В покрытой части расписания окон между занятиями не нашлось.')
@@ -395,6 +377,8 @@ export async function runScheduleTool(
       ? name === 'get_exam_schedule'
         ? (language === 'en' ? "The exam schedule has not been imported for this period. Exam dates are unknown." : 'Расписание сессии на этот период не импортировано. Даты экзаменов неизвестны.')
         : (language === 'en' ? "The schedule has not been imported for this period. I can’t tell whether you have classes." : 'Расписание на этот период не импортировано. Нельзя сказать, есть ли занятия.')
+      : staleCoverage
+        ? (language === 'en' ? 'I can’t verify whether there are classes during this period. Check the official schedule.' : 'Не могу подтвердить, есть ли занятия в этот период. Проверь официальное расписание.')
       : name === 'get_next_lesson'
         ? (language === 'en' ? "The available part of the saved schedule has no upcoming class." : 'В покрытой части сохранённого расписания ближайшего занятия нет.')
         : name === 'get_exam_schedule'
@@ -423,7 +407,6 @@ export async function runScheduleTool(
       : unknownSubgroup
         ? (language === 'en' ? 'The source does not specify a subgroup for some classes.' : 'У некоторых занятий источник не указал подгруппу.')
         : unconfirmed ? (language === 'en' ? 'Some classes could not be matched to your subgroup.' : 'Не удалось подтвердить, что все занятия относятся к твоей подгруппе.') : '',
-    stale ? (language === 'en' ? 'The schedule may be out of date.' : 'Данные могут быть устаревшими.') : '',
     items.length > 16 ||
     (lessons.length > 16 && !args.ordinal && name !== 'get_free_time')
       ? (language === 'en' ? "See Classes for the full list." : 'Полный список — в разделе «Пары».')
@@ -464,7 +447,6 @@ export async function runScheduleTool(
             {
               title: (language === 'en' ? "Official Moscow Polytech schedule" : 'Официальное расписание Московского Политеха'),
               url: sourceHref(raw),
-              description: scheduleSourceDescription(saved, changed, language, Boolean(sync)),
             },
           ]
         : [],
