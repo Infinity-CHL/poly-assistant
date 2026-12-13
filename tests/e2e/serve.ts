@@ -33,6 +33,9 @@ function build(output: string, version?: string) {
         QA_BUILD_VERSION: version,
         ASSISTANT_PORT: '8787',
         VITE_SUPABASE_URL: origin,
+        VITE_TURNSTILE_SITE_KEY: process.env.QA_TURNSTILE === 'true'
+          ? '1x00000000000000000000AA'
+          : '',
         VITE_ASSISTANT_API_URL: '',
         VITE_STAFF_CONSOLE_ENABLED: 'true',
         VITE_PIONEER_ENABLED:

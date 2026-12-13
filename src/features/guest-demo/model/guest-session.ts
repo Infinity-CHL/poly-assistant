@@ -14,7 +14,11 @@ export type GuestDemo = {
   tasks: (BilingualTitle & { dueOn: string })[]
 }
 
-export type GuestResult = { status: 'expired' } | { status: 'unavailable' } | { status: 'disabled' } | { status: 'ready'; demo: GuestDemo }
+export type GuestResult =
+  | { status: 'expired' | 'unavailable' | 'disabled' | 'captcha_required' | 'captcha_rejected' }
+  | { status: 'ready'; demo: GuestDemo }
+
+type TakeCaptcha = () => { captchaToken?: string } | null
 
 const clock = /^(?:[01]\d|2[0-3]):[0-5]\d$/u
 
@@ -48,14 +52,25 @@ function readGuestDemo(value: unknown): GuestDemo | undefined {
   return { guestId, expiresAt: row.expiresAt, group: row.group, date: row.date, lessons, tasks }
 }
 
-export function createGuestSession(client: Pick<SupabaseClient<Database>, 'auth' | 'rpc'>) {
+export function createGuestSession(
+  client: Pick<SupabaseClient<Database>, 'auth' | 'rpc'>,
+  captchaRequired = false,
+) {
   let inFlight: Promise<GuestResult> | undefined
 
-  async function load(): Promise<GuestResult> {
+  async function load(takeCaptcha?: TakeCaptcha): Promise<GuestResult> {
     try {
       const current = await client.auth.getSession()
       if (current.error) return { status: 'unavailable' }
-      const session = current.data.session ?? (await client.auth.signInAnonymously()).data.session
+      let session = current.data.session
+      if (!session) {
+        const captchaToken = takeCaptcha?.()?.captchaToken
+        if (captchaRequired && !captchaToken) return { status: 'captcha_required' }
+        const { data, error } = await client.auth.signInAnonymously(captchaToken ? { options: { captchaToken } } : undefined)
+        if (error?.code === 'captcha_failed') return { status: 'captcha_rejected' }
+        if (error) return { status: 'unavailable' }
+        session = data.session
+      }
       if (!session?.user.is_anonymous) return { status: 'unavailable' }
 
       const { data, error } = await client.rpc('initialize_guest_demo')
@@ -70,19 +85,19 @@ export function createGuestSession(client: Pick<SupabaseClient<Database>, 'auth'
     }
   }
 
-  async function loadWithLock(): Promise<GuestResult> {
+  async function loadWithLock(takeCaptcha?: TakeCaptcha): Promise<GuestResult> {
     try {
       const locks = globalThis.navigator?.locks
       return locks
-        ? await locks.request('poly-assistant:guest-initialization', load)
-        : await load()
+        ? await locks.request('poly-assistant:guest-initialization', () => load(takeCaptcha))
+        : await load(takeCaptcha)
     } catch {
       return { status: 'unavailable' }
     }
   }
 
-  return (): Promise<GuestResult> => {
-    inFlight ??= loadWithLock().finally(() => { inFlight = undefined })
+  return (takeCaptcha?: TakeCaptcha): Promise<GuestResult> => {
+    inFlight ??= loadWithLock(takeCaptcha).finally(() => { inFlight = undefined })
     return inFlight
   }
 }

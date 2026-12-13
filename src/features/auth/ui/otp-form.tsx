@@ -9,6 +9,7 @@ import {
   type FormEvent,
 } from 'react'
 import { Button } from '@/shared/ui/button'
+import { TurnstileChallenge, useTurnstile } from '@/shared/ui/turnstile'
 import { cn } from '@/shared/lib/utils'
 import type { OtpPurpose } from '../api/service'
 import {
@@ -38,6 +39,7 @@ export function OtpForm({
   const input = useRef<HTMLInputElement>(null)
   const heading = useRef<HTMLHeadingElement>(null)
   const operation = useRef(false)
+  const captcha = useTurnstile()
   const [digits, setDigits] = useState('')
   const [caret, setCaret] = useState(0)
   const [focused, setFocused] = useState(false)
@@ -96,6 +98,8 @@ export function OtpForm({
   async function resend() {
     const current = Date.now()
     if (operation.current || current < deadline) return
+    const verification = captcha.take()
+    if (!verification) return
     operation.current = true
     setPending('resend')
     setDeadline(current + otpResendDelay)
@@ -103,8 +107,8 @@ export function OtpForm({
     setError('')
     setNotice('')
     try {
-      if (purpose === 'signup') await auth.resendSignup(email)
-      else await auth.requestReset(email)
+      if (purpose === 'signup') await auth.resendSignup(email, verification.captchaToken)
+      else await auth.requestReset(email, verification.captchaToken)
       setDigits('')
       setCaret(0)
       setNotice(localT('codeNotice'))
@@ -113,6 +117,7 @@ export function OtpForm({
       setError(authMessage(problem, i18n.resolvedLanguage))
       setReaction('error')
     } finally {
+      captcha.reset()
       operation.current = false
       setPending(null)
     }
@@ -222,6 +227,7 @@ export function OtpForm({
           {purpose === 'signup' ? localT('verifyEmail') : localT('verifyCode')}
         </Button>
       </form>
+      {(!seconds || pending === 'resend') && <TurnstileChallenge challenge={captcha} />}
       <div className="flex flex-wrap items-center gap-x-2">
         <Button
           variant="ghost"
@@ -235,7 +241,7 @@ export function OtpForm({
           variant="ghost"
           className="px-2 text-accent-foreground"
           onClick={() => void resend()}
-          disabled={Boolean(seconds) || pending === 'verify'}
+          disabled={Boolean(seconds) || pending === 'verify' || !captcha.ready}
           loading={pending === 'resend'}
         >
           {seconds ? localT('codeCountdown', { count: seconds }) : localT('resendCode')}

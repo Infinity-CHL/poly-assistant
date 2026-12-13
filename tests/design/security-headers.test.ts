@@ -49,7 +49,9 @@ test('Vercel prebuilt preserves SPA security headers and the bootstrap hash', ()
   assert.deepEqual(directives['script-src'], [
     "'self'",
     "'sha256-" + hash + "'",
+    'https://challenges.cloudflare.com',
   ])
+  assert.deepEqual(directives['frame-src'], ['https://challenges.cloudflare.com'])
   assert.deepEqual(directives['connect-src'], [
     "'self'",
     'https://hstvofipasoatdcechdq.supabase.co',

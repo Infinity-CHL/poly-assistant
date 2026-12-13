@@ -43,15 +43,16 @@ export function createAuthService(client: SupabaseClient<Database>) {
     return value.trim()
   }
   return {
-    async signIn(email: string, password: string) {
+    async signIn(email: string, password: string, captchaToken?: string) {
       if (!password) throw new Error('Введите пароль.')
       const { error } = await auth.signInWithPassword({
         email: emailInput(email),
         password,
+        ...(captchaToken && { options: { captchaToken } }),
       })
       if (error) throw error
     },
-    async signUp(name: string, email: string, password: string) {
+    async signUp(name: string, email: string, password: string, captchaToken?: string) {
       const normalizedName = normalizeProfileName(name)
       if (!normalizedName || !validPassword(password))
         throw new Error('Проверьте поля регистрации.')
@@ -60,6 +61,7 @@ export function createAuthService(client: SupabaseClient<Database>) {
         password,
         options: {
           emailRedirectTo: callback(),
+          ...(captchaToken && { captchaToken }),
           data: { display_name: normalizedName },
         },
       })
@@ -71,16 +73,18 @@ export function createAuthService(client: SupabaseClient<Database>) {
       const { error } = await auth.signOut({ scope: 'local' })
       if (error) throw error
     },
-    async requestReset(email: string) {
+    async requestReset(email: string, captchaToken?: string) {
       const address = emailInput(email)
       return sendOtpOnce('recovery', address, async () => {
         const { error } = await auth.resetPasswordForEmail(address, {
           redirectTo: callback(),
+          ...(captchaToken && { captchaToken }),
         })
         if (
           error &&
           !isAddressSpecificResponse(error) &&
-          (error.status === 0 ||
+          (error.code === 'captcha_failed' ||
+            error.status === 0 ||
             error.status === 429 ||
             (error.status ?? 0) >= 500 ||
             error.name === 'AuthRetryableFetchError')
@@ -88,13 +92,13 @@ export function createAuthService(client: SupabaseClient<Database>) {
           throw error
       })
     },
-    async resendSignup(email: string) {
+    async resendSignup(email: string, captchaToken?: string) {
       const address = emailInput(email)
       return sendOtpOnce('signup', address, async () => {
         const { error } = await auth.resend({
           type: 'signup',
           email: address,
-          options: { emailRedirectTo: callback() },
+          options: { emailRedirectTo: callback(), ...(captchaToken && { captchaToken }) },
         })
         if (error && !isAddressSpecificResponse(error)) throw error
       })
