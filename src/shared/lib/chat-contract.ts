@@ -17,6 +17,8 @@ export type ChatErrorCode =
   | 'invalid_request'
   | 'rate_limited'
   | 'quota_exceeded'
+  | 'guest_quota_exceeded'
+  | 'guest_session_unavailable'
   | 'server_quota_exceeded'
   | 'model_quota_exceeded'
   | 'queue_full'

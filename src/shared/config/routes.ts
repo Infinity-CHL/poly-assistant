@@ -1,6 +1,7 @@
 export const routes = {
   home: '/',
   welcome: '/welcome',
+  demo: '/demo',
   international: '/international',
   internationalApp: '/more/international',
   login: '/login',

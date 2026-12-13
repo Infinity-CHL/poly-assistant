@@ -81,6 +81,12 @@ test('понимает разговорные задачи, динамическ
   assert.equal(taskCommand('Не добавляй задачу'), undefined)
   assert.equal(taskCommand('Добавь задачу мне не нужно делать лабу'), undefined)
   assert.equal(taskCommand('Добавь задачу отчёт без срока')?.needsDate, false)
+  const quoted = taskCommand('Добавь задачу «Лабораторная GE» без срока')
+  assert.equal(quoted?.patch.title, 'Лабораторная GE')
+  assert.equal(quoted?.needsDate, false)
+  const literal = taskCommand('Добавь задачу «Отчёт без срока»')
+  assert.equal(literal?.patch.title, 'Отчёт без срока')
+  assert.equal(literal?.needsDate, true)
   const subjects = ['Основы российской государственности', 'Теория вероятностей']
   assert.deepEqual(matchTaskSubjects('орг', subjects), [subjects[0]])
   assert.deepEqual(matchTaskSubjects('ORG', subjects), [subjects[0]])

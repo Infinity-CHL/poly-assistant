@@ -13,6 +13,7 @@ export default function SchedulePage() {
   const selectedDate = validCalendarDate(date) ? date : undefined
   return (
     <>
+      {user?.is_anonymous && <p className="mb-3 text-sm text-muted-foreground">{t('guestDemoSchedule')}</p>}
       {user && profile?.group_id ? (
         <ScheduleView
           key={user.id + ':' + profile.group_id}

@@ -182,6 +182,8 @@ export function useChat(ownerId: string, accessToken: string | undefined) {
             'unauthorized',
             'forbidden',
             'quota_exceeded',
+            'guest_quota_exceeded',
+            'guest_session_unavailable',
             'server_quota_exceeded',
             'model_quota_exceeded',
           ].includes(failure.code)) ||

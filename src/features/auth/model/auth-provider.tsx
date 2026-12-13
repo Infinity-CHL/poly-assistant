@@ -1,7 +1,8 @@
-import {dataApiError, isTemporaryQueryError} from '@/shared/api/query-errors'
+import {dataApiError, isAccessError, isTemporaryQueryError} from '@/shared/api/query-errors'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { getSupabaseClient } from '@/shared/api/supabase'
+import { getSupabaseClient, isGuestMode, retireGuestSession, setGuestMode } from '@/shared/api/supabase'
+import { routes } from '@/shared/config/routes'
 import { forgetHomeQuestion } from '@/shared/lib/home-question'
 import { stopBrowserPush } from '@/shared/lib/browser-push'
 import { createAuthService } from '../api/service'
@@ -16,6 +17,9 @@ function unavailable(): never {
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [client] = useState(getSupabaseClient)
+  const [guest] = useState(isGuestMode)
+  const [guestExpired, setGuestExpired] = useState(false)
+  const leavingGuest = useRef(false)
   const [state, setState] = useState<SessionState>({
     loaded: !client,
     session: null,
@@ -31,21 +35,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const id = session?.user.id ?? null
       if (accountChanged(currentId.current, id)) {
         cache.clear()
-        if (import.meta.env.VITE_WEB_PUSH_ENABLED === 'true')
+        if (!guest && import.meta.env.VITE_WEB_PUSH_ENABLED === 'true')
           void stopBrowserPush().catch(() => undefined)
       }
       if (currentId.current !== id) forgetHomeQuestion(id)
       currentId.current = id
       let restoringRecovery = event === 'PASSWORD_RECOVERY'
-      try {
-        if (event === 'PASSWORD_RECOVERY' && id)
-          localStorage.setItem(recoveryKey, id)
-        const recoveryAccount = localStorage.getItem(recoveryKey)
-        if (event === 'SIGNED_OUT' || (id && recoveryAccount !== id))
-          localStorage.removeItem(recoveryKey)
-        restoringRecovery ||= Boolean(id && recoveryAccount === id)
-      } catch {
-        // Storage may be unavailable. The current recovery event still works.
+      if (!guest) {
+        try {
+          if (event === 'PASSWORD_RECOVERY' && id)
+            localStorage.setItem(recoveryKey, id)
+          const recoveryAccount = localStorage.getItem(recoveryKey)
+          if (event === 'SIGNED_OUT' || (id && recoveryAccount !== id))
+            localStorage.removeItem(recoveryKey)
+          restoringRecovery ||= Boolean(id && recoveryAccount === id)
+        } catch {
+          // Storage may be unavailable. The current recovery event still works.
+        }
       }
       setState((previous) =>
         sessionEvent(
@@ -56,13 +62,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       )
     })
     return () => subscription.unsubscribe()
-  }, [client, cache])
+  }, [client, cache, guest])
 
   const user = state.session?.user ?? null
   const profile = useQuery({
     queryKey: ['profile', user?.id],
     enabled: Boolean(client && user && !state.recovery),
     staleTime: 60_000,
+    refetchInterval: guest ? 30_000 : false,
+    refetchOnWindowFocus: guest ? 'always' : true,
     queryFn: async ({ signal }) => {
       if (!client || !user) throw new Error('Сессия недоступна')
       const { data, error, status } = await client
@@ -76,6 +84,33 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return data
     },
   })
+  const guestExpiry = guest && user ? Date.parse(user.created_at) + 86_400_000 : undefined
+  useEffect(() => {
+    if (guestExpiry === undefined) return
+    const check = () => {
+      if (Date.now() >= guestExpiry) setGuestExpired(true)
+    }
+    const timer = setTimeout(check, Math.max(0, guestExpiry - Date.now()))
+    document.addEventListener('visibilitychange', check)
+    return () => {
+      clearTimeout(timer)
+      document.removeEventListener('visibilitychange', check)
+    }
+  }, [guestExpiry])
+  const guestEnding = guest && state.loaded && (
+    !user || guestExpired || isAccessError(profile.error)
+  )
+  useEffect(() => {
+    if (!guestEnding || leavingGuest.current || !isGuestMode()) return
+    leavingGuest.current = true
+    cache.clear()
+    forgetHomeQuestion(null)
+    void retireGuestSession().catch(() => undefined).finally(() => {
+      setGuestMode(false)
+      window.location.replace(routes.demo + '?ended=1')
+    })
+  }, [cache, guestEnding])
+
   const service = useMemo(
     () =>
       client
@@ -97,6 +132,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     <authContext.Provider
       value={{
         ...service,
+        guestEnding,
         user,
         session: state.session,
         recovery: state.recovery,

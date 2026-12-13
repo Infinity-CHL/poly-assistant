@@ -8,6 +8,7 @@ import type { common } from '@/shared/i18n/common'
 
 const commonTitles: Record<string, keyof typeof common.ru> = {
   [routes.home]: 'home', [routes.welcome]: 'welcomeTitle',
+  ...(import.meta.env.VITE_GUEST_DEMO_ENABLED === 'true' ? { [routes.demo]: 'guestTitle' as const } : {}),
   [routes.international]: 'support', [routes.internationalApp]: 'support',
   [routes.assistant]: 'assistantTitle', [routes.schedule]: 'schedule',
   [routes.tasks]: 'studyPlan', [routes.navigation]: 'campuses',

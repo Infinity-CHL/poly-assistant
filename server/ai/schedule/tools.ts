@@ -26,6 +26,7 @@ export interface StudentSchedule {
   groupId: string
   group: string
   subgroupId?: string
+  demo?: boolean
 }
 
 export interface ScheduleFacts {
@@ -300,7 +301,9 @@ export async function runScheduleTool(
   if (name === 'get_free_time') {
     items = freeItems
     text = !reliableWindows
-      ? (language === 'en' ? 'I can’t verify free time for this period. Check the official timetable.' : 'Не могу подтвердить свободное время на этот период. Проверь официальное расписание.')
+      ? student.demo
+        ? (language === 'en' ? 'There is not enough sample data to show free time.' : 'Недостаточно демонстрационных данных, чтобы показать свободное время.')
+        : (language === 'en' ? 'I can’t verify free time for this period. Check the official timetable.' : 'Не могу подтвердить свободное время на этот период. Проверь официальное расписание.')
       : items.length
         ? (language === 'en' ? "The saved schedule shows gaps or days without classes. See the card for times." : 'По сохранённому расписанию есть окна или дни без занятий. Смотри интервалы в карточке.')
         : (language === 'en' ? "There are no gaps between classes in the available part of the schedule." : 'В покрытой части расписания окон между занятиями не нашлось.')
@@ -378,7 +381,9 @@ export async function runScheduleTool(
         ? (language === 'en' ? "The exam schedule has not been imported for this period. Exam dates are unknown." : 'Расписание сессии на этот период не импортировано. Даты экзаменов неизвестны.')
         : (language === 'en' ? "The schedule has not been imported for this period. I can’t tell whether you have classes." : 'Расписание на этот период не импортировано. Нельзя сказать, есть ли занятия.')
       : staleCoverage
-        ? (language === 'en' ? 'I can’t verify whether there are classes during this period. Check the official schedule.' : 'Не могу подтвердить, есть ли занятия в этот период. Проверь официальное расписание.')
+        ? student.demo
+          ? (language === 'en' ? 'There is no sample schedule for this period.' : 'Для этого периода нет демонстрационного расписания.')
+          : (language === 'en' ? 'I can’t verify whether there are classes during this period. Check the official schedule.' : 'Не могу подтвердить, есть ли занятия в этот период. Проверь официальное расписание.')
       : name === 'get_next_lesson'
         ? (language === 'en' ? "The available part of the saved schedule has no upcoming class." : 'В покрытой части сохранённого расписания ближайшего занятия нет.')
         : name === 'get_exam_schedule'
@@ -396,6 +401,7 @@ export async function runScheduleTool(
       .sort()
       .at(-1)
   const stale = Boolean(saved && now.getTime() - Date.parse(saved) > maxAge)
+  const demoNotice = language === 'en' ? 'Sample schedule.' : 'Демонстрационное расписание.'
   const note = [
     missingDays.length
       ? sync
@@ -415,7 +421,7 @@ export async function runScheduleTool(
     .filter(Boolean)
     .join(' ')
   return {
-    text: note ? text + ' ' + note : text,
+    text: [student.demo && demoNotice, text, note].filter(Boolean).join(' '),
     ...(collectFacts
       ? {
           facts: {
@@ -437,12 +443,12 @@ export async function runScheduleTool(
       blocks: [
         {
           ...label,
-          title: label.title + ' · ' + student.group,
+          title: (student.demo ? demoNotice + ' ' : '') + label.title + ' · ' + student.group,
           items: items.slice(0, 16),
           href: scheduleHref(shownDate),
         },
       ],
-      sources: saved
+      sources: saved && !student.demo
         ? [
             {
               title: (language === 'en' ? "Official Moscow Polytech schedule" : 'Официальное расписание Московского Политеха'),
