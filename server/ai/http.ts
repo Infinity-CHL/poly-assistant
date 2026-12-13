@@ -336,11 +336,6 @@ export function createAssistantServer(
       if (!deps) throw new ChatError('missing_configuration')
       const role = guest ? 'guest' : assistantRole(owner, deps.ownerId, deps.access)
       if (!role) throw new ChatError('forbidden')
-      let guestRemaining: number | undefined
-      if (guest) {
-        if (!deps.store?.quota) throw new ChatError('missing_configuration')
-        guestRemaining = await deps.store.quota(owner, role)
-      }
       const recordTiming = deps.store?.recordApiTiming
       if (request.url === '/api/assistant/chat' && recordTiming) {
         response.once('finish', () => {
@@ -352,11 +347,10 @@ export function createAssistantServer(
 
       const input = await readBody(request)
       if (draining) throw new ChatError('provider_unavailable')
-      if (quota) {
+      if (quota || guest) {
         if (!deps.store?.quota) throw new ChatError('missing_configuration')
-        return json(response, 200, {
-          remaining: guestRemaining ?? await deps.store.quota(owner, role),
-        })
+        const remaining = await deps.store.quota(owner, role)
+        if (quota) return json(response, 200, { remaining })
       }
       if (stop) {
         if (
@@ -390,10 +384,12 @@ export function createAssistantServer(
         disconnect.signal,
         cancellation.signal,
       ])
+      let queued = false
       const release = await queue.acquire(
         { owner, attempt: turn.attemptId, cancel: cancellation },
         waitingSignal,
         () => {
+          queued = true
           openStream()
           emit({ type: 'queued' })
         },
@@ -402,6 +398,11 @@ export function createAssistantServer(
         waitingSignal.throwIfAborted()
         const deadline = AbortSignal.timeout(90_000)
         const signal = AbortSignal.any([waitingSignal, deadline])
+        if (guest && queued) {
+          if (!deps.store.quota) throw new ChatError('missing_configuration')
+          await deps.store.quota(owner, role)
+          waitingSignal.throwIfAborted()
+        }
         const saved = await deps.store.begin(owner, turn, role)
         if (!response.destroyed) {
           openStream()

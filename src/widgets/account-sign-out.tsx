@@ -1,7 +1,7 @@
 import { useState, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useAuth } from '@/features/auth'
-import { setGuestMode } from '@/shared/api/supabase'
+import { retireGuestSession, setGuestMode } from '@/shared/api/supabase'
 import { routes } from '@/shared/config/routes'
 import { Button } from '@/shared/ui/button'
 import { Icon } from '@/shared/ui/icon'
@@ -23,12 +23,13 @@ export function AccountSignOut({ registration = false }: { registration?: boolea
     setError('')
     setPending(true)
     try {
-      await auth.signOut()
       if (guest) {
         setGuestMode(false)
+        await retireGuestSession().catch(() => undefined)
         window.location.replace(registration ? routes.register : routes.welcome)
         return
       }
+      await auth.signOut()
       setConfirming(false)
     } catch {
       setError('failed')

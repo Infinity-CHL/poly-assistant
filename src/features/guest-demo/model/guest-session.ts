@@ -14,7 +14,7 @@ export type GuestDemo = {
   tasks: (BilingualTitle & { dueOn: string })[]
 }
 
-export type GuestResult = { status: 'expired' } | { status: 'unavailable' } | { status: 'ready'; demo: GuestDemo }
+export type GuestResult = { status: 'expired' } | { status: 'unavailable' } | { status: 'disabled' } | { status: 'ready'; demo: GuestDemo }
 
 const clock = /^(?:[01]\d|2[0-3]):[0-5]\d$/u
 
@@ -60,6 +60,7 @@ export function createGuestSession(client: Pick<SupabaseClient<Database>, 'auth'
 
       const { data, error } = await client.rpc('initialize_guest_demo')
       if (error?.message === 'guest_expired') return { status: 'expired' }
+      if (error?.message === 'guest_disabled') return { status: 'disabled' }
       const demo = !error && readGuestDemo(data)
       return demo && demo.guestId === session.user.id
         ? { status: 'ready', demo }

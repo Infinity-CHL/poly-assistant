@@ -40,3 +40,36 @@ test('guest enters the shared workspace, resumes after reload and can leave for 
   await page.getByRole('dialog').getByRole('button', { name: 'Зарегистрироваться' }).click()
   await expect(page).toHaveURL(new URL('/register', origin).href)
 })
+
+test('guest expiry clears local auth, keeps the end screen on reload and starts a distinct demo', async ({ page }) => {
+  const origin = new URL(guestOrigin!)
+  expect(['localhost', '127.0.0.1']).toContain(origin.hostname)
+  await page.addInitScript(() => localStorage.setItem('poly-assistant:language', 'ru'))
+  function guestId() {
+    return page.evaluate(() => {
+      const key = Object.keys(localStorage).find((item) => item.startsWith('poly-assistant:guest:http'))
+      return key ? JSON.parse(localStorage.getItem(key)!).user?.id : null
+    })
+  }
+  await page.goto(new URL('/demo', origin).href)
+  await expect(page).toHaveURL(origin.href)
+  await expect(page.getByRole('navigation').filter({ hasText: 'Главная' }).first()).toBeVisible()
+  const expiredOwner = await guestId()
+  expect(expiredOwner).toBeTruthy()
+
+  await page.clock.setFixedTime(new Date(Date.now() + 25 * 60 * 60_000))
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+  await expect(page).toHaveURL(new URL('/demo?ended=1', origin).href)
+  await expect(page.getByRole('alert')).toHaveText('Гостевой доступ завершён.')
+  expect(await guestId()).toBeNull()
+
+  await page.clock.setFixedTime(new Date())
+  await page.reload()
+  await expect(page.getByRole('link', { name: 'Зарегистрироваться' })).toHaveAttribute('href', '/register')
+  expect(await guestId()).toBeNull()
+  await page.getByRole('link', { name: 'Начать новую демосессию' }).click()
+  await expect(page).toHaveURL(origin.href)
+  const newOwner = await guestId()
+  expect(newOwner).toBeTruthy()
+  expect(newOwner).not.toBe(expiredOwner)
+})

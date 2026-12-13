@@ -359,6 +359,8 @@ test('guest assistant checks lifetime availability and keeps the normal owner ga
   active = false
   assert.equal((await readQuota(guestToken)).status, 403)
   assert.equal((await post({ attemptId }, guestToken, '/stop')).status, 403)
+  assert.equal((await post(input, guestToken)).status, 403)
+  assert.equal(generated, 1)
 })
 
 test('HTTP передаёт фрагменты до конца генерации, блокирует параллельный запрос и сохраняет остановку', async (t) => {

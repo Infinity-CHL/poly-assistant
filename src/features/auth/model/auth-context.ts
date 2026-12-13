@@ -13,6 +13,7 @@ export interface AuthContext extends ReturnType<typeof createAuthService> {
   isAuthenticated: boolean
   isProfileLoading: boolean
   profileError: boolean
+  guestEnding?: boolean
   recovery: boolean
   configured: boolean
   refreshProfile: () => Promise<{ isError: boolean }>

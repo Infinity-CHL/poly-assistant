@@ -27,6 +27,7 @@
   },
   "deferred": [
     "20261213124214_guest_sessions.sql",
-    "20261213125443_guest_full_experience.sql"
+    "20261213125443_guest_full_experience.sql",
+    "20261213131529_guest_session_cleanup.sql"
   ]
 }

@@ -147,6 +147,8 @@ test('full guest workspace seals private routes and charges only new assistant g
       create function auth.uid() returns uuid language sql stable as $$
         select (nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'sub')::uuid
       $$;
+      create table auth.sessions(id uuid primary key, user_id uuid not null references auth.users on delete cascade);
+      create table auth.refresh_tokens(token text primary key, session_id uuid not null references auth.sessions on delete cascade);
       grant usage on schema auth to anon, authenticated;
     `)
     await initializeStorage(db)
@@ -269,6 +271,71 @@ test('full guest workspace seals private routes and charges only new assistant g
     await db.exec('reset role; set role service_role')
     await assert.rejects(quota(first), /guest_session_unavailable/)
     assert.equal(await quota(second), 20)
+
+    await db.exec('reset role; update app_private.guest_demo_settings set enabled = false')
+    await signAs(second, true)
+    await assert.rejects(boundary('/tasks', 'GET'), /guest_expired/)
+    await assert.rejects(db.exec('select public.initialize_guest_demo()'), /guest_disabled/)
+    await db.exec('reset role; set role service_role')
+    await assert.rejects(quota(second), /guest_session_unavailable/)
+    await db.exec('reset role; update app_private.guest_demo_settings set enabled = true')
+    await signAs(second, true)
+    await boundary('/tasks', 'GET')
+
+    await db.exec('reset role')
+    await db.query("update auth.users set created_at=now()-interval '25 hours' where id in ($1,$2)", [first, student])
+    const orphan = randomUUID()
+    await db.query("insert into auth.users(id,is_anonymous,created_at) values ($1,true,now()-interval '26 hours')", [orphan])
+    const authSession = randomUUID()
+    await db.query('insert into auth.sessions values ($1,$2)', [authSession, first])
+    await db.query("insert into auth.refresh_tokens values ('fixture', $1)", [authSession])
+    await db.query(`insert into app_private.assistant_model_usage
+      (owner_id,attempt_id,day,provider,model,reserved_tokens,actual_tokens)
+      values ($1,$2,(now() at time zone 'Europe/Moscow')::date,'gigachat','pro',20,18)`, [first, attempt])
+    await db.query("update app_private.guest_demos set expires_at=now()+interval '1 hour' where owner_id=$1", [first])
+    await signAs(first, true, randomUUID())
+    await assert.rejects(boundary('/tasks', 'GET'), /guest_expired/)
+    await db.exec('reset role; set role service_role')
+    await assert.rejects(quota(first), /guest_session_unavailable/)
+    await assert.rejects(db.exec('select app_private.cleanup_expired_guests(1)'), { code: '42501' })
+    await db.exec('reset role')
+
+    const clean = async (size = 1) => (await db.query<{ removed: number }>(
+      'select app_private.cleanup_expired_guests($1) as removed', [size],
+    )).rows[0]?.removed
+    assert.equal(await clean(), 0)
+    await assert.rejects(clean(201), /invalid_cleanup_batch/)
+    await db.exec('update app_private.guest_demo_settings set cleanup_enabled = true')
+    await db.query(`update app_private.assistant_provider_slot
+      set owner_id=$1,attempt_id=$2,valid_until=now()+interval '1 minute'`, [first, attempt])
+    assert.equal(await clean(), 1)
+    assert.equal((await db.query('select id from auth.users where id=$1', [orphan])).rows.length, 0)
+    assert.equal(await clean(), 0)
+    await db.exec("update app_private.assistant_provider_slot set valid_until=now()-interval '1 minute'")
+    assert.deepEqual(await Promise.all([clean(), clean()]), [1, 0])
+    assert.equal(await clean(), 0)
+
+    assert.deepEqual((await db.query('select id from auth.users order by id')).rows, [{ id: second }, { id: student }])
+    const personal = await db.query(`select
+      (select count(*)::int from public.profiles where id=$1) as profiles,
+      (select count(*)::int from public.tasks where owner_id=$1) as tasks,
+      (select count(*)::int from public.chats where owner_id=$1) as chats,
+      (select count(*)::int from public.chat_messages where chat_id=$2) as messages,
+      (select count(*)::int from auth.sessions where user_id=$1) as sessions,
+      (select count(*)::int from auth.refresh_tokens) as tokens,
+      (select count(*)::int from app_private.guest_demos where owner_id=$1) as snapshots,
+      (select count(*)::int from app_private.assistant_model_usage where owner_id=$1) as personal_usage`,
+    [first, chat])
+    assert.deepEqual(personal.rows, [{ profiles: 0, tasks: 0, chats: 0, messages: 0, sessions: 0, tokens: 0, snapshots: 0, personal_usage: 0 }])
+    assert.deepEqual((await db.query('select tokens::int from app_private.guest_model_usage_rollup')).rows, [{ tokens: 18 }])
+    assert.equal((await db.query('select attempts from app_private.assistant_daily_budget')).rows.length, 1)
+    const secondAttempt = randomUUID()
+    await begin(second, randomUUID(), randomUUID(), secondAttempt)
+    await assert.rejects(db.query(
+      "select public.begin_assistant_model($1,$2,'gigachat','pro',3,20)", [second, secondAttempt],
+    ), /model_quota_exceeded/)
+    await signAs(second, true)
+    assert.equal((await db.query('select id from public.schedule_calendar')).rows.length, 24)
   } finally {
     await db.close()
   }
