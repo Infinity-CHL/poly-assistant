@@ -17,7 +17,12 @@
       "continue": true
     },
     {
-      "src": "/sw\\.js",
+      "src": "/(?:sw|poly-sw-auth-navigation)\\.js",
+      "headers": { "Cache-Control": "no-cache" },
+      "continue": true
+    },
+    {
+      "src": "/(?:index\\.html|welcome|login|register|forgot-password|reset-password|demo)?/?",
       "headers": { "Cache-Control": "no-cache" },
       "continue": true
     },

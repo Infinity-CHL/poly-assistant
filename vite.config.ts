@@ -9,6 +9,8 @@ import { assistantApiOrigin } from './src/shared/config/assistant-api'
 import { brand } from './src/shared/config/brand'
 import { themeBootstrap, themeColors } from './src/shared/theme/preferences'
 
+const authNavigation = /^\/(?:welcome|login|register|forgot-password|reset-password|demo)?\/?(?:\?.*)?$/
+
 export default defineConfig(({ command, mode }) => {
   const apiOrigin = assistantApiOrigin(
     process.env.VITE_ASSISTANT_API_URL ?? loadEnv(mode, process.cwd(), 'VITE_ASSISTANT_API_URL')
@@ -34,6 +36,10 @@ export default defineConfig(({ command, mode }) => {
   const port = Number(rawPort)
   if (!Number.isInteger(port) || port < 1 || port > 65535)
     throw new Error('Некорректный ASSISTANT_PORT.')
+  const publicEnv = loadEnv(mode, process.cwd(), 'VITE_')
+  if (command === 'build' && process.env.VERCEL_ENV === 'production' &&
+    !/^0x[\w-]+$/.test((process.env.VITE_TURNSTILE_SITE_KEY ?? publicEnv.VITE_TURNSTILE_SITE_KEY ?? '').trim()))
+    throw new Error('Production requires a non-test Turnstile site key')
   return {
     server: {
       fs: {
@@ -112,13 +118,22 @@ export default defineConfig(({ command, mode }) => {
           ],
           navigateFallback: 'index.html',
           navigateFallbackDenylist: [
+            authNavigation,
             /^\/(?:api|auth|rest|storage|functions|assets|icons)(?:\/|$)/,
             /\/[^/]+\.[^/]+$/,
           ],
-          runtimeCaching: [],
-          ...(process.env.VITE_WEB_PUSH_ENABLED === 'true' || loadEnv(mode, process.cwd(), 'VITE_WEB_PUSH_ENABLED').VITE_WEB_PUSH_ENABLED === 'true'
-            ? { importScripts: ['/poly-push.js'] }
-            : {}),
+          runtimeCaching: [{
+            urlPattern: ({ request, sameOrigin, url }) => request.mode === 'navigate' &&
+              sameOrigin && /^\/(?:welcome|login|register|forgot-password|reset-password|demo)?\/?$/.test(url.pathname),
+            handler: 'NetworkOnly',
+            options: { precacheFallback: { fallbackURL: 'index.html' } },
+          }],
+          importScripts: [
+            '/poly-sw-auth-navigation.js',
+            ...(process.env.VITE_WEB_PUSH_ENABLED === 'true' || publicEnv.VITE_WEB_PUSH_ENABLED === 'true'
+              ? ['/poly-push.js']
+              : []),
+          ],
         },
       }),
     ],

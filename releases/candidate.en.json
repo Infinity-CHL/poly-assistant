@@ -9,7 +9,8 @@
       "Guest access lasts 24 hours and includes up to 20 assistant requests. Task actions in chat require confirmation."
     ],
     "fixes": [
-      "Guest tasks and conversations are isolated. Existing student sessions are preserved. Cloudflare Turnstile protects sign-in."
+      "Guest tasks and conversations are isolated. Existing student sessions are preserved.",
+      "Fixed sign-in page updates in the PWA and improved how the Cloudflare Turnstile check fits narrow and wide screens."
     ]
   }
 }

@@ -11,6 +11,7 @@ type Qa = {
     pioneerDisplayed: boolean
     profiles: number
     photos: string[]
+    captchaPasswordChecks: boolean[]
     tables: Record<string, Record<string, unknown>[]>
   }>
   signIn: (account?: Account) => Promise<void>

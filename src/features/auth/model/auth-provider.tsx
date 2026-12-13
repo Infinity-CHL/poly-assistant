@@ -5,6 +5,7 @@ import { getSupabaseClient, isGuestMode, retireGuestSession, setGuestMode } from
 import { routes } from '@/shared/config/routes'
 import { forgetHomeQuestion } from '@/shared/lib/home-question'
 import { stopBrowserPush } from '@/shared/lib/browser-push'
+import { turnstileSiteKey } from '@/shared/ui/turnstile'
 import { createAuthService } from '../api/service'
 import { authContext } from './auth-context'
 import { accountChanged, sessionEvent, type SessionState } from './auth-rules'
@@ -114,7 +115,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const service = useMemo(
     () =>
       client
-        ? createAuthService(client)
+        ? createAuthService(client, Boolean(turnstileSiteKey))
         : {
             signIn: unavailable,
             signUp: unavailable,

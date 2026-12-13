@@ -28,6 +28,7 @@ function newScenario() {
     decisions: 0,
     sw: 0,
     secondBuild: false,
+    captchaPasswordChecks: [] as boolean[],
     holdWorker: false,
     buildChecks: 0,
     pioneer: null as { serial: number; awarded_at: string; displayed: boolean } | null,
@@ -197,6 +198,17 @@ async function auth(
             400,
           )
       } else if (grant === 'password' && email && input.password) {
+        if (process.env.QA_CAPTCHA_UPGRADE === 'true') {
+          const meta = input.gotrue_meta_security as { captcha_token?: unknown } | undefined
+          const verified = meta?.captcha_token === 'fresh-repaired-token'
+          mock.captchaPasswordChecks.push(verified)
+          if (!verified) {
+            send(response, { code: 'captcha_failed', message: 'no captcha_token found' }, 400, {
+              'x-supabase-api-version': '2024-01-01',
+            })
+            return
+          }
+        }
         send(response, sessionFor(email))
       } else
         send(
@@ -622,6 +634,10 @@ export async function handleMock(
         if (profile) profile.display_name = patch.legacyName
       }
       if (patch.pioneer === true) mock.pioneer = { serial: 1, awarded_at: new Date().toISOString(), displayed: false }
+      if (process.env.QA_CAPTCHA_UPGRADE === 'true' && patch.captchaUpgrade === true) {
+        mock.secondBuild = true
+        mock.sw++
+      }
       if (patch.release === true) {
         mock.release = true
         mock.tables.app_releases?.push(mockRelease)
@@ -693,6 +709,7 @@ export async function handleMock(
       pioneerDisplayed: mock.pioneer?.displayed ?? false,
       profiles: mock.profiles,
       photos: [...mock.photos.keys()],
+      captchaPasswordChecks: mock.captchaPasswordChecks,
     })
   } else if (path === '/release-build.json') {
     if (mock.release && mock.holdWorker && ++mock.buildChecks === 2) mock.secondBuild = true

@@ -16,6 +16,20 @@ import {
 } from '../../src/features/auth/model/auth-rules.ts'
 import { createAuthService } from '../../src/features/auth/api/service.ts'
 
+test('CAPTCHA-protected Auth rejects missing tokens before calling the SDK', async () => {
+  const unexpected = () => assert.fail('The Auth SDK must not be called without CAPTCHA')
+  const client = {
+    auth: { signInWithPassword: unexpected, signUp: unexpected, resetPasswordForEmail: unexpected, resend: unexpected },
+  } as unknown as SupabaseClient<Database>
+  const auth = createAuthService(client, true)
+  const email = 'student@example.invalid'
+  const error = { code: 'captcha_failed' }
+  await assert.rejects(auth.signIn(email, 'password'), error)
+  await assert.rejects(auth.signUp('Александр Соколов', email, 'password', ' '), error)
+  await assert.rejects(auth.requestReset(email), error)
+  await assert.rejects(auth.resendSignup(email), error)
+})
+
 test('credentials and return routes are validated', () => {
   assert.equal(validEmail('student@example.invalid'), true)
   assert.equal(validEmail('missing@'), false)
