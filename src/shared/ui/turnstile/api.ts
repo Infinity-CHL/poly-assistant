@@ -8,7 +8,7 @@ export interface TurnstileApi {
     sitekey: string
     theme: 'light' | 'dark'
     language: 'ru' | 'en'
-    size: 'compact'
+    size: 'compact' | 'flexible'
     appearance: 'interaction-only'
     retry: 'never'
     'response-field': false

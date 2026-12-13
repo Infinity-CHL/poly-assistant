@@ -1,26 +1,9 @@
 import type { Page } from '@playwright/test'
 import { test, expect } from './fixtures'
 import { emailFor, otp, password } from './data'
-
-test.skip(process.env.QA_TURNSTILE !== 'true', 'Requires the Turnstile fixture build')
+import { widget } from './turnstile-fixture'
 
 const provider = /^https:\/\/challenges\.cloudflare\.com\/turnstile\/v0\/api\.js\?render=explicit&onload=polyTurnstileOnLoad\d+$/
-const widget = `
-  window.turnstile = {
-    render: (host, opts) => {
-      const current = document.createElement('span');
-      current.dataset.captchaWidget = opts.theme + ':' + opts.language;
-      current.dataset.testSitekey = opts.sitekey;
-      current.dataset.captchaAppearance = opts.appearance;
-      host.append(current);
-      window.fixtureCaptcha = opts;
-      window.fixtureCaptchaCount = (window.fixtureCaptchaCount || 0) + 1;
-      return 'widget-' + window.fixtureCaptchaCount;
-    },
-    remove: () => document.querySelector('[data-captcha-widget]')?.remove(),
-  };
-  window[new URL(document.currentScript.src).searchParams.get('onload')]?.();
-`
 
 async function fixture(page: Page, failFirst = false) {
   let loads = 0
@@ -43,7 +26,59 @@ function wireToken(postData: unknown) {
   return (postData as { gotrue_meta_security?: { captcha_token?: string } }).gotrue_meta_security?.captcha_token
 }
 
+test('a same-version legacy worker upgrades without clearing storage or reloading the open tab', async ({ qa, page }) => {
+  test.skip(process.env.QA_CAPTCHA_UPGRADE !== 'true', 'Requires the legacy and repaired fixture builds')
+  await page.goto('/login')
+  await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined))
+  // The initial worker does not claim an already open uncontrolled tab.
+  await page.reload()
+  await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true)
+  await page.getByLabel('Email', { exact: true }).fill(emailFor('first'))
+  await page.getByLabel('Пароль', { exact: true }).fill(password)
+  await page.getByRole('button', { name: 'Войти', exact: true }).click()
+  await expect(page.getByRole('alert')).toContainText('Проверка отклонена')
+  expect((await qa.state()).captchaPasswordChecks).toEqual([false])
+  let navigations = 0
+  page.on('framenavigated', (frame) => { if (frame === page.mainFrame()) navigations++ })
+  await qa.state({ captchaUpgrade: true })
+  expect(await page.evaluate(async () => {
+    const registration = (await navigator.serviceWorker.getRegistration())!
+    const previous = registration.active
+    await registration.update()
+    if (registration.active !== previous) return true
+    const next = registration.installing || registration.waiting
+    if (!next) return false
+    return new Promise<boolean>((resolve) => {
+      const check = () => {
+        if (next.state === 'activated') resolve(true)
+        if (next.state === 'redundant') resolve(false)
+      }
+      next.addEventListener('statechange', check)
+      check()
+    })
+  })).toBe(true)
+  expect(navigations).toBe(0)
+  await page.reload()
+  expect(navigations).toBe(1)
+  const submit = page.getByRole('button', { name: 'Войти', exact: true })
+  await expect(submit).toBeDisabled()
+  await page.getByLabel('Email', { exact: true }).fill(emailFor('first'))
+  await page.getByLabel('Пароль', { exact: true }).fill(password)
+  await submit.evaluate((button) => (button as HTMLButtonElement).form!.requestSubmit())
+  expect((await qa.state()).captchaPasswordChecks).toEqual([false])
+  await challenge(page, 'callback', 'fresh-repaired-token')
+  await submit.click()
+  await expect(page.getByRole('navigation').filter({ hasText: 'Главная' }).first()).toBeVisible()
+  expect((await qa.state()).captchaPasswordChecks).toEqual([false, true])
+  await page.reload()
+  await expect(page.getByRole('navigation').filter({ hasText: 'Главная' }).first()).toBeVisible()
+  expect((await qa.state()).captchaPasswordChecks).toEqual([false, true])
+})
+
+const protectedBuild = process.env.QA_TURNSTILE === 'true' && process.env.QA_CAPTCHA_UPGRADE !== 'true'
+
 test('Turnstile blocks login on script failure and expiry, rotates tokens and prevents duplicate submit', async ({ qa, page }) => {
+  test.skip(!protectedBuild, 'Requires the regular Turnstile fixture build')
   await qa.state()
   await page.setViewportSize({ width: 320, height: 800 })
   await page.addInitScript(() => localStorage.setItem('poly-assistant:theme', 'dark'))
@@ -64,6 +99,7 @@ test('Turnstile blocks login on script failure and expiry, rotates tokens and pr
   await expect(active).toHaveAttribute('data-captcha-widget', 'dark:ru')
   await expect(active).toHaveAttribute('data-test-sitekey', '1x00000000000000000000AA')
   await expect(active).toHaveAttribute('data-captcha-appearance', 'interaction-only')
+  await expect(active).toHaveAttribute('data-captcha-size', 'compact')
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
   await page.getByLabel('Email', { exact: true }).fill(emailFor('first'))
   await page.getByLabel('Пароль', { exact: true }).fill(password)
@@ -97,6 +133,7 @@ test('Turnstile blocks login on script failure and expiry, rotates tokens and pr
 })
 
 test('Turnstile sends a fresh token for signup and resend but preserves OTP verification', async ({ qa, page }) => {
+  test.skip(!protectedBuild, 'Requires the regular Turnstile fixture build')
   await qa.state()
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.addInitScript(() => localStorage.setItem('poly-assistant:theme', 'light'))
@@ -132,7 +169,9 @@ test('Turnstile sends a fresh token for signup and resend but preserves OTP veri
 })
 
 test('Turnstile rejection in password recovery stays on the form and requires another token', async ({ qa, page }) => {
+  test.skip(!protectedBuild, 'Requires the regular Turnstile fixture build')
   await qa.state()
+  await page.setViewportSize({ width: 1440, height: 900 })
   await fixture(page)
   const requests: (string | undefined)[] = []
   await page.route('**/auth/v1/recover*', async (route) => {
@@ -144,7 +183,15 @@ test('Turnstile rejection in password recovery stays on the form and requires an
   await page.goto('/forgot-password')
   await page.getByLabel('Email', { exact: true }).fill(emailFor('first'))
   const send = page.getByRole('button', { name: 'Отправить код', exact: true })
+  const active = page.locator('[data-captcha-widget]')
+  await expect(active).toHaveAttribute('data-captcha-size', 'flexible')
+  const emailBox = (await page.getByLabel('Email', { exact: true }).boundingBox())!
+  const captchaBox = (await active.boundingBox())!
+  expect(captchaBox.x).toBe(emailBox.x)
+  expect(captchaBox.width).toBe(emailBox.width)
+  const initialSubmitY = (await send.boundingBox())!.y
   await challenge(page, 'callback', 'rejected-token')
+  expect((await send.boundingBox())!.y).toBe(initialSubmitY)
   await send.click()
   await expect(page.getByRole('alert')).toContainText('Проверка отклонена')
   await expect(send).toBeDisabled()
@@ -155,6 +202,7 @@ test('Turnstile rejection in password recovery stays on the form and requires an
 })
 
 test('Turnstile distinguishes slow loading, an unavailable challenge and interactive timeout', async ({ qa, page }) => {
+  test.skip(!protectedBuild, 'Requires the regular Turnstile fixture build')
   await qa.state()
   await page.clock.install()
   const diagnostics: string[] = []
@@ -183,7 +231,7 @@ test('Turnstile distinguishes slow loading, an unavailable challenge and interac
   await page.getByRole('button', { name: 'Повторить проверку' }).click()
   await challenge(page, 'before-interactive-callback')
   await page.clock.fastForward(45_100)
-  await expect(page.getByText('Загружаем проверку безопасности…')).toBeVisible()
+  await expect(page.getByText('Загружаем проверку безопасности…')).toBeHidden()
   await challenge(page, 'timeout-callback')
   await expect(page.getByRole('alert')).toContainText('Проверка заняла слишком много времени')
 
@@ -200,6 +248,7 @@ test('Turnstile distinguishes slow loading, an unavailable challenge and interac
 })
 
 test('A restored student session leaves login without loading Turnstile', async ({ qa, page }) => {
+  test.skip(!protectedBuild, 'Requires the regular Turnstile fixture build')
   await qa.useSession()
   let requests = 0
   await page.route(provider, (route) => { requests++; return route.abort() })

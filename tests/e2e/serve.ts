@@ -3,15 +3,18 @@ import { createServer } from 'node:http'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve, sep } from 'node:path'
+import { generateSW } from 'workbox-build'
 import { origin } from './config.ts'
 import { nextVersion } from './data.ts'
 import { useSecondBuild, workerRevision, handleMock } from './mock-service.ts'
+import { widget } from './turnstile-fixture.ts'
 
 const directory = await mkdtemp(join(tmpdir(), 'poly-e2e-'))
 const allowedEnv =
   /^(path|systemroot|windir|comspec|pathext|home|userprofile|temp|tmp|tmpdir|localappdata|appdata|number_of_processors)$/i
-const secondBuild = process.env.QA_TWO_BUILDS === 'true' ? join(directory, 'release-b') : undefined
-function build(output: string, version?: string) {
+const captchaUpgrade = process.env.QA_CAPTCHA_UPGRADE === 'true'
+const secondBuild = captchaUpgrade || process.env.QA_TWO_BUILDS === 'true' ? join(directory, 'release-b') : undefined
+function build(output: string, version?: string, captcha = process.env.QA_TURNSTILE === 'true') {
   const built = spawnSync(
     process.execPath,
     [
@@ -31,9 +34,10 @@ function build(output: string, version?: string) {
           Object.entries(process.env).filter(([key]) => allowedEnv.test(key)),
         ),
         QA_BUILD_VERSION: version,
+        QA_CAPTCHA_UPGRADE: captchaUpgrade ? 'true' : '',
         ASSISTANT_PORT: '8787',
         VITE_SUPABASE_URL: origin,
-        VITE_TURNSTILE_SITE_KEY: process.env.QA_TURNSTILE === 'true'
+        VITE_TURNSTILE_SITE_KEY: captcha
           ? '1x00000000000000000000AA'
           : '',
         VITE_ASSISTANT_API_URL: '',
@@ -59,8 +63,22 @@ function build(output: string, version?: string) {
   if (built.status !== 0) throw new Error('E2E build failed')
 }
 try {
-  build(directory)
-  if (secondBuild) build(secondBuild, nextVersion)
+  build(directory, undefined, !captchaUpgrade && process.env.QA_TURNSTILE === 'true')
+  if (captchaUpgrade) {
+    // The deployed legacy worker precaches the old app and handles /login
+    // with an unconditional cached shell, and knows no upgrade protocol.
+    await generateSW({
+      globDirectory: directory,
+      swDest: join(directory, 'sw.js'),
+      globPatterns: ['index.html', 'assets/**/*.{js,css,woff2,svg}', 'icons/*.{png,svg}'],
+      navigateFallback: 'index.html',
+      navigateFallbackDenylist: [
+        /^\/(?:api|auth|rest|storage|functions|assets|icons)(?:\/|$)/,
+        /\/[^/]+\.[^/]+$/,
+      ],
+    })
+  }
+  if (secondBuild) build(secondBuild, captchaUpgrade ? undefined : nextVersion, captchaUpgrade || process.env.QA_TURNSTILE === 'true')
 
   const mime: Record<string, string> = {
     html: 'text/html; charset=utf-8',
@@ -76,6 +94,13 @@ try {
   const server = createServer((request, response) => {
     void (async () => {
       const url = new URL(request.url ?? '/', origin)
+      if (captchaUpgrade && url.pathname === '/__qa/turnstile.js' && request.method === 'GET') {
+        response.writeHead(200, {
+          'Content-Type': 'text/javascript; charset=utf-8',
+          'Cache-Control': 'no-store',
+        }).end(widget)
+        return
+      }
       if (await handleMock(request, response, url)) return
       if (request.method !== 'GET' && request.method !== 'HEAD') {
         response.writeHead(405).end()

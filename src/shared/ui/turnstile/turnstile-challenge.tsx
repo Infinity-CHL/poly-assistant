@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLanguage } from '@/shared/i18n'
 import { useTheme } from '@/shared/theme/theme-context'
@@ -19,16 +19,29 @@ export function TurnstileChallenge({ challenge }: { challenge: ReturnType<typeof
   const { resolved } = useTheme()
   const host = useRef<HTMLDivElement>(null)
   const { siteKey, status, generation, report, reset } = challenge
+  const [size, setSize] = useState<'compact' | 'flexible' | null>(null)
+  const [interactive, setInteractive] = useState(false)
 
   useLayoutEffect(() => {
     const element = host.current
     if (!siteKey || !element) return
+    const measure = () => setSize(element.clientWidth >= 300 ? 'flexible' : 'compact')
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [siteKey])
+
+  useLayoutEffect(() => {
+    const element = host.current
+    if (!siteKey || !element || !size) return
     let active = true
     let failed = false
     let completed = false
     let api: TurnstileApi | undefined
     let widget: string | undefined
     let quietTimeout: number | undefined
+    setInteractive(false)
     report(generation, 'loading')
 
     function fail(status: keyof typeof failureMessages) {
@@ -49,14 +62,18 @@ export function TurnstileChallenge({ challenge }: { challenge: ReturnType<typeof
         sitekey: siteKey,
         language,
         theme: resolved,
-        size: 'compact',
+        size,
         appearance: 'interaction-only',
         retry: 'never',
         'response-field': false,
         'refresh-expired': 'never',
         'refresh-timeout': 'never',
         // Let Cloudflare time an interactive challenge once the iframe is shown.
-        'before-interactive-callback': () => window.clearTimeout(quietTimeout),
+        'before-interactive-callback': () => {
+          if (!active || failed) return
+          window.clearTimeout(quietTimeout)
+          setInteractive(true)
+        },
         callback: (token) => {
           if (!active || failed || completed) return
           if (typeof token !== 'string' || !token || token.length > 2048) {
@@ -86,15 +103,15 @@ export function TurnstileChallenge({ challenge }: { challenge: ReturnType<typeof
       window.clearTimeout(quietTimeout)
       if (widget !== undefined) api?.remove(widget)
     }
-  }, [siteKey, generation, report, resolved, language])
+  }, [siteKey, generation, report, resolved, language, size])
 
   if (!siteKey) return null
   return (
-    <div className="min-w-0 space-y-2">
-      <div ref={host} />
-      {status === 'loading' && <p role="status" className="text-sm text-muted-foreground">{t('captchaLoading')}</p>}
+    <div className={`grid min-w-0 items-start ${size === 'flexible' ? 'min-h-[65px]' : 'min-h-[140px]'}`}>
+      <div ref={host} className="col-start-1 row-start-1 min-w-0" />
+      {status === 'loading' && !interactive && <p role="status" className="col-start-1 row-start-1 text-sm text-muted-foreground">{t('captchaLoading')}</p>}
       {status in failureMessages && (
-        <div className="space-y-2">
+        <div className="col-start-1 row-start-2 space-y-2">
           <p role="alert" className="text-sm text-destructive">
             {t(failureMessages[status as keyof typeof failureMessages])}
           </p>

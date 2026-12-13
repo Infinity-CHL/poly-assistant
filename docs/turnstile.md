@@ -6,6 +6,12 @@
 
 CSP остаётся в режиме Report-Only. Для Turnstile разрешён только `https://challenges.cloudflare.com` в `script-src`, `frame-src` и `connect-src`. Service Worker кеширует оболочку и статические файлы. Проверка требует сети и не сохраняется в офлайн-кеше. [Рекомендации Cloudflare по CSP](https://developers.cloudflare.com/turnstile/reference/content-security-policy/)
 
+Production Release собирает Vite до передачи артефакта в Vercel. Переменные Vercel Production не подставляются при загрузке `--prebuilt`. Для штатного workflow нужны переменные GitHub environment `production`: публичная `VITE_TURNSTILE_SITE_KEY` и действующее значение `VITE_GUEST_DEMO_ENABLED`. Сборка для production отклоняет отсутствующий и тестовый ключ. Локальные тесты используют официальный публичный тестовый ключ.
+
+Формы шириной от 300 px используют `flexible`, узкие формы — `compact`. Высота выделяется заранее, а интерактивный виджет остаётся видимым полностью в обеих темах.
+
+При потере сети Service Worker по-прежнему отдаёт публичную офлайн-оболочку. При наличии сети публичные экраны авторизации и `/demo` получают HTML по сети без записи ответа в runtime cache. Worker при первом переходе со старого протокола активируется без принудительной перезагрузки открытых вкладок. После обычного перехода или перезагрузки открывается новая сборка, данные сессии и черновики не очищаются. Для следующих обновлений остаётся штатное подтверждение.
+
 ## Диагностика браузера
 
 - В ответе production на `GET /login` действует CSP Report-Only без origin Cloudflare в `connect-src`. Это объясняет отчёт о нарушении при подключении к Cloudflare. Report-Only сообщает о нарушении, поэтому это само по себе не блокирует запрос. В проверенном ответе HTML нет CORP, COEP или COOP. Остальные политики, включая `X-Frame-Options: DENY` и `frame-ancestors 'none'`, сохраняются. Они относятся к встраиванию страницы Поли. [Рекомендации Cloudflare по CSP](https://developers.cloudflare.com/turnstile/reference/content-security-policy/)

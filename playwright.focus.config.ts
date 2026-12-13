@@ -24,7 +24,7 @@ export default defineConfig({
     '**/assistant.spec.ts',
     '**/application-reliability.spec.ts',
     '**/pwa.spec.ts',
-    ...(process.env.QA_TURNSTILE === 'true' ? ['**/turnstile.spec.ts'] : []),
+    ...(process.env.QA_TURNSTILE === 'true' || process.env.QA_CAPTCHA_UPGRADE === 'true' ? ['**/turnstile.spec.ts'] : []),
     ...(process.env.QA_GUEST_ORIGIN ? ['**/guest-experience.spec.ts'] : []),
     '**/product-metrics-feedback.spec.ts',
   ],

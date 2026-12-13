@@ -21,9 +21,14 @@ function isAddressSpecificResponse(error: unknown) {
   )
 }
 
-export function createAuthService(client: SupabaseClient<Database>) {
+export function createAuthService(client: SupabaseClient<Database>, captchaRequired = false) {
   const { auth } = client
   const otpRequests = new Map<string, Promise<void>>()
+
+  function requireCaptcha(token?: string) {
+    if (captchaRequired && !token?.trim())
+      throw Object.assign(new Error('Verification required'), { code: 'captcha_failed' })
+  }
 
   function sendOtpOnce(
     purpose: OtpPurpose,
@@ -44,6 +49,7 @@ export function createAuthService(client: SupabaseClient<Database>) {
   }
   return {
     async signIn(email: string, password: string, captchaToken?: string) {
+      requireCaptcha(captchaToken)
       if (!password) throw new Error('Введите пароль.')
       const { error } = await auth.signInWithPassword({
         email: emailInput(email),
@@ -53,6 +59,7 @@ export function createAuthService(client: SupabaseClient<Database>) {
       if (error) throw error
     },
     async signUp(name: string, email: string, password: string, captchaToken?: string) {
+      requireCaptcha(captchaToken)
       const normalizedName = normalizeProfileName(name)
       if (!normalizedName || !validPassword(password))
         throw new Error('Проверьте поля регистрации.')
@@ -74,6 +81,7 @@ export function createAuthService(client: SupabaseClient<Database>) {
       if (error) throw error
     },
     async requestReset(email: string, captchaToken?: string) {
+      requireCaptcha(captchaToken)
       const address = emailInput(email)
       return sendOtpOnce('recovery', address, async () => {
         const { error } = await auth.resetPasswordForEmail(address, {
@@ -93,6 +101,7 @@ export function createAuthService(client: SupabaseClient<Database>) {
       })
     },
     async resendSignup(email: string, captchaToken?: string) {
+      requireCaptcha(captchaToken)
       const address = emailInput(email)
       return sendOtpOnce('signup', address, async () => {
         const { error } = await auth.resend({

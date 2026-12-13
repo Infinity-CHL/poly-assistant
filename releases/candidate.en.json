@@ -1,15 +1,14 @@
 {
-  "version": "0.6.3",
-  "summary": "Poly’s guest mode is ready for a separate rollout.",
+  "version": "0.6.4",
+  "summary": "Fixed sign-in and PWA updates for authentication and guest access.",
   "notes": {
-    "features": [
-      "Once enabled, try Poly without registering: view a sample timetable, create tasks, and talk to the assistant."
-    ],
+    "features": [],
     "improvements": [
-      "Guest access lasts 24 hours and includes up to 20 assistant requests. Creating a task in chat requires confirmation."
+      "Cloudflare Turnstile adapts to the form width in both light and dark themes."
     ],
     "fixes": [
-      "Demo tasks and conversations stay separate from student accounts. Existing student sessions are preserved."
+      "The production build includes the public Turnstile site key. Protected forms wait for a valid CAPTCHA token.",
+      "Sign-in and /demo load the current app shell when online. The Service Worker update preserves sessions and keeps open tabs in place."
     ]
   }
 }
