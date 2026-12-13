@@ -72,6 +72,7 @@ test('migration and importer are atomic, repeatable and separate drafts, demo an
     await db.exec(`
       create role anon;
       create role authenticated;
+      create role authenticator;
       create role service_role bypassrls;
       create role supabase_auth_admin;
       create schema auth;

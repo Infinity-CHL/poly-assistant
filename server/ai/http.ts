@@ -64,6 +64,7 @@ interface AssistantDependencies {
   queueWaitMs?: number
   messageChars: number
   verifyUser: (token: string, signal: AbortSignal) => Promise<string | null>
+  verifyGuest?: AssistantDependencies['verifyUser']
   chat: ReturnType<typeof createEngine>
   store?: ChatStore
   retrieveKnowledge?: ReturnType<typeof createKnowledgeRetrieval>
@@ -80,6 +81,8 @@ const errors: Record<ChatErrorCode, readonly [number, string]> = {
   forbidden: [403, 'У этого запроса нет доступа к чату.'],
   invalid_request: [400, 'Проверь формат и размер сообщения.'],
   rate_limited: [429, 'Дождись окончания генерации.'],
+  guest_quota_exceeded: [429, 'Лимит гостевого режима исчерпан. Зарегистрируйся, чтобы продолжить.'],
+  guest_session_unavailable: [403, 'Гостевой доступ недоступен или истёк.'],
   quota_exceeded: [429, 'Дневной лимит исчерпан. Попробуй завтра.'],
   server_quota_exceeded: [
     429,
@@ -291,11 +294,14 @@ export function createAssistantServer(
       }
       pendingVerifications++
       let owner: string | null
+      let guest = false
       try {
-        owner = await verifier(
-          token,
-          AbortSignal.any([disconnect.signal, AbortSignal.timeout(5_000)]),
-        )
+        const signal = AbortSignal.any([disconnect.signal, AbortSignal.timeout(5_000)])
+        owner = await verifier(token, signal)
+        if (!owner && !importsSchedule && deps?.verifyGuest) {
+          owner = await deps.verifyGuest(token, signal)
+          guest = Boolean(owner)
+        }
       } finally {
         pendingVerifications--
       }
@@ -328,7 +334,7 @@ export function createAssistantServer(
         }
       }
       if (!deps) throw new ChatError('missing_configuration')
-      const role = assistantRole(owner, deps.ownerId, deps.access)
+      const role = guest ? 'guest' : assistantRole(owner, deps.ownerId, deps.access)
       if (!role) throw new ChatError('forbidden')
       const recordTiming = deps.store?.recordApiTiming
       if (request.url === '/api/assistant/chat' && recordTiming) {
@@ -341,11 +347,10 @@ export function createAssistantServer(
 
       const input = await readBody(request)
       if (draining) throw new ChatError('provider_unavailable')
-      if (quota) {
+      if (quota || guest) {
         if (!deps.store?.quota) throw new ChatError('missing_configuration')
-        return json(response, 200, {
-          remaining: await deps.store.quota(owner, role),
-        })
+        const remaining = await deps.store.quota(owner, role)
+        if (quota) return json(response, 200, { remaining })
       }
       if (stop) {
         if (
@@ -379,10 +384,12 @@ export function createAssistantServer(
         disconnect.signal,
         cancellation.signal,
       ])
+      let queued = false
       const release = await queue.acquire(
         { owner, attempt: turn.attemptId, cancel: cancellation },
         waitingSignal,
         () => {
+          queued = true
           openStream()
           emit({ type: 'queued' })
         },
@@ -391,6 +398,11 @@ export function createAssistantServer(
         waitingSignal.throwIfAborted()
         const deadline = AbortSignal.timeout(90_000)
         const signal = AbortSignal.any([waitingSignal, deadline])
+        if (guest && queued) {
+          if (!deps.store.quota) throw new ChatError('missing_configuration')
+          await deps.store.quota(owner, role)
+          waitingSignal.throwIfAborted()
+        }
         const saved = await deps.store.begin(owner, turn, role)
         if (!response.destroyed) {
           openStream()

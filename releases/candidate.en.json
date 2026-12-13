@@ -1,9 +1,15 @@
 {
-  "version": "0.6.2",
-  "summary": "A more compact home screen, clearer task deadlines and English university guides.",
+  "version": "0.6.3",
+  "summary": "Poly’s guest mode is ready for a separate rollout.",
   "notes": {
-    "features": ["English versions of 33 university guides, with bilingual search."],
-    "improvements": ["The home screen shows your next class and up to three priority tasks.", "Personal notifications and release notes are separate."],
-    "fixes": ["Improved weekday recognition in English and clarified certificate requests.", "New task deadlines must be in the future."]
+    "features": [
+      "Once enabled, try Poly without registering: view a sample timetable, create tasks, and talk to the assistant."
+    ],
+    "improvements": [
+      "Guest access lasts 24 hours and includes up to 20 assistant requests. Creating a task in chat requires confirmation."
+    ],
+    "fixes": [
+      "Demo tasks and conversations stay separate from student accounts. Existing student sessions are preserved."
+    ]
   }
 }

@@ -1,6 +1,6 @@
 import { uuidPattern } from '../../src/shared/lib/task-action.ts'
 
-export type AssistantRole = 'student' | 'team' | 'owner'
+export type AssistantRole = 'student' | 'team' | 'owner' | 'guest'
 export interface AssistantAccess {
   mode: 'owner' | 'allowlist' | 'authenticated'
   allowed: ReadonlySet<string>

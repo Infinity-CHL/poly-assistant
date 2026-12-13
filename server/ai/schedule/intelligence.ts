@@ -45,8 +45,11 @@ export async function studentSchedule(
     .abortSignal(signal)
     .maybeSingle()
   if (group.error) throw group.error
-  if (!group.data?.code || /^(?:DEMO|FIXTURE)-/i.test(group.data.code))
-    return undefined
+  if (!group.data?.code) return undefined
+  // PostgREST RLS grants only active guests this reserved group's schedule.
+  if (groupId === '7e21ed94-6223-492c-accc-79f15fdfa1e1' && group.data.code === 'DEMO-01')
+    return { groupId, group: group.data.code, demo: true }
+  if (/^(?:DEMO|FIXTURE)-/i.test(group.data.code)) return undefined
   const candidate = profile.data?.subgroup_id
   if (!candidate) return { groupId, group: group.data.code }
   const subgroup = await client

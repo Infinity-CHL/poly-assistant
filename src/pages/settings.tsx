@@ -116,6 +116,7 @@ export default function SettingsPage() {
   const enabled = (value: boolean) => t(value ? 'settingsEnabled' : 'settingsDisabled')
   const { user } = useAuth()
   const owner = user?.id
+  const guest = user?.is_anonymous === true
   const { preferences, mode, setPreferences } = useTheme()
   const { hash, key } = useLocation()
   const section = hash.slice(1) as keyof typeof sectionTitles
@@ -174,7 +175,7 @@ export default function SettingsPage() {
               setPreferences({ notificationBadge })
             }
           />
-          {import.meta.env.VITE_WEB_PUSH_ENABLED === 'true' && owner && (
+          {!guest && import.meta.env.VITE_WEB_PUSH_ENABLED === 'true' && owner && (
             <PushSettings key={owner} owner={owner} />
           )}
         </Card>
@@ -202,21 +203,21 @@ export default function SettingsPage() {
       account: (
         <div className="grid gap-3">
           {user?.email && <Card><p className="text-sm font-medium">Email</p><p className="wrap-anywhere">{user.email}</p></Card>}
-          <SettingsGroup title={t('settingsProfile')}>
+          {guest ? <AccountSignOut registration /> : <SettingsGroup title={t('settingsProfile')}>
             <SettingsRow
               to={routes.profile}
               title={t('settingsEditProfile')}
               icon="profile"
               value={t('settingsProfileHint')}
             />
-          </SettingsGroup>
+          </SettingsGroup>}
           <AccountSignOut />
         </div>
       ),
       feedback: (
         <Card>
           {import.meta.env.VITE_PRODUCT_FEEDBACK_ENABLED === 'true' &&
-            owner && <ProductFeedbackForm key={owner} />}
+            !guest && owner && <ProductFeedbackForm key={owner} />}
           <FeedbackSection />
         </Card>
       ),

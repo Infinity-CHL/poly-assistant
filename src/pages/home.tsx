@@ -64,7 +64,8 @@ const shortcuts: {
 export default function HomePage() {
   const { t } = useTranslation()
   const { user, profile } = useAuth()
-  const name = normalizeProfileName(profile?.display_name ?? '')
+  const guest = user?.is_anonymous === true
+  const name = guest ? t('guestStudent') : normalizeProfileName(profile?.display_name ?? '')
   const { draft, setDraft, sendFromHome } = useAssistantChat()
   const { preferences } = useTheme()
   const { language } = useLanguage()
@@ -79,14 +80,14 @@ export default function HomePage() {
   const groupId = profile?.group_id ?? ''
   const group = useQuery({
     ...scheduleQueries.groups(id),
-    enabled: Boolean(id && groupId),
+    enabled: !guest && Boolean(id && groupId),
     select: (items) => items.find((item) => item.id === groupId),
     staleTime: 60_000,
   })
   const now = new Date(useMinuteClock())
   const winter = winterActive(now, preferences.winter)
   const selection = { groupId, subgroupId: profile?.subgroup_id ?? undefined }
-  const groupData = readableQueryData(group)
+  const groupData = guest ? { code: 'DEMO-01' } : readableQueryData(group)
   const subgroups = useProfileSubgroups(groupId)
   const subgroup = subgroups.data?.find(({ id }) => id === profile?.subgroup_id)
 
@@ -103,7 +104,7 @@ export default function HomePage() {
           <h1 className="text-display font-semibold tracking-tight wrap-anywhere">
             {greetStudent(now, language)}
             {name ? ', ' + name : ''}
-            <ProfileBadge owner={user?.id} />
+            {!guest && <ProfileBadge owner={user?.id} />}
           </h1>
           <div className="mt-3">
             <Badge tone="brand" className="max-w-full wrap-anywhere">

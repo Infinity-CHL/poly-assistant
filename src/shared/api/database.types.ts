@@ -1155,6 +1155,9 @@ export type Database = {
       }
     }
     Functions: {
+      initialize_guest_demo: { Args: never; Returns: Json }
+      request_is_guest: { Args: never; Returns: boolean }
+      enforce_guest_api_boundary: { Args: never; Returns: undefined }
       select_profile_badge: { Args: { p_edition: string | null }; Returns: boolean }
       acknowledge_poly_pioneer: { Args: never; Returns: boolean }
       get_pioneer_stats: { Args: never; Returns: Json }

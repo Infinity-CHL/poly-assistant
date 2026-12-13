@@ -35,7 +35,7 @@ export default function SemesterPage() {
   const { upcomingDeadlines } = smartDay({ owner, day, now, tasks: taskData })
   return (
     <div className="grid min-w-0 gap-5 wrap-anywhere">
-      <PageHeader title={t('semester')} />
+      <PageHeader title={t('semester')} description={user?.is_anonymous ? common('guestDemoSchedule') : undefined} />
       <section>
         <SectionHeader title={t('session')} />
         <Card className="grid gap-3">

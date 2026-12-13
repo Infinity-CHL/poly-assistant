@@ -19,14 +19,15 @@ export default function MorePage() {
   const { user, profile } = useAuth()
   const userId = user?.id ?? ''
   const groupId = profile?.group_id
-  const name = normalizeProfileName(profile?.display_name ?? '') ?? t('profileStudent')
+  const guest = user?.is_anonymous === true
+  const name = guest ? t('guestStudent') : (normalizeProfileName(profile?.display_name ?? '') ?? t('profileStudent'))
   const group = useQuery({
     ...scheduleQueries.groups(userId),
-    enabled: Boolean(userId && groupId),
+    enabled: !guest && Boolean(userId && groupId),
     select: (groups) => groups.find(({ id }) => id === groupId),
     staleTime: 60_000,
   })
-  const staffEnabled = import.meta.env.VITE_STAFF_CONSOLE_ENABLED === 'true'
+  const staffEnabled = !guest && import.meta.env.VITE_STAFF_CONSOLE_ENABLED === 'true'
   const admin = useQuery({
     ...curatorAssignmentsQuery(userId, userId),
     enabled: staffEnabled && Boolean(userId),
@@ -44,7 +45,7 @@ export default function MorePage() {
           : null
       : null
   const code = readableQueryData(group)?.code
-  const groupLabel = code
+  const groupLabel = guest ? t('guestMode') : code
     ? t('profileGroup', { code })
     : !groupId
       ? t('profileGroupMissing')

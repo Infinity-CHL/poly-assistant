@@ -34,6 +34,9 @@ function Guard({ mode }: { mode: 'private' | 'public' | 'onboarding' }) {
     mode === 'private'
       ? 'auth-layout grid place-items-center'
       : 'grid place-items-center'
+  if (auth.guestEnding) {
+    return <StatusContainer className={statusClass}><LoadingState label={localT('checkingAccess')} /></StatusContainer>
+  }
   switch (decision) {
     case 'loading':
       return (
