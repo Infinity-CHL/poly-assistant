@@ -113,6 +113,7 @@ export function authMessage(error: unknown, language?: string) {
       case 'otp_expired':
       case 'otp_disabled':
       case 'invalid_otp': return 'The code is incorrect or expired. Check it or request another one.'
+      case 'captcha_failed': return 'Verification was rejected. Complete a new check and try again.'
       case 'weak_password': return 'Choose a stronger password.'
       case 'over_request_rate_limit':
       case 'over_email_send_rate_limit':
@@ -141,6 +142,8 @@ export function authMessage(error: unknown, language?: string) {
     case 'otp_disabled':
     case 'invalid_otp':
       return 'Код неверный или просрочен. Проверьте его или запросите новый.'
+    case 'captcha_failed':
+      return 'Проверка отклонена. Пройди новую проверку и повтори попытку.'
     case 'weak_password':
       return 'Пароль не соответствует требованиям безопасности.'
     case 'over_request_rate_limit':

@@ -7,6 +7,7 @@ import { routes } from '@/shared/config/routes'
 import { Button } from '@/shared/ui/button'
 import { Input, PasswordInput } from '@/shared/ui/fields'
 import { Icon } from '@/shared/ui/icon'
+import { TurnstileChallenge, useTurnstile } from '@/shared/ui/turnstile'
 import type { OtpPurpose } from '../api/service'
 import { useAuth } from '../model/auth-context'
 import { useAuthPersona } from '../model/use-auth-persona'
@@ -74,6 +75,7 @@ export function CredentialsForm({ mode }: { mode: Mode }) {
   const registration = mode === 'register'
   const reset = mode === 'reset'
   const passwordField = mode !== 'forgot'
+  const captcha = useTurnstile(!reset && auth.configured)
 
   useBlockAppUpdate(pending || dirty || (reset && auth.recovery))
   useAuthPersona({
@@ -112,15 +114,18 @@ export function CredentialsForm({ mode }: { mode: Mode }) {
 
   async function resendUnconfirmed() {
     if (inFlight.current || !unconfirmedEmail) return
+    const verification = captcha.take()
+    if (!verification) return
     inFlight.current = true
     setPending(true)
     setError('')
     try {
-      await auth.resendSignup(unconfirmedEmail)
+      await auth.resendSignup(unconfirmedEmail, verification.captchaToken)
       showCode(unconfirmedEmail, 'signup')
     } catch (problem) {
       reportError(authMessage(problem, i18n.resolvedLanguage))
     } finally {
+      captcha.reset()
       inFlight.current = false
       setPending(false)
     }
@@ -160,17 +165,19 @@ export function CredentialsForm({ mode }: { mode: Mode }) {
     if (mode === 'login' && !password)
       return invalid('password', localT('passwordRequired'))
 
+    const verification = captcha.take()
+    if (!verification) return
     if (!reset) setEmailDraft(email)
     if (registration) setNameDraft(names)
     inFlight.current = true
     setPending(true)
     try {
-      if (mode === 'login') await auth.signIn(email, password)
-      if (registration && !(await auth.signUp(displayName, email, password))) {
+      if (mode === 'login') await auth.signIn(email, password, verification.captchaToken)
+      if (registration && !(await auth.signUp(displayName, email, password, verification.captchaToken))) {
         showCode(email, 'signup')
       }
       if (mode === 'forgot') {
-        await auth.requestReset(email)
+        await auth.requestReset(email, verification.captchaToken)
         showCode(email, 'recovery')
       }
       if (reset) {
@@ -184,6 +191,7 @@ export function CredentialsForm({ mode }: { mode: Mode }) {
         setUnconfirmedEmail(email)
       reportError(authMessage(problem, i18n.resolvedLanguage))
     } finally {
+      captcha.reset()
       inFlight.current = false
       setPending(false)
     }
@@ -242,6 +250,7 @@ export function CredentialsForm({ mode }: { mode: Mode }) {
         <Button
           variant="outline"
           loading={pending}
+          disabled={!captcha.ready}
           onClick={() => void resendUnconfirmed()}
         >
           {localT('sendConfirmation')}
@@ -365,7 +374,8 @@ export function CredentialsForm({ mode }: { mode: Mode }) {
                 )}
               </div>
             )}
-            <Button type="submit" loading={pending && !unconfirmedEmail}>
+            <TurnstileChallenge challenge={captcha} />
+            <Button type="submit" disabled={!captcha.ready} loading={pending && !unconfirmedEmail}>
               {
                 {
                   login: localT('signIn'),
