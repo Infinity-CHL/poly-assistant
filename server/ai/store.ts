@@ -65,7 +65,7 @@ interface StoreConfig {
   secretKey: string
   recordApiTiming?: boolean
   taskProposalBatch?: boolean
-  dailyLimits: Record<AssistantRole, number>
+  dailyLimits: Record<Exclude<AssistantRole, 'guest'>, number>
   globalDailyLimit: number
   globalTokenLimit: number
   tokenReservation: number
@@ -79,6 +79,8 @@ const rejected = [
   'invalid_request',
   'rate_limited',
   'quota_exceeded',
+  'guest_quota_exceeded',
+  'guest_session_unavailable',
   'server_quota_exceeded',
   'model_quota_exceeded',
   'queue_full',
@@ -180,15 +182,15 @@ export function createChatStore(config: StoreConfig): ChatStore {
       },
     }),
     async quota(ownerId, role) {
-      const remaining = await rpc('get_assistant_quota', {
-        p_owner: ownerId,
-        p_daily_limit: config.dailyLimits[role],
-      })
+      const limit = role === 'guest' ? 20 : config.dailyLimits[role]
+      const remaining = role === 'guest'
+        ? await rpc('get_guest_assistant_quota', { p_owner: ownerId })
+        : await rpc('get_assistant_quota', { p_owner: ownerId, p_daily_limit: limit })
       if (
         typeof remaining !== 'number' ||
         !Number.isInteger(remaining) ||
         remaining < 0 ||
-        remaining > config.dailyLimits[role]
+        remaining > limit
       )
         throw new ChatError('storage_unavailable')
       return remaining
@@ -203,7 +205,7 @@ export function createChatStore(config: StoreConfig): ChatStore {
         p_text: turn.text ?? null,
         p_chat_limit: config.chatLimit,
         p_message_limit: config.messageLimit,
-        p_daily_limit: config.dailyLimits[role],
+        p_daily_limit: role === 'guest' ? 100 : config.dailyLimits[role],
         p_global_limit: config.globalDailyLimit,
         p_token_limit: config.globalTokenLimit,
         p_token_reservation: config.tokenReservation,

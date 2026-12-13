@@ -14,11 +14,10 @@ function hasGuestClaim(token: string) {
 export function createSupabaseVerifier(config: {
   supabaseUrl: URL
   publishableKey: string
-}) {
+}, allowGuest = false) {
   return async (token: string, signal: AbortSignal): Promise<string | null> => {
-    // An unverified claim may only deny access. GoTrue still verifies all
-    // candidate student tokens and rejects live anonymous users independently.
-    if (hasGuestClaim(token)) return null
+    // The local claim only selects the candidate path; GoTrue verifies both identity and account type.
+    if (hasGuestClaim(token) !== allowGuest) return null
     const response = await fetch(new URL('/auth/v1/user', config.supabaseUrl), {
       headers: {
         apikey: config.publishableKey,
@@ -32,7 +31,7 @@ export function createSupabaseVerifier(config: {
     const user: unknown = await response.json()
     if (!user || typeof user !== 'object' || !('id' in user))
       throw new ChatError('provider_unavailable')
-    if ('is_anonymous' in user && user.is_anonymous === true) return null
+    if (('is_anonymous' in user && user.is_anonymous === true) !== allowGuest) return null
     const id = readUuid(user.id)
     if (!id) throw new ChatError('provider_unavailable')
     return id

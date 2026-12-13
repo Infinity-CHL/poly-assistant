@@ -1,5 +1,7 @@
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Navigate, Outlet, useLocation } from 'react-router'
+import { isGuestMode, setGuestMode } from '@/shared/api/supabase'
 import { Button } from '@/shared/ui/button'
 import { Skeleton, SkeletonStatus } from '@/shared/ui/skeleton'
 import { Card } from '@/shared/ui/surfaces'
@@ -15,7 +17,20 @@ import {
 
 function Guard({ mode }: { mode: 'private' | 'public' | 'onboarding' }) {
   const { t: localT } = useTranslation('auth')
+  const { t } = useTranslation()
   const auth = useAuth()
+  const guest = isGuestMode()
+  const expiry = auth.user?.is_anonymous ? Date.parse(auth.user.created_at) + 86_400_000 : undefined
+  const [expired, setExpired] = useState(false)
+  useEffect(() => {
+    if (expiry === undefined || !Number.isFinite(expiry)) return
+    const timeout = setTimeout(() => setExpired(true), Math.max(0, expiry - Date.now()))
+    return () => clearTimeout(timeout)
+  }, [expiry])
+  function leaveGuest(destination: string) {
+    setGuestMode(false)
+    window.location.replace(destination)
+  }
   const location = useLocation()
   const next = safeDestination(new URLSearchParams(location.search).get('next'))
   const decision = guardDecision(
@@ -34,6 +49,19 @@ function Guard({ mode }: { mode: 'private' | 'public' | 'onboarding' }) {
     mode === 'private'
       ? 'auth-layout grid place-items-center'
       : 'grid place-items-center'
+  if (guest && !auth.isLoading && (expired || !auth.user)) {
+    return (
+      <StatusContainer className={statusClass}>
+        <div className="w-full max-w-md space-y-3">
+          <ErrorState message={t('guestExpired')} />
+          <div className="flex flex-wrap gap-2">
+            <Button onClick={() => leaveGuest(routes.register)}>{t('guestRegister')}</Button>
+            <Button variant="outline" onClick={() => leaveGuest(routes.welcome)}>{t('guestExit')}</Button>
+          </div>
+        </div>
+      </StatusContainer>
+    )
+  }
   switch (decision) {
     case 'loading':
       return (
@@ -70,7 +98,7 @@ function Guard({ mode }: { mode: 'private' | 'public' | 'onboarding' }) {
             />
             <Button
               variant="outline"
-              onClick={() => void auth.signOut().catch(() => undefined)}
+              onClick={() => guest ? leaveGuest(routes.welcome) : void auth.signOut().catch(() => undefined)}
             >
               {localT('signOut')}
             </Button>

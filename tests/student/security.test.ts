@@ -69,6 +69,7 @@ test('all migrations preserve RLS, RPC privileges and isolation of two students'
       'begin_assistant_turn',
       'finish_assistant_turn',
       'get_assistant_quota',
+      'get_guest_assistant_quota',
       'begin_assistant_model',
       'finish_assistant_turn_with_usage',
       'record_assistant_api_timing',
@@ -86,6 +87,7 @@ test('all migrations preserve RLS, RPC privileges and isolation of two students'
         member,
         [
           'initialize_guest_demo',
+          'guest_session_active',
           'refresh_student_notifications',
           'get_admin_dashboard',
           'get_curator_groups',

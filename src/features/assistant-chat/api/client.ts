@@ -24,6 +24,8 @@ const errors = {
   forbidden: 'У твоего аккаунта пока нет доступа к чату.',
   invalid_request: 'Проверь длину сообщения и попробуй снова.',
   rate_limited: 'Поли ещё обрабатывает запрос. Попробуй чуть позже.',
+  guest_quota_exceeded: 'Гостевой лимит из 20 запросов исчерпан. Зарегистрируйся, чтобы продолжить.',
+  guest_session_unavailable: 'Гостевой доступ недоступен или истёк.',
   quota_exceeded: 'Дневной лимит чата исчерпан. Возвращайся завтра.',
   server_quota_exceeded:
     'Общий дневной лимит ассистента исчерпан. Попробуй завтра.',
@@ -55,6 +57,8 @@ const errorsEn: Record<ErrorCode, string> = {
   forbidden: 'Your account does not have chat access.',
   invalid_request: 'Check the length of your message and try again.',
   rate_limited: 'Poly is still processing a request. Try again shortly.',
+  guest_quota_exceeded: 'You have used all 20 guest requests. Sign up to continue.',
+  guest_session_unavailable: 'Guest access is unavailable or has expired.',
   quota_exceeded: 'You reached your daily chat limit. Try again tomorrow.',
   server_quota_exceeded: 'The assistant reached its daily limit. Try again tomorrow.',
   model_quota_exceeded: 'The model reached its daily limit. Try again tomorrow.',

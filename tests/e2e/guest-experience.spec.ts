@@ -1,0 +1,42 @@
+import { expect, test } from '@playwright/test'
+import { addCalendarDays, isoWeekday } from '../../src/shared/lib/moscow-date'
+import { moscowDay } from '../../src/shared/lib/student-date'
+
+// Run against a Vite instance pointed at an isolated, guest-enabled Supabase.
+// The normal E2E mock does not expose anonymous sign-in.
+const guestOrigin = process.env.QA_GUEST_ORIGIN
+test.skip(!guestOrigin, 'Requires the isolated guest stack')
+test('guest enters the shared workspace, resumes after reload and can leave for registration', async ({ page }) => {
+  const origin = new URL(guestOrigin!)
+  expect(['localhost', '127.0.0.1']).toContain(origin.hostname)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.addInitScript(() => localStorage.setItem('poly-assistant:language', 'ru'))
+  await page.goto(new URL('/demo', origin).href)
+  await expect(page).toHaveURL(origin.href)
+  await expect(page.getByRole('navigation').filter({ hasText: 'Главная' }).first()).toBeVisible()
+
+  await page.goto(new URL('/tasks', origin).href)
+  await expect(page.getByText('Подготовить отчёт по лабораторной', { exact: true })).toBeVisible()
+  await page.reload()
+  await expect(page.getByText('Подготовить отчёт по лабораторной', { exact: true })).toHaveCount(1)
+
+  const today = moscowDay(new Date())
+  const teachingDay = isoWeekday(today) === 7 ? addCalendarDays(today, 1) : today
+  await page.goto(new URL('/schedule?date=' + teachingDay, origin).href)
+  await expect(page.getByRole('main')).toBeVisible()
+  await expect(page.getByText('Основы программирования', { exact: true }).first()).toBeVisible()
+  await page.goto(new URL('/schedule/semester', origin).href)
+  await expect(page.getByRole('heading', { name: 'Семестр', exact: true }).first()).toBeVisible()
+
+  await page.goto(new URL('/admin', origin).href)
+  await expect(page).toHaveURL(new URL('/more', origin).href)
+  await page.goto(new URL('/settings#notifications', origin).href)
+  await expect(page.getByText(/push-уведомления/i)).toHaveCount(0)
+
+  await page.goto(new URL('/profile', origin).href)
+  await expect(page.getByText('Гостевой режим', { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Редактировать аватар' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Зарегистрироваться' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Зарегистрироваться' }).click()
+  await expect(page).toHaveURL(new URL('/register', origin).href)
+})

@@ -109,6 +109,7 @@ async function start(
     | 'taskProposalBatch'
     | 'interpretTask'
     | 'access'
+    | 'verifyGuest'
   > = {},
 ) {
   const server = createAssistantServer(
@@ -307,6 +308,57 @@ test('the Auth verifier accepts only authenticated UUID subjects', async (t) => 
     code: 'provider_unavailable',
   })
   assert.equal(fetchMock.mock.callCount(), 3)
+
+  const verifyGuest = createSupabaseVerifier({
+    supabaseUrl: new URL('https://supabase.example.invalid'),
+    publishableKey: 'example-publishable-key',
+  }, true)
+  const guestToken = 'fixture.' + anonymousClaims + '.jwt'
+  payload = { id: chatId, is_anonymous: false }
+  assert.equal(await verifyGuest(guestToken, signal), null)
+  payload = { id: chatId, is_anonymous: true }
+  assert.equal(await verifyGuest(guestToken, signal), chatId)
+  assert.equal(await verifyGuest('owner.test.jwt', signal), null)
+})
+
+test('guest assistant checks lifetime availability and keeps the normal owner gate', async (t) => {
+  const guestToken = 'guest.test.jwt'
+  let active = true
+  let remaining = 1
+  let generated = 0
+  const post = await start(t, async function* () {
+    generated++
+    yield 'Demo answer'
+  }, {
+    async quota(owner, role) {
+      assert.equal(owner, chatId)
+      assert.equal(role, 'guest')
+      if (!active) throw new ChatError('guest_session_unavailable')
+      return remaining
+    },
+    async begin(owner, turn, role) {
+      assert.equal(owner, chatId)
+      assert.equal(role, 'guest')
+      if (remaining === 0) throw new ChatError('guest_quota_exceeded')
+      remaining--
+      return { chatId: turn.chatId, answerId: 'answer', status: 'pending', run: true, text: '', history: trusted }
+    },
+    async finish() {},
+  }, {
+    verifyGuest: async (token) => token === guestToken ? chatId : null,
+  })
+  const readQuota = (token: string) => post({}, token, '/api/assistant/quota')
+  assert.equal((await readQuota('other.test.jwt')).status, 403)
+  assert.deepEqual(await (await readQuota(guestToken)).json(), { remaining: 1 })
+  assert.match(await (await post(input, guestToken)).text(), /Demo answer/)
+  assert.deepEqual(await (await readQuota(guestToken)).json(), { remaining: 0 })
+  const denied = await post(input, guestToken)
+  assert.equal(denied.status, 429)
+  assert.equal((await denied.json()).code, 'guest_quota_exceeded')
+  assert.equal(generated, 1)
+  active = false
+  assert.equal((await readQuota(guestToken)).status, 403)
+  assert.equal((await post({ attemptId }, guestToken, '/stop')).status, 403)
 })
 
 test('HTTP передаёт фрагменты до конца генерации, блокирует параллельный запрос и сохраняет остановку', async (t) => {

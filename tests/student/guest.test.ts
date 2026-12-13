@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
-import { readFile } from 'node:fs/promises'
+import { randomUUID } from 'node:crypto'
+import { readdir, readFile } from 'node:fs/promises'
 import { test } from 'node:test'
 import { PGlite } from '@electric-sql/pglite'
 import type { SupabaseClient } from '@supabase/supabase-js'
@@ -130,4 +131,145 @@ test('guest SQL scopes a fixed 24-hour snapshot to the signed caller and protect
     await signAs(second, true)
     assert.equal((await initialize()).guestId, second)
   } finally { await db.close() }
+})
+
+test('full guest workspace seals private routes and charges only new assistant generations', async () => {
+  const db = await PGlite.create()
+  try {
+    await db.exec(`
+      create role anon; create role authenticated; create role authenticator;
+      create role service_role bypassrls; create role supabase_auth_admin;
+      create schema auth;
+      create table auth.users(
+        id uuid primary key, is_anonymous boolean not null default false,
+        created_at timestamptz not null default now(), email text, phone text
+      );
+      create function auth.uid() returns uuid language sql stable as $$
+        select (nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'sub')::uuid
+      $$;
+      grant usage on schema auth to anon, authenticated;
+    `)
+    await initializeStorage(db)
+    const directory = new URL('../../supabase/migrations/', import.meta.url)
+    for (const migration of (await readdir(directory)).filter((file) => file.endsWith('.sql')).sort())
+      await db.exec(await readFile(new URL(migration, directory), 'utf8'))
+    await db.query('insert into auth.users(id,is_anonymous) values ($1,true),($2,true),($3,false)', [first, second, student])
+    await db.query("insert into public.tasks(owner_id,title) values ($1,'Student only')", [student])
+    await db.exec("insert into public.academic_groups (code) values ('261-322'); update app_private.guest_demo_settings set enabled = true")
+
+    async function signAs(id: string, guest: boolean, sessionId = randomUUID()) {
+      await db.exec('reset role; set role authenticated')
+      await db.query("select set_config('request.jwt.claims',$1,false)", [
+        JSON.stringify({ sub: id, is_anonymous: guest, session_id: sessionId }),
+      ])
+    }
+    async function boundary(path: string, method: string) {
+      await db.query("select set_config('request.path',$1,false),set_config('request.method',$2,false)", [path, method])
+      return db.exec('select public.enforce_guest_api_boundary()')
+    }
+
+    await signAs(first, true)
+    await boundary('/rpc/initialize_guest_demo', 'POST')
+    await db.exec('select public.initialize_guest_demo()')
+    await boundary('/tasks', 'POST')
+    await db.exec("insert into public.tasks(title) values ('Guest only')")
+    await db.exec("delete from public.tasks where title = 'Решить задачи по графам'")
+    await db.exec('select public.initialize_guest_demo()')
+    assert.deepEqual((await db.query('select title from public.tasks order by title')).rows, [
+      { title: 'Guest only' }, { title: 'Подготовить отчёт по лабораторной' },
+    ])
+    await assert.rejects(db.query("insert into public.tasks(owner_id,title) values ($1,'Forbidden')", [student]), { code: '42501' })
+    assert.deepEqual((await db.query('select code from public.academic_groups')).rows, [{ code: 'DEMO-01' }])
+    const schedule = await db.query<{ count: number }>('select count(*)::int as count from public.schedule_calendar')
+    assert.equal(schedule.rows[0]?.count, 24)
+    await assert.rejects(boundary('/rpc/get_admin_dashboard', 'POST'), { code: '42501' })
+    await assert.rejects(boundary('/rpc/save_push_device', 'POST'), { code: '42501' })
+    await assert.rejects(boundary('/profiles', 'PATCH'), { code: '42501' })
+    await assert.rejects(boundary('/chat_messages', 'POST'), { code: '42501' })
+    assert.equal((await db.query('select * from storage.objects')).rows.length, 0)
+    await assert.rejects(db.query('select public.get_guest_assistant_quota($1)', [first]), { code: '42501' })
+
+    await signAs(second, true)
+    await db.exec('select public.initialize_guest_demo()')
+    assert.deepEqual((await db.query('select distinct owner_id from public.tasks')).rows, [{ owner_id: second }])
+    await signAs(student, false)
+    assert.deepEqual((await db.query('select title from public.tasks')).rows, [{ title: 'Student only' }])
+    assert.deepEqual((await db.query('select code from public.academic_groups')).rows, [{ code: '261-322' }])
+    assert.equal((await db.query('select id from public.schedule_calendar')).rows.length, 0)
+
+    await db.exec('reset role; set role service_role')
+    const quota = async (id: string) => (await db.query<{ remaining: number }>(
+      'select public.get_guest_assistant_quota($1) as remaining', [id],
+    )).rows[0]?.remaining
+    assert.equal(await quota(first), 20)
+    const chat = randomUUID()
+    function begin(owner: string, turnChat: string, message: string, attempt: string, limit = 100) {
+      return db.query<{ result: { run: boolean; answerId: string } }>(
+        'select public.begin_assistant_turn($1,$2,true,$3,$4,$5,10,100,100,20,$6,10000,1) as result',
+        [owner, turnChat, message, attempt, 'Добавь задачу', limit],
+      )
+    }
+    const message = randomUUID()
+    const attempt = randomUUID()
+    const [started, blocked] = await Promise.allSettled([
+      begin(first, chat, message, attempt),
+      begin(second, randomUUID(), randomUUID(), randomUUID()),
+    ])
+    assert.equal(started.status, 'fulfilled')
+    assert.equal(blocked.status, 'rejected')
+    if (started.status !== 'fulfilled' || blocked.status !== 'rejected') throw new Error('Unexpected slot result')
+    assert.match(String(blocked.reason), /queue_full/)
+    assert.equal(await quota(first), 19)
+    assert.equal(await quota(second), 20)
+
+    const answer = started.value.rows[0]!.result.answerId
+    const action = randomUUID()
+    await db.exec('reset role')
+    await db.query(`update public.chat_messages set status='completed', content='Подтверди создание',
+      assistant_metadata=$2::jsonb where id=$1`, [answer, JSON.stringify({
+      blocks: [], sources: [], context: { topic: 'tasks' },
+      taskAction: {
+        id: action, kind: 'create_task', before: null, state: 'awaiting_confirmation',
+        expiresAt: new Date(Date.now() + 60_000).toISOString(),
+        after: { title: 'Гостевая лабораторная', description: null, dueAt: null, priority: 'normal', status: 'pending' },
+      },
+    })])
+    await db.exec('update app_private.assistant_provider_slot set owner_id=null, attempt_id=null, valid_until=null; set role service_role')
+    const decide = (owner: string) => db.query<{ result: { taskAction: { state: string } } }>(
+      "select public.decide_assistant_task_action($1,$2,$3,$4,'confirm') as result",
+      [owner, chat, answer, action],
+    )
+    await assert.rejects(decide(second), /chat_not_found/)
+    assert.equal((await decide(first)).rows[0]?.result.taskAction.state, 'completed')
+    await decide(first)
+    assert.equal(await quota(first), 19)
+    assert.equal((await begin(first, chat, message, attempt)).rows[0]?.result.run, false)
+    assert.equal(await quota(first), 19)
+    await assert.rejects(begin(second, chat, randomUUID(), randomUUID()), /chat_not_found/)
+
+    await db.exec('reset role')
+    await db.query('update app_private.guest_demos set ai_requests=19 where owner_id=$1', [first])
+    await signAs(first, true)
+    assert.equal((await db.query("select id from public.tasks where title='Гостевая лабораторная'")).rows.length, 1)
+    await db.exec('reset role; set role service_role')
+    await assert.rejects(begin(first, chat, randomUUID(), randomUUID(), 1), /server_quota_exceeded/)
+    assert.equal(await quota(first), 1)
+    const final = randomUUID()
+    await begin(first, chat, final, randomUUID())
+    await db.exec(`reset role;
+      update public.chat_messages set status='completed', content='Готово' where status='pending';
+      update app_private.assistant_provider_slot set owner_id=null, attempt_id=null, valid_until=null;
+      set role service_role`)
+    assert.equal(await quota(first), 0)
+    await assert.rejects(begin(first, chat, randomUUID(), randomUUID()), /guest_quota_exceeded/)
+    await db.exec('reset role')
+    await db.query("update app_private.guest_demos set expires_at=now()-interval '1 second' where owner_id=$1", [first])
+    await signAs(first, true)
+    await assert.rejects(boundary('/tasks', 'GET'), /guest_expired/)
+    await db.exec('reset role; set role service_role')
+    await assert.rejects(quota(first), /guest_session_unavailable/)
+    assert.equal(await quota(second), 20)
+  } finally {
+    await db.close()
+  }
 })

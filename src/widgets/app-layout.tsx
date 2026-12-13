@@ -125,6 +125,7 @@ export function AppLayout() {
   const { t } = useTranslation()
   const { t: studyT } = useTranslation('smartDay')
   const { profile, user, session } = useAuth()
+  const guest = user?.is_anonymous === true
   const { preferences, motionEnabled } = useTheme()
   const showBadge = preferences.notificationBadge
   const winter =
@@ -133,7 +134,7 @@ export function AppLayout() {
   const { unread: inboxUnread } = useStudentInbox(user?.id ?? '', true)
   const unread = showBadge ? (inboxUnread ?? 0) : 0
   const location = useLocation()
-  useProductActivity(user?.id, location.pathname)
+  useProductActivity(guest ? undefined : user?.id, location.pathname)
   const path = location.pathname.replace(/\/+$/, '') || routes.home
   const winterSnow =
     winter &&
@@ -327,10 +328,10 @@ export function AppLayout() {
         className="app-main min-w-0 py-6 sm:py-8 lg:py-8"
       >
         <div ref={routeContent} className="mx-auto max-w-[69rem]">
-          {import.meta.env.VITE_PIONEER_ENABLED === 'true' && user?.id && (
+          {!guest && import.meta.env.VITE_PIONEER_ENABLED === 'true' && user?.id && (
             <PioneerCongratulations key={user.id} owner={user.id} />
           )}
-          {dynamicSchedule && (
+          {dynamicSchedule && !guest && (
             <GroupScheduleImport
               viewer={user?.id}
               groupId={profile?.group_id}

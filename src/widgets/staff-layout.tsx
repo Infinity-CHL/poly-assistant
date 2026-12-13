@@ -1,8 +1,10 @@
-import { Link, Outlet } from 'react-router'
+import { useAuth } from '@/features/auth'
+import { Link, Navigate, Outlet } from 'react-router'
 import { routes } from '@/shared/config/routes'
 import { Icon } from '@/shared/ui/icon'
 
 export function StaffLayout() {
+  if (useAuth().user?.is_anonymous) return <Navigate to={routes.more} replace />
   return (
     <div className="app-content mx-auto min-w-0 max-w-5xl px-4 py-[max(1rem,env(safe-area-inset-top))] sm:px-8">
       <Link

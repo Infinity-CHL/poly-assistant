@@ -213,6 +213,7 @@ export function AssistantView() {
   const topicQuestion = semesterQuestion ?? (topic ? internationalGuides[topic][language].question : undefined)
   const { t: intlT } = useTranslation('international')
   const suggested = language === 'en' ? suggestedEn : suggestedRu
+  const guest = useAuth().user?.is_anonymous === true
   const {
     chatId,
     selected,
@@ -508,7 +509,7 @@ export function AssistantView() {
         </div>
         {remaining !== undefined && (
           <p className="text-xs text-muted-foreground" aria-live="polite">
-            {t('chatQuota', { remaining })}
+            {t(guest ? (remaining ? 'guestChatQuota' : 'guestChatQuotaExceeded') : 'chatQuota', { remaining })}
           </p>
         )}
         <ChatComposer

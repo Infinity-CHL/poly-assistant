@@ -143,6 +143,9 @@ async function loadDependencies() {
         config.outputTokens,
       ),
       verifyUser: createSupabaseVerifier(config),
+      ...(process.env.ASSISTANT_GUEST_ENABLED === 'true' && {
+        verifyGuest: createSupabaseVerifier(config, true),
+      }),
     }
   } catch {
     console.error('Проверь серверные переменные Supabase и GigaChat.')

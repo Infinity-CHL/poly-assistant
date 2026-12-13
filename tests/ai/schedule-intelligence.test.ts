@@ -6,7 +6,9 @@ import {
   scheduleIntent,
   validateScheduleArgs,
 } from '../../server/ai/schedule/intent.ts'
-import { createScheduleIntelligence } from '../../server/ai/schedule/intelligence.ts'
+import type { SupabaseClient } from '@supabase/supabase-js'
+import type { Database } from '../../src/shared/api/database.types.ts'
+import { createScheduleIntelligence, studentSchedule } from '../../server/ai/schedule/intelligence.ts'
 import { runScheduleTool } from '../../server/ai/schedule/tools.ts'
 
 const now = new Date('2026-11-28T22:30:00Z')
@@ -57,6 +59,41 @@ const classes = [
     audience: 'unknown',
   }),
 ]
+
+test('assistant reads the reserved guest schedule and describes it as sample data in RU and EN', async () => {
+  const guestGroup = '7e21ed94-6223-492c-accc-79f15fdfa1e1'
+  function client(group: string) {
+    return {
+      from(table: string) {
+        const query = {
+          select: () => query,
+          eq: () => query,
+          abortSignal: () => query,
+          maybeSingle: async () => ({
+            data: table === 'profiles' ? { group_id: group, subgroup_id: null } : { code: 'DEMO-01' },
+          }),
+        }
+        return query
+      },
+    } as unknown as SupabaseClient<Database>
+  }
+  const signal = AbortSignal.timeout(1000)
+  assert.equal(await studentSchedule(client(groupId), groupId, signal), undefined)
+  const guest = await studentSchedule(client(guestGroup), groupId, signal)
+  assert(guest?.demo)
+  for (const language of ['ru', 'en'] as const) {
+    const reader = {
+      async between() { return classes },
+      async session() { return [] },
+      async next() { return null },
+      async coverageRange() { return coverage },
+    }
+    const result = await runScheduleTool(reader, 'get_schedule', scheduleDate, guest, now, undefined, false, language)
+    assert.match(result.text, language === 'en' ? /^Sample schedule/ : /^Демонстрационное расписание/)
+    assert.deepEqual(result.metadata?.sources, [])
+    assert.match(result.metadata?.blocks[0]?.title ?? '', /DEMO-01/)
+  }
+})
 
 test('English weekday refers to a single Moscow day, including next-week qualifiers', () => {
   assert.deepEqual(scheduleIntent('What classes do I have on Monday?', now), {
