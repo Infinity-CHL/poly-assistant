@@ -1,7 +1,17 @@
+import { readFileSync } from 'node:fs'
 import { test, expect } from './fixtures'
 import { groupId, secondGroupId } from './data'
-import candidate from '../../releases/candidate.json'
-import englishCandidate from '../../releases/candidate.en.json'
+
+const candidate: { version: string; title: string } = JSON.parse(
+  readFileSync(new URL('../../releases/candidate.json', import.meta.url), 'utf8'),
+)
+const englishCandidate: {
+  version: string
+  summary: string
+  notes: Record<string, string[]>
+} = JSON.parse(
+  readFileSync(new URL('../../releases/candidate.en.json', import.meta.url), 'utf8'),
+)
 
 test('QA-007 keeps releases out of the exact count and reads the entire inbox in one request', async ({
   page,
