@@ -73,12 +73,15 @@ export function validName(value: string) {
 }
 
 const commonPasswords = new Set([
+  '123456', '1234567', '12345678', '123456789', '1234567890',
+  'password', 'password1', 'password-1', 'qwerty', 'qwerty123',
+  'abc123', '111111', '654321', '000000', 'admin123', 'letmein', 'iloveyou',
   'passwordpassword', 'password12345678', '123456789012345', '1234567890123456',
   'qwertyuiopasdfgh', 'qwerty123456789', 'letmeinletmein123', 'iloveyouiloveyou',
 ])
 
 export function newPasswordIssue(value: string) {
-  if ([...value].length < 15) return 'passwordLength'
+  if ([...value].length < 6) return 'passwordLength'
   if (new TextEncoder().encode(value).length > 72) return 'passwordTooLong'
   if (commonPasswords.has(value.toLowerCase()) || /^(.)\1+$/su.test(value))
     return 'passwordCommon'

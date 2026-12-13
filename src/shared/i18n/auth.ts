@@ -17,7 +17,7 @@ export const auth = {
     forbidden: 'Доступ запрещён.',
     emailInvalid: 'Введите корректный email.',
     passwordLength:
-      'Используйте не менее 15 символов и избегайте распространённых паролей.',
+      'Используйте не менее 6 символов и избегайте распространённых паролей.',
     passwordTooLong: 'Этот пароль слишком длинный. Сократите его или используйте меньше многобайтовых символов, например эмодзи.',
     passwordCommon: 'Этот пароль слишком распространён. Придумайте другой.',
     passwordMismatch: 'Пароли не совпадают.',
@@ -108,7 +108,7 @@ export const auth = {
     forbidden: 'Access denied.',
     emailInvalid: 'Enter a valid email address.',
     passwordLength:
-      'Use at least 15 characters and avoid common passwords.',
+      'Use at least 6 characters and avoid common passwords.',
     passwordTooLong: 'This password is too long. Shorten it or use fewer characters like emoji.',
     passwordCommon: 'This password is too common. Choose a different one.',
     passwordMismatch: 'The passwords don’t match.',
