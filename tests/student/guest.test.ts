@@ -53,6 +53,36 @@ test('guest initializer signs in once, reuses the session, and does not replace 
   assert.equal(requests, 3)
 })
 
+test('guest CAPTCHA is required only before signup and consumed once across concurrent entry', async () => {
+  let session: { user: { id: string; is_anonymous: boolean } } | null = null
+  let signups = 0
+  let tokens = 0
+  const demo = {
+    guestId: first, expiresAt: '2026-12-14T11:00:00Z', date: '2026-12-13', group: 'DEMO-01',
+    lessons: [], tasks: [],
+  }
+  const prepare = createGuestSession({
+    auth: {
+      async getSession() { return { data: { session }, error: null } },
+      async signInAnonymously({ options }: { options: { captchaToken: string } }) {
+        signups++
+        assert.equal(options.captchaToken, 'test-captcha-token')
+        session = { user: { id: first, is_anonymous: true } }
+        return { data: { session }, error: null }
+      },
+    },
+    async rpc() { return { data: demo, error: null } },
+  } as unknown as SupabaseClient<Database>, true)
+  assert.deepEqual(await prepare(), { status: 'captcha_required' })
+  const take = () => { tokens++; return { captchaToken: 'test-captcha-token' } }
+  const firstAttempt = prepare(take)
+  assert.equal(prepare(take), firstAttempt)
+  assert.equal((await firstAttempt).status, 'ready')
+  assert.equal((await prepare(take)).status, 'ready')
+  assert.equal(signups, 1)
+  assert.equal(tokens, 1)
+})
+
 test('guest SQL scopes a fixed 24-hour snapshot to the signed caller and protects the student API and Storage', async () => {
   const db = await PGlite.create()
   try {

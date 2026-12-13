@@ -1,0 +1,143 @@
+import type { Page } from '@playwright/test'
+import { test, expect } from './fixtures'
+import { emailFor, otp, password } from './data'
+
+test.skip(process.env.QA_TURNSTILE !== 'true', 'Requires the Turnstile fixture build')
+
+const provider = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload=polyTurnstileOnLoad'
+const widget = `
+  window.turnstile = {
+    render: (host, opts) => {
+      const current = document.createElement('span');
+      current.dataset.captchaWidget = opts.theme + ':' + opts.language;
+      current.dataset.testSitekey = opts.sitekey;
+      host.append(current);
+      window.fixtureCaptcha = opts;
+      window.fixtureCaptchaCount = (window.fixtureCaptchaCount || 0) + 1;
+      return 'widget-' + window.fixtureCaptchaCount;
+    },
+    remove: () => document.querySelector('[data-captcha-widget]')?.remove(),
+  };
+  window.polyTurnstileOnLoad();
+`
+
+async function fixture(page: Page, failFirst = false) {
+  let loads = 0
+  await page.route(provider, (route) => {
+    loads++
+    if (failFirst && loads === 1) return route.abort()
+    return route.fulfill({ contentType: 'application/javascript', body: widget })
+  })
+}
+
+async function challenge(page: Page, event: 'callback' | 'expired-callback' | 'error-callback', token = '') {
+  await expect(page.locator('[data-captcha-widget]')).toHaveCount(1)
+  await page.evaluate(({ event, token }) => {
+    const browser = window as Window & { fixtureCaptcha?: Record<string, (token: string) => void> }
+    browser.fixtureCaptcha?.[event]?.(token)
+  }, { event, token })
+}
+
+function wireToken(postData: unknown) {
+  return (postData as { gotrue_meta_security?: { captcha_token?: string } }).gotrue_meta_security?.captcha_token
+}
+
+test('Turnstile blocks login on script failure and expiry, rotates tokens and prevents duplicate submit', async ({ qa, page }) => {
+  await qa.state()
+  await page.setViewportSize({ width: 320, height: 800 })
+  await page.addInitScript(() => localStorage.setItem('poly-assistant:theme', 'dark'))
+  await fixture(page, true)
+  const requests: (string | undefined)[] = []
+  await page.route('**/auth/v1/token?grant_type=password', async (route) => {
+    requests.push(wireToken(route.request().postDataJSON()))
+    await route.fulfill({ status: 400, headers: { 'x-supabase-api-version': '2024-01-01' }, json: { code: 'invalid_credentials', message: 'Invalid credentials' } })
+  })
+  await page.goto('/login')
+  const submit = page.getByRole('button', { name: 'Войти', exact: true })
+  await expect(page.getByRole('alert')).toContainText('Проверка безопасности недоступна')
+  await expect(submit).toBeDisabled()
+  await page.getByRole('button', { name: 'Повторить проверку' }).click()
+  const active = page.locator('[data-captcha-widget]')
+  await expect(active).toHaveAttribute('data-captcha-widget', 'dark:ru')
+  await expect(active).toHaveAttribute('data-test-sitekey', '1x00000000000000000000AA')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+  await page.getByLabel('Email', { exact: true }).fill(emailFor('first'))
+  await page.getByLabel('Пароль', { exact: true }).fill(password)
+
+  await challenge(page, 'callback', 'expired-fixture')
+  await expect(submit).toBeEnabled()
+  await challenge(page, 'expired-callback')
+  await expect(submit).toBeDisabled()
+  await expect(page.getByRole('alert')).toContainText('Срок проверки истёк')
+  expect(requests).toEqual([])
+  await page.getByRole('button', { name: 'Повторить проверку' }).click()
+  await challenge(page, 'callback', 'single-use-one')
+  await submit.evaluate((button) => {
+    const form = (button as HTMLButtonElement).form!
+    form.requestSubmit()
+    form.requestSubmit()
+  })
+  await expect.poll(() => requests).toEqual(['single-use-one'])
+  await expect(page.getByRole('alert')).toContainText('Неверный email или пароль')
+  await expect(submit).toBeDisabled()
+
+  await challenge(page, 'error-callback')
+  await expect(submit).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'Повторить проверку' })).toBeVisible()
+  expect(requests).toEqual(['single-use-one'])
+})
+
+test('Turnstile sends a fresh token for signup and resend but preserves OTP verification', async ({ qa, page }) => {
+  await qa.state()
+  await fixture(page)
+  const requests: Record<string, string | undefined> = {}
+  await page.route('**/auth/v1/{signup,resend,verify}*', (route) => {
+    requests[new URL(route.request().url()).pathname.split('/').at(-1)!] = wireToken(route.request().postDataJSON())
+    return route.continue()
+  })
+  await page.clock.install()
+  await page.goto('/register')
+  await page.getByLabel('Email', { exact: true }).fill(emailFor('new'))
+  await page.getByLabel('Фамилия', { exact: true }).fill('QA')
+  await page.getByLabel('Имя', { exact: true }).fill('Анна')
+  await page.getByLabel('Пароль', { exact: true }).fill('P8!z4K')
+  await page.getByLabel('Подтверди пароль').fill('P8!z4K')
+  await challenge(page, 'callback', 'signup-token')
+  await page.getByRole('button', { name: 'Зарегистрироваться' }).click()
+  await expect(page.getByLabel('Код из письма')).toBeVisible()
+  expect(requests.signup).toBe('signup-token')
+
+  await page.clock.fastForward(61_000)
+  const resend = page.getByRole('button', { name: 'Отправить код ещё раз' })
+  await expect(resend).toBeDisabled()
+  await challenge(page, 'callback', 'resend-token')
+  await resend.click()
+  await expect.poll(() => requests.resend).toBe('resend-token')
+  await page.getByLabel('Код из письма').fill(otp)
+  await page.getByRole('button', { name: 'Подтвердить email', exact: true }).click()
+  await expect(page).toHaveURL(/\/onboarding/)
+  expect(requests).toHaveProperty('verify', undefined)
+})
+
+test('Turnstile rejection in password recovery stays on the form and requires another token', async ({ qa, page }) => {
+  await qa.state()
+  await fixture(page)
+  const requests: (string | undefined)[] = []
+  await page.route('**/auth/v1/recover*', async (route) => {
+    requests.push(wireToken(route.request().postDataJSON()))
+    if (requests.length === 1) {
+      await route.fulfill({ status: 400, headers: { 'x-supabase-api-version': '2024-01-01' }, json: { code: 'captcha_failed', message: 'Rejected' } })
+    } else await route.continue()
+  })
+  await page.goto('/forgot-password')
+  await page.getByLabel('Email', { exact: true }).fill(emailFor('first'))
+  const send = page.getByRole('button', { name: 'Отправить код', exact: true })
+  await challenge(page, 'callback', 'rejected-token')
+  await send.click()
+  await expect(page.getByRole('alert')).toContainText('Проверка отклонена')
+  await expect(send).toBeDisabled()
+  await challenge(page, 'callback', 'new-token')
+  await send.click()
+  await expect(page.getByLabel('Код из письма')).toBeVisible()
+  expect(requests).toEqual(['rejected-token', 'new-token'])
+})
