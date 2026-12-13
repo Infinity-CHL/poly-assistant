@@ -4,13 +4,14 @@ import { emailFor, otp, password } from './data'
 
 test.skip(process.env.QA_TURNSTILE !== 'true', 'Requires the Turnstile fixture build')
 
-const provider = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload=polyTurnstileOnLoad'
+const provider = /^https:\/\/challenges\.cloudflare\.com\/turnstile\/v0\/api\.js\?render=explicit&onload=polyTurnstileOnLoad\d+$/
 const widget = `
   window.turnstile = {
     render: (host, opts) => {
       const current = document.createElement('span');
       current.dataset.captchaWidget = opts.theme + ':' + opts.language;
       current.dataset.testSitekey = opts.sitekey;
+      current.dataset.captchaAppearance = opts.appearance;
       host.append(current);
       window.fixtureCaptcha = opts;
       window.fixtureCaptchaCount = (window.fixtureCaptchaCount || 0) + 1;
@@ -18,7 +19,7 @@ const widget = `
     },
     remove: () => document.querySelector('[data-captcha-widget]')?.remove(),
   };
-  window.polyTurnstileOnLoad();
+  window[new URL(document.currentScript.src).searchParams.get('onload')]?.();
 `
 
 async function fixture(page: Page, failFirst = false) {
@@ -30,7 +31,7 @@ async function fixture(page: Page, failFirst = false) {
   })
 }
 
-async function challenge(page: Page, event: 'callback' | 'expired-callback' | 'error-callback', token = '') {
+async function challenge(page: Page, event: 'callback' | 'expired-callback' | 'error-callback' | 'before-interactive-callback' | 'timeout-callback', token = '') {
   await expect(page.locator('[data-captcha-widget]')).toHaveCount(1)
   await page.evaluate(({ event, token }) => {
     const browser = window as Window & { fixtureCaptcha?: Record<string, (token: string) => void> }
@@ -50,7 +51,9 @@ test('Turnstile blocks login on script failure and expiry, rotates tokens and pr
   const requests: (string | undefined)[] = []
   await page.route('**/auth/v1/token?grant_type=password', async (route) => {
     requests.push(wireToken(route.request().postDataJSON()))
-    await route.fulfill({ status: 400, headers: { 'x-supabase-api-version': '2024-01-01' }, json: { code: 'invalid_credentials', message: 'Invalid credentials' } })
+    if (requests.length === 1) {
+      await route.fulfill({ status: 400, headers: { 'x-supabase-api-version': '2024-01-01' }, json: { code: 'invalid_credentials', message: 'Invalid credentials' } })
+    } else await route.continue()
   })
   await page.goto('/login')
   const submit = page.getByRole('button', { name: 'Войти', exact: true })
@@ -60,6 +63,7 @@ test('Turnstile blocks login on script failure and expiry, rotates tokens and pr
   const active = page.locator('[data-captcha-widget]')
   await expect(active).toHaveAttribute('data-captcha-widget', 'dark:ru')
   await expect(active).toHaveAttribute('data-test-sitekey', '1x00000000000000000000AA')
+  await expect(active).toHaveAttribute('data-captcha-appearance', 'interaction-only')
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
   await page.getByLabel('Email', { exact: true }).fill(emailFor('first'))
   await page.getByLabel('Пароль', { exact: true }).fill(password)
@@ -85,10 +89,17 @@ test('Turnstile blocks login on script failure and expiry, rotates tokens and pr
   await expect(submit).toBeDisabled()
   await expect(page.getByRole('button', { name: 'Повторить проверку' })).toBeVisible()
   expect(requests).toEqual(['single-use-one'])
+  await page.getByRole('button', { name: 'Повторить проверку' }).click()
+  await challenge(page, 'callback', 'single-use-two')
+  await submit.click()
+  await expect(page.getByRole('navigation').filter({ hasText: 'Главная' }).first()).toBeVisible()
+  expect(requests).toEqual(['single-use-one', 'single-use-two'])
 })
 
 test('Turnstile sends a fresh token for signup and resend but preserves OTP verification', async ({ qa, page }) => {
   await qa.state()
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.addInitScript(() => localStorage.setItem('poly-assistant:theme', 'light'))
   await fixture(page)
   const requests: Record<string, string | undefined> = {}
   await page.route('**/auth/v1/{signup,resend,verify}*', (route) => {
@@ -97,6 +108,7 @@ test('Turnstile sends a fresh token for signup and resend but preserves OTP veri
   })
   await page.clock.install()
   await page.goto('/register')
+  await expect(page.locator('[data-captcha-widget]')).toHaveAttribute('data-captcha-widget', 'light:ru')
   await page.getByLabel('Email', { exact: true }).fill(emailFor('new'))
   await page.getByLabel('Фамилия', { exact: true }).fill('QA')
   await page.getByLabel('Имя', { exact: true }).fill('Анна')
@@ -140,4 +152,58 @@ test('Turnstile rejection in password recovery stays on the form and requires an
   await send.click()
   await expect(page.getByLabel('Код из письма')).toBeVisible()
   expect(requests).toEqual(['rejected-token', 'new-token'])
+})
+
+test('Turnstile distinguishes slow loading, an unavailable challenge and interactive timeout', async ({ qa, page }) => {
+  await qa.state()
+  await page.clock.install()
+  const diagnostics: string[] = []
+  page.on('console', (message) => {
+    if (message.text().startsWith('[Poly Turnstile]')) diagnostics.push(message.text())
+  })
+  let scripts = 0
+  await page.route(provider, (route) => {
+    scripts++
+    if (scripts === 1) return route.fulfill({ contentType: 'application/javascript', body: '/* no ready callback */' })
+    return route.fulfill({ contentType: 'application/javascript', body: widget })
+  })
+  await page.goto('/login')
+  const submit = page.getByRole('button', { name: 'Войти', exact: true })
+  await expect(submit).toBeDisabled()
+  await expect(page.getByText('Загружаем проверку безопасности…')).toBeVisible()
+  await page.clock.fastForward(12_100)
+  await expect(page.getByRole('alert')).toContainText('Проверка безопасности недоступна')
+  await page.getByRole('button', { name: 'Повторить проверку' }).click()
+  await expect(page.locator('[data-captcha-widget]')).toHaveCount(1)
+  await page.clock.fastForward(45_100)
+  await expect(page.getByRole('alert')).toContainText('Проверка заняла слишком много времени')
+  await challenge(page, 'callback', 'late-fixture')
+  await expect(submit).toBeDisabled()
+
+  await page.getByRole('button', { name: 'Повторить проверку' }).click()
+  await challenge(page, 'before-interactive-callback')
+  await page.clock.fastForward(45_100)
+  await expect(page.getByText('Загружаем проверку безопасности…')).toBeVisible()
+  await challenge(page, 'timeout-callback')
+  await expect(page.getByRole('alert')).toContainText('Проверка заняла слишком много времени')
+
+  await page.getByRole('button', { name: 'Повторить проверку' }).click()
+  await challenge(page, 'error-callback', '200500')
+  await expect.poll(() => diagnostics.join(' ')).toContain('widget-error 200500')
+  await page.getByRole('button', { name: 'Повторить проверку' }).click()
+  await challenge(page, 'error-callback', 'private-fixture-string')
+  await expect.poll(() => diagnostics.join(' ')).toContain('widget-error unknown')
+  expect(diagnostics.join(' ')).not.toContain('private-fixture-string')
+  await page.getByRole('button', { name: 'Повторить проверку' }).click()
+  await challenge(page, 'callback', 'fresh-fixture')
+  await expect(submit).toBeEnabled()
+})
+
+test('A restored student session leaves login without loading Turnstile', async ({ qa, page }) => {
+  await qa.useSession()
+  let requests = 0
+  await page.route(provider, (route) => { requests++; return route.abort() })
+  await page.goto('/login')
+  await expect(page.getByRole('navigation').filter({ hasText: 'Главная' }).first()).toBeVisible()
+  expect(requests).toBe(0)
 })
