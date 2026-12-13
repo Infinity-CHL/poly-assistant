@@ -1,5 +1,7 @@
 import { test, expect } from './fixtures'
 import { groupId, secondGroupId } from './data'
+import candidate from '../../releases/candidate.json'
+import englishCandidate from '../../releases/candidate.en.json'
 
 test('QA-007 keeps releases out of the exact count and reads the entire inbox in one request', async ({
   page,
@@ -47,13 +49,18 @@ test('English notes for the running release appear once and stay in release hist
   await page.addInitScript(() => localStorage.setItem('poly-assistant:language', 'en'))
   await page.goto('/')
   const notes = page.getByRole('dialog', { name: /What’s new/ })
-  await expect(notes.getByText('English versions of 33 university guides, with bilingual search.')).toBeVisible()
+  expect(englishCandidate.version).toBe(candidate.version)
+  await expect(notes.getByText(englishCandidate.summary, { exact: true })).toBeVisible()
+  for (const line of Object.values(englishCandidate.notes).flat()) {
+    await expect(notes.getByText(line, { exact: true })).toBeVisible()
+  }
   await notes.getByRole('button', { name: 'Got it' }).click()
   await expect.poll(async () => (await qa.state()).tables.app_release_reads?.length).toBe(1)
   await page.reload()
   await expect(notes).toHaveCount(0)
   await page.goto('/settings#about')
-  await expect(page.getByRole('region', { name: 'Release history' })).toContainText('Reliability & UX')
+  const releaseName = candidate.title.replace(/^v\d+\.\d+\.\d+(?: Beta)? — /, '')
+  await expect(page.getByRole('region', { name: 'Release history' })).toContainText(releaseName)
 })
 
 test('QA-008 uses the authorized schedule and lists both locations for an ambiguous room', async ({
