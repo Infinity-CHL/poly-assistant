@@ -1,10 +1,17 @@
-import { useEffect, useRef } from 'react'
+import { useLayoutEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLanguage } from '@/shared/i18n'
 import { useTheme } from '@/shared/theme/theme-context'
 import { Button } from '../button'
 import { loadTurnstile, type TurnstileApi } from './api'
+import { reportTurnstileIssue } from './diagnostics'
 import type { useTurnstile } from './use-turnstile'
+
+const failureMessages = {
+  error: 'captchaUnavailable',
+  expired: 'captchaExpired',
+  timeout: 'captchaTimeout',
+} as const
 
 export function TurnstileChallenge({ challenge }: { challenge: ReturnType<typeof useTurnstile> }) {
   const { t } = useTranslation('auth')
@@ -13,16 +20,31 @@ export function TurnstileChallenge({ challenge }: { challenge: ReturnType<typeof
   const host = useRef<HTMLDivElement>(null)
   const { siteKey, status, generation, report, reset } = challenge
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const element = host.current
     if (!siteKey || !element) return
     let active = true
+    let failed = false
+    let completed = false
     let api: TurnstileApi | undefined
     let widget: string | undefined
+    let quietTimeout: number | undefined
+    report(generation, 'loading')
+
+    function fail(status: keyof typeof failureMessages) {
+      if (!active || failed) return false
+      failed = true
+      window.clearTimeout(quietTimeout)
+      report(generation, status)
+      return true
+    }
+    function timeout() {
+      if (fail('timeout')) reportTurnstileIssue('widget-timeout')
+    }
     void loadTurnstile().then((loaded) => {
       if (!active) return
-      report(generation, 'loading')
       api = loaded
+      quietTimeout = window.setTimeout(timeout, 45_000)
       widget = api.render(element, {
         sitekey: siteKey,
         language,
@@ -33,18 +55,35 @@ export function TurnstileChallenge({ challenge }: { challenge: ReturnType<typeof
         'response-field': false,
         'refresh-expired': 'never',
         'refresh-timeout': 'never',
-        callback: (token) => { if (active) report(generation, 'ready', token) },
-        'error-callback': () => {
-          if (active) report(generation, 'error')
+        // Let Cloudflare time an interactive challenge once the iframe is shown.
+        'before-interactive-callback': () => window.clearTimeout(quietTimeout),
+        callback: (token) => {
+          if (!active || failed || completed) return
+          if (typeof token !== 'string' || !token || token.length > 2048) {
+            if (fail('error')) reportTurnstileIssue('widget-error')
+            return
+          }
+          completed = true
+          window.clearTimeout(quietTimeout)
+          report(generation, 'ready', token)
+        },
+        'error-callback': (code) => {
+          const status = code === '110600' || code === '110620' ? 'timeout' : 'error'
+          if (fail(status)) reportTurnstileIssue('widget-error', code)
           return true
         },
-        'expired-callback': () => { if (active) report(generation, 'expired') },
-        'timeout-callback': () => { if (active) report(generation, 'expired') },
-        'unsupported-callback': () => { if (active) report(generation, 'error') },
+        'expired-callback': () => { fail('expired') },
+        'timeout-callback': timeout,
+        'unsupported-callback': () => {
+          if (fail('error')) reportTurnstileIssue('widget-unsupported')
+        },
       })
-    }).catch(() => { if (active) report(generation, 'error') })
+    }, () => { fail('error') }).catch(() => {
+      if (fail('error')) reportTurnstileIssue('widget-render')
+    })
     return () => {
       active = false
+      window.clearTimeout(quietTimeout)
       if (widget !== undefined) api?.remove(widget)
     }
   }, [siteKey, generation, report, resolved, language])
@@ -54,10 +93,10 @@ export function TurnstileChallenge({ challenge }: { challenge: ReturnType<typeof
     <div className="min-w-0 space-y-2">
       <div ref={host} />
       {status === 'loading' && <p role="status" className="text-sm text-muted-foreground">{t('captchaLoading')}</p>}
-      {(status === 'error' || status === 'expired') && (
+      {status in failureMessages && (
         <div className="space-y-2">
           <p role="alert" className="text-sm text-destructive">
-            {t(status === 'expired' ? 'captchaExpired' : 'captchaUnavailable')}
+            {t(failureMessages[status as keyof typeof failureMessages])}
           </p>
           <Button type="button" variant="outline" onClick={reset}>{t('captchaRetry')}</Button>
         </div>

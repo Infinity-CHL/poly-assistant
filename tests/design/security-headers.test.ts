@@ -56,6 +56,7 @@ test('Vercel prebuilt preserves SPA security headers and the bootstrap hash', ()
     "'self'",
     'https://hstvofipasoatdcechdq.supabase.co',
     'https://poly-assistant-api.onrender.com',
+    'https://challenges.cloudflare.com',
   ])
   assert.deepEqual(directives['frame-ancestors'], ["'none'"])
   assert.equal(directives['report-uri'], undefined)

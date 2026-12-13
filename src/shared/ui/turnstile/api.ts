@@ -1,4 +1,7 @@
-const source = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload=polyTurnstileOnLoad'
+import { reportTurnstileIssue } from './diagnostics'
+
+const source = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload='
+type ReadyCallback = `polyTurnstileOnLoad${number}`
 
 export interface TurnstileApi {
   render(element: HTMLElement, options: {
@@ -12,7 +15,8 @@ export interface TurnstileApi {
     'refresh-expired': 'never'
     'refresh-timeout': 'never'
     callback: (token: string) => void
-    'error-callback': () => boolean
+    'error-callback': (code: unknown) => boolean
+    'before-interactive-callback': () => void
     'expired-callback': () => void
     'timeout-callback': () => void
     'unsupported-callback': () => void
@@ -21,37 +25,40 @@ export interface TurnstileApi {
 }
 
 let loading: Promise<TurnstileApi> | undefined
+let attempts = 0
 
 export function loadTurnstile() {
   const browser = window as Window & {
     turnstile?: TurnstileApi
-    polyTurnstileOnLoad?: () => void
   }
   loading ??= new Promise<TurnstileApi>((resolve, reject) => {
     const script = document.createElement('script')
+    const callback: ReadyCallback = `polyTurnstileOnLoad${++attempts}`
     let settled = false
-    const timeout = window.setTimeout(fail, 12_000)
-    function fail() {
+    const timeout = window.setTimeout(() => fail('script-timeout'), 12_000)
+    function fail(reason: 'script-load' | 'script-timeout' | 'script-api') {
       if (settled) return
       settled = true
       window.clearTimeout(timeout)
-      delete browser.polyTurnstileOnLoad
+      Reflect.deleteProperty(browser, callback)
       script.remove()
+      reportTurnstileIssue(reason)
       reject(new Error('Turnstile unavailable'))
     }
     function ready() {
       const api = browser.turnstile
       if (settled) return
-      if (!api) return fail()
+      if (!api || typeof api.render !== 'function' || typeof api.remove !== 'function')
+        return fail('script-api')
       settled = true
       window.clearTimeout(timeout)
-      delete browser.polyTurnstileOnLoad
+      Reflect.deleteProperty(browser, callback)
       resolve(api)
     }
-    browser.polyTurnstileOnLoad = ready
-    script.src = source
+    Reflect.set(browser, callback, ready)
+    script.src = source + callback
     script.async = true
-    script.addEventListener('error', fail, { once: true })
+    script.addEventListener('error', () => fail('script-load'), { once: true })
     document.head.append(script)
   }).catch((error: unknown) => {
     loading = undefined
