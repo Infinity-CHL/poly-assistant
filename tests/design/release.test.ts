@@ -177,11 +177,14 @@ test('migration policy only admits reviewed SQL for the production project', () 
     '20261206133349_assistant_global_quota.sql',
     '20261206145439_pioneer_congratulations.sql',
     '20261206162621_profile_badge_selection.sql',
+    '20261213124214_guest_sessions.sql',
+    '20261213125443_guest_full_experience.sql',
+    '20261213131529_guest_session_cleanup.sql',
   ])
   assert.deepEqual(staged.slice(-(applied.length + eligible.length)), [
     ...applied,
     ...eligible,
-  ])
+  ].sort())
   assert.ok(staged.includes('20261205192523_assistant_task_proposal_batch.sql'))
   const output = (names: string[], project_ref = projectRef) =>
     JSON.stringify({
