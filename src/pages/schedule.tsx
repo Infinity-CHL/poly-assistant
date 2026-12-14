@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router'
 import { useAuth } from '@/features/auth'
 import { validCalendarDate } from '@/shared/lib/data-validation'
+import { scheduleDateParam } from '@/shared/lib/calendar-navigation'
 import { EmptyState } from '@/shared/ui/states'
 import { ScheduleView } from '@/widgets/schedule'
 
@@ -24,9 +25,11 @@ export default function SchedulePage() {
           }}
           date={selectedDate}
           onDateChange={(day) => {
-            if (day === selectedDate) return
+            const nextDate = scheduleDateParam(day)
+            if (nextDate === params.get('date')) return
             const next = new URLSearchParams(params)
-            next.set('date', day)
+            if (nextDate === null) next.delete('date')
+            else next.set('date', nextDate)
             setParams(next)
           }}
         />

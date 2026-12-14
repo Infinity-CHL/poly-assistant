@@ -295,10 +295,17 @@ test('group authorization, durable lease, last successful snapshot and changed p
     await ensure(peer, groupA, true)
     assert.equal(calls.length, 2) // persisted group cooldown
     now += 8 * 86_400_000
-    await db.exec(
-      'update app_private.schedule_import_jobs set next_attempt_at=clock_timestamp()',
+    await db.query(
+      `update app_private.schedule_import_jobs set next_attempt_at=clock_timestamp(),
+       regular_attempt_at=$1::timestamptz where group_id=$2`,
+      [new Date(now - 2 * 86_400_000).toISOString(), groupA],
     )
-    const cached = await ensure(owner, groupA, true)
+    calls.length = 0
+    const cached = await ensure(owner, groupA, false)
+    assert(calls.includes('261-322:regular'))
+    const attempts = calls.length
+    await ensure(peer, groupA, false)
+    assert.equal(calls.length, attempts)
     assert.equal(cached.regular.status, 'stale')
     assert.equal(cached.regular.sourceUnavailable, true)
     assert.equal(await calendar(), 4)

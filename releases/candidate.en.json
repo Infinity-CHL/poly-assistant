@@ -1,14 +1,13 @@
 {
-  "version": "0.6.4",
-  "summary": "Fixed sign-in and PWA updates for authentication and guest access.",
+  "version": "0.6.5",
+  "summary": "Improved schedule refreshes and Moscow calendar navigation.",
   "notes": {
     "features": [],
     "improvements": [
-      "Cloudflare Turnstile adapts to the form width in both light and dark themes."
+      "Improved schedule cache keys and stale snapshot checks when imports are enabled. The last published schedule remains available during source failures."
     ],
     "fixes": [
-      "The production build includes the public Turnstile site key. Protected forms wait for a valid CAPTCHA token.",
-      "Sign-in and /demo load the current app shell when online. The Service Worker update preserves sessions and keeps open tabs in place."
+      "Today follows Moscow calendar changes, including the Sunday-to-Monday boundary. A selected Sunday remains visible even without classes."
     ]
   }
 }

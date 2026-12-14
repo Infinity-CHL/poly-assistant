@@ -118,7 +118,7 @@ export function GroupScheduleImport({
     queryKey: key,
     enabled: Boolean(viewer && groupId && token),
     staleTime: 5 * 60_000,
-    refetchOnReconnect: false,
+    refetchOnReconnect: true,
     retry: false,
     refetchInterval: ({ state }) =>
       !state.error &&
@@ -126,7 +126,10 @@ export function GroupScheduleImport({
         (mode) => state.data?.[mode].status === 'loading',
       )
         ? 3_000
-        : false,
+        : state.data && !state.error
+          ? 5 * 60_000
+          : false,
+    refetchIntervalInBackground: false,
     async queryFn({ signal, client }) {
       if (!viewer || !groupId || !token) return null
       const refresh = manual.current === scope
