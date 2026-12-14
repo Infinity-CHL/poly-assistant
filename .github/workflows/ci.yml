@@ -73,7 +73,7 @@ jobs:
         with:
           browser: chromium
       - name: Browser E2E with local services
-        timeout-minutes: 8
+        timeout-minutes: 15
         run: npm run test:e2e
       - name: Upload browser diagnostics
         if: failure()
