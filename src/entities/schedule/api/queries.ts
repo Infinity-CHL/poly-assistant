@@ -24,6 +24,7 @@ export const scheduleQueries = {
   day: (viewerId: string, selection: ScheduleSelection, date: string) =>
     queryOptions({
       queryKey: ['schedule', viewerId, 'day', selection, date],
+      staleTime: 60_000,
       queryFn: ({ signal }) => reader(signal).day(selection, date),
     }),
 
@@ -31,6 +32,7 @@ export const scheduleQueries = {
     const monday = addCalendarDays(date, 1 - isoWeekday(date))
     return queryOptions({
       queryKey: ['schedule', viewerId, 'week', selection, monday],
+      staleTime: 60_000,
       queryFn: ({ signal }) => reader(signal).week(selection, monday),
     })
   },
@@ -42,7 +44,7 @@ export const scheduleQueries = {
     end: string,
   ) =>
     queryOptions({
-      queryKey: ['schedule', viewerId, 'month', selection, start],
+      queryKey: ['schedule', viewerId, 'month', selection, start, end],
       staleTime: 60_000,
       queryFn: ({ signal }) => reader(signal).between(selection, start, end),
     }),
@@ -61,6 +63,7 @@ export const scheduleQueries = {
   ) =>
     queryOptions({
       queryKey: ['schedule', viewerId, 'session', selection, start, end],
+      staleTime: 60_000,
       queryFn: ({ signal }) => reader(signal).session(selection, start, end),
     }),
 

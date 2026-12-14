@@ -249,7 +249,7 @@ export function ScheduleView({
     }
   }
   const sunday = addCalendarDays(monday, 6)
-  const showSunday = studyDays.has(sunday)
+  const showSunday = date === sunday || studyDays.has(sunday)
   const visibleWeekdays = showSunday ? weekdays : weekdays.slice(0, -1)
   const syncedAt = denied
     ? undefined
