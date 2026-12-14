@@ -154,5 +154,5 @@ test('QA-010 restores Moscow date after reload and browser history navigation', 
     page.getByRole('button', { name: /Вт 1 дек/, pressed: true }),
   ).toBeVisible()
   await page.getByRole('button', { name: 'Сегодня', exact: true }).click()
-  await expect(page).toHaveURL(/date=2026-11-30&from=qa$/)
+  await expect(page).toHaveURL(/schedule\?from=qa$/)
 })

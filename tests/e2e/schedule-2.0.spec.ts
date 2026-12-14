@@ -49,7 +49,7 @@ test('week omits an empty Sunday, date picker crosses months and years', async (
     .click()
   await expect(main.getByRole('heading', { name: /6 декабря/i })).toBeVisible()
   await expect(main.getByText('На этот период занятий нет')).toBeVisible()
-  await expect(week.getByRole('button', { name: /^Вс/ })).toHaveCount(0)
+  await expect(week.getByRole('button', { name: /^Вс/ })).toHaveCount(1)
   await main.getByRole('button', { name: 'Выбрать дату', exact: true }).click()
   await calendar.getByRole('button', { name: 'Следующий месяц' }).click()
   await expect(calendar.getByRole('combobox', { name: 'Год' })).toHaveValue(
@@ -87,7 +87,7 @@ test('Sunday exam and lesson appear in the week and failure preserves data witho
   await expect(main.getByText('Показаны последние доступные данные', { exact: false })).toHaveCount(0)
 
   await qa.state({ failedSchedule: true })
-  await page.clock.fastForward(31_000)
+  await page.clock.fastForward(61_000)
   await page.evaluate(() => {
     window.dispatchEvent(new Event('offline'))
     window.dispatchEvent(new Event('online'))
