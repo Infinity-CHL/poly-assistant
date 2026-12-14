@@ -110,8 +110,6 @@ async function loadDependencies() {
       crossDomain: createCrossDomainTools(
         config.supabaseUrl,
         config.publishableKey,
-        provider,
-        config.routing.tools.id,
         retrieveKnowledge,
       ),
       student: createStudentIntelligence(
@@ -123,8 +121,6 @@ async function loadDependencies() {
       schedule: createScheduleIntelligence(
         config.supabaseUrl,
         config.publishableKey,
-        provider,
-        config.routing.tools.id,
       ),
       retrieveKnowledge,
       store: secretKey

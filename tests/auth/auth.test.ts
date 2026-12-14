@@ -36,6 +36,8 @@ test('credentials and return routes are validated', () => {
   assert.equal(validEmail('anna@example..com'), false)
   assert.equal(validName('   '), false)
   assert.equal(safeDestination('/assistant/abc-123?x=1'), '/')
+  assert.equal(safeDestination('/ASSISTANT/'), '/assistant')
+  assert.equal(safeDestination('/ASSISTANT/11111111-1111-4111-8111-111111111111/'), '/assistant/11111111-1111-4111-8111-111111111111')
   assert.equal(
     safeDestination('/assistant/11111111-1111-4111-8111-111111111111?x=1'),
     '/assistant/11111111-1111-4111-8111-111111111111',

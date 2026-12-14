@@ -47,10 +47,13 @@ export function useChat(ownerId: string, accessToken: string | undefined) {
   const navigate = useNavigate()
   const { pathname } = useLocation()
   const rawChatId = matchPath(routes.chat, pathname)?.params.chatId
-  const chatId = readUuid(rawChatId)
+  const chatId = readUuid(rawChatId)?.toLowerCase() ?? null
   const invalidChatRoute = rawChatId !== undefined && chatId === null
-  const chatPath = pathname === routes.assistant || Boolean(chatId)
-  const pathRef = useRef(pathname)
+  const indexRoute = Boolean(matchPath(routes.assistant, pathname))
+  const authenticated = Boolean(accessToken)
+  const chatPath = indexRoute || Boolean(chatId)
+  const indexRef = useRef(indexRoute)
+  const channel = useRef<BroadcastChannel>(null)
   const [drafts, setDrafts] = useState(() => new Map<string | null, string>())
   const [homeQuestion, setHomeQuestion] = useState(() => readHomeQuestion(ownerId))
   const homeDraft = !chatId || chatId === homeQuestion?.chatId ? homeQuestion : undefined
@@ -81,17 +84,33 @@ export function useChat(ownerId: string, accessToken: string | undefined) {
   const history = useQuery({
     queryKey: historyKey,
     queryFn: ({ signal }) => listChats(ownerId, signal),
-    enabled: Boolean(ownerId && chatPath),
+    enabled: Boolean(ownerId && accessToken && chatPath),
   })
   const selected = useQuery({
     queryKey: chatKey,
     queryFn: ({ signal }) => loadChat(ownerId, chatId ?? '', signal),
-    enabled: Boolean(ownerId && chatId),
+    enabled: Boolean(ownerId && accessToken && chatId),
   })
 
   useLayoutEffect(() => {
-    pathRef.current = pathname
-  }, [pathname])
+    indexRef.current = indexRoute
+  }, [indexRoute])
+
+  useLayoutEffect(() => {
+    if (!ownerId || !authenticated || typeof BroadcastChannel === 'undefined') return
+    const updates = new BroadcastChannel('poly:assistant:' + ownerId)
+    channel.current = updates
+    updates.onmessage = ({ data }) => {
+      const id = readUuid(data)
+      if (!id) return
+      void cache.invalidateQueries({ queryKey: ['assistant-history', ownerId] })
+      void cache.invalidateQueries({ queryKey: ['assistant-chat', ownerId, id] })
+    }
+    return () => {
+      updates.close()
+      channel.current = null
+    }
+  }, [cache, ownerId, authenticated])
 
   useLayoutEffect(
     () => () => {
@@ -138,7 +157,7 @@ export function useChat(ownerId: string, accessToken: string | undefined) {
           current.queued = false
           void cache.invalidateQueries({ queryKey: quotaKey })
           current.answerId = event.answerId
-          if (turn.newChat && pathRef.current === routes.assistant) {
+          if (turn.newChat && indexRef.current) {
             void navigate(routes.assistant + '/' + event.chatId, {
               replace: true,
             })
@@ -195,6 +214,7 @@ export function useChat(ownerId: string, accessToken: string | undefined) {
       cancelAnimationFrame(nextFrame)
       if (active.current === request) {
         try {
+          channel.current?.postMessage(turn.chatId)
           await Promise.all([
             invalidate(turn.chatId),
             cache.invalidateQueries({ queryKey: quotaKey }),
@@ -235,7 +255,7 @@ export function useChat(ownerId: string, accessToken: string | undefined) {
     saveHomeQuestion(ownerId, turn)
     setHomeQuestion(turn)
     updateDraft(null, '')
-    pathRef.current = routes.assistant
+    indexRef.current = true
     void submit(turn)
   }
 
@@ -298,6 +318,7 @@ export function useChat(ownerId: string, accessToken: string | undefined) {
 
   const overlay =
     !isAccessError(selected.error) &&
+    (selected.data !== null || waiting) &&
     live &&
     (live.turn.chatId === chatId || (!chatId && live.turn.newChat))
       ? live
@@ -421,6 +442,7 @@ export function useChat(ownerId: string, accessToken: string | undefined) {
               : message,
           ),
         )
+        channel.current?.postMessage(chatId)
         return action
       } finally {
         void cache.invalidateQueries({ queryKey: chatKey })
@@ -430,10 +452,12 @@ export function useChat(ownerId: string, accessToken: string | undefined) {
     },
     rename: async (id: string, title: string) => {
       await renameChat(ownerId, id, title)
+      channel.current?.postMessage(id)
       await invalidate(id)
     },
     remove: async (id: string) => {
       await deleteChat(ownerId, id)
+      channel.current?.postMessage(id)
       if (homeQuestion?.chatId === id) {
         saveHomeQuestion(ownerId)
         setHomeQuestion(undefined)

@@ -20,6 +20,7 @@ import {
   type TaskActionValues,
 } from '../../../src/shared/lib/task-action.ts'
 import { moscowDate, scheduleIntent } from '../schedule/intent.ts'
+import { resolveSchedulePeriod } from '../schedule/dates.ts'
 import { asksUniversityKnowledge } from '../knowledge/rag.ts'
 import { campusIntent } from './campuses.ts'
 import { taskIntent } from './tasks.ts'
@@ -98,9 +99,9 @@ function dueAt(value: string, now: Date) {
       )
     )
       return undefined
-    const parsed = scheduleIntent('Расписание ' + text, now)
-    if (!parsed || parsed === 'clarify') return undefined
-    date = parsed.args.start
+    const period = resolveSchedulePeriod(text, today)
+    if (!period || period === 'clarify' || period.end !== addCalendarDays(period.start, 1)) return undefined
+    date = period.start
   }
   try {
     return moscowInstant(date, clock?.padStart(5, '0') ?? '23:59')

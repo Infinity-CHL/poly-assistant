@@ -36,7 +36,7 @@ export function RouteTitle() {
   const category = readInternationalCategory(hub?.params.category)
   const title = path === routes.semester ? studyT('semester')
     : category ? internationalT(category) : authKey ? authT(authKey) : commonKey ? t(commonKey)
-    : path.startsWith(routes.assistant + '/') ? t('assistantTitle') : t('notFound')
+    : matchPath(routes.assistant, path) || matchPath(routes.chat, path) ? t('assistantTitle') : t('notFound')
   useEffect(() => {
     document.title = title + ' · ' + brand.displayName
   }, [title])

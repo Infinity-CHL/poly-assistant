@@ -1,13 +1,14 @@
 {
-  "version": "0.6.5",
-  "summary": "Improved schedule refreshes and Moscow calendar navigation.",
+  "version": "0.6.6",
+  "summary": "Improved chat restoration, timetable answers, and the study briefing.",
   "notes": {
     "features": [],
     "improvements": [
-      "Improved schedule cache keys and stale snapshot checks when imports are enabled. The last published schedule remains available during source failures."
+      "Replies display formulas. The briefing separates overdue, upcoming, and undated tasks."
     ],
     "fixes": [
-      "Today follows Moscow calendar changes, including the Sunday-to-Monday boundary. A selected Sunday remains visible even without classes."
+      "Conversations restore from direct links. History changes are reflected in other tabs for the same account.",
+      "Poly keeps the requested timetable period and validates the academic group number."
     ]
   }
 }

@@ -9,7 +9,7 @@ import {
   useRef,
   useSyncExternalStore,
 } from 'react'
-import { Link, NavLink, Outlet, useLocation } from 'react-router'
+import { Link, matchPath, NavLink, Outlet, useLocation } from 'react-router'
 import { useAuth } from '@/features/auth'
 import { PioneerCongratulations } from './pioneer-congratulations'
 import { GroupScheduleImport } from '@/features/schedule-import'
@@ -139,8 +139,7 @@ export function AppLayout() {
   const winterSnow =
     winter &&
     (path === routes.home || path === routes.schedule || path === routes.more)
-  const isAssistant =
-    path === routes.assistant || path.startsWith(routes.assistant + '/')
+  const isAssistant = Boolean(matchPath(routes.assistant, path) || matchPath(routes.chat, path))
   const layout = useRef<HTMLDivElement>(null)
   const main = useRef<HTMLElement>(null)
   const routeContent = useRef<HTMLDivElement>(null)

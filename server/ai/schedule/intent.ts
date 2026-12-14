@@ -12,6 +12,8 @@ export interface ScheduleArgs {
   end: string
   ordinal?: number
   firstExam?: boolean
+  group?: string
+  hours?: { start: string; end: string }
 }
 export type ScheduleIntent =
   { name: ScheduleTool; args: ScheduleArgs } | 'clarify'
@@ -66,7 +68,7 @@ export function scheduleIntent(
       .replace(/\bfree time\b/gu, 'свободное время')
       .replace(/\b(?:schedule|classes|class|lessons?)\b/gu, 'расписание')
       .replace(/^(?:and |what about )?(сегодня|завтра|послезавтра)[?.!]*$/u, '$1')
-    : normalized
+    : normalized.replace(/(?:^|(?<=\s))расп(?=\s|$)/gu, 'расписание')
   const contextualOrdinal =
     previous?.date &&
     /^(?:а\s+)?(?:во сколько|когда|где|кто ведет|аудитория)\s/u.test(text)
@@ -105,8 +107,16 @@ export function scheduleIntent(
     !ordinal
   )
     return undefined
-  // This task reads the student's confirmed selection only.
-  if (/\b\d{3}-\d{3}\b|друг(?:ая|ой|ую)\s+групп/u.test(text)) return 'clarify'
+  const groupMentions = [...text.matchAll(/\b(\d{3})[\s\p{Pd}]?(\d{3})\b/gu)]
+  const group = groupMentions[0] && groupMentions[0][1] + '-' + groupMentions[0][2]
+  if (groupMentions.length > 1 || (!group && /групп(?:а|ы|е|у|ой)|\bgroup\b/u.test(text)))
+    return 'clarify'
+
+  const times = [...text.matchAll(/(?<!\d)(\d{1,2}):(\d{2})(?!\d)/gu)]
+  const hours = times.map((match) => match[1]?.padStart(2, '0') + ':' + match[2])
+  if (hours.length && (hours.length !== 2 ||
+    hours.some((value) => !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value)) ||
+    hours[0]! >= hours[1]! || !/(?:до|по|to)\s+\d{1,2}:\d{2}/u.test(text))) return 'clarify'
 
   if (period === 'clarify') return 'clarify'
   if (
@@ -148,6 +158,8 @@ export function scheduleIntent(
       start,
       end,
       ...(ordinal ? { ordinal } : {}),
+      ...(group && { group }),
+      ...(hours.length === 2 && { hours: { start: hours[0]!, end: hours[1]! } }),
       ...(name === 'get_exam_schedule' && /перв/u.test(text)
         ? { firstExam: true }
         : {}),

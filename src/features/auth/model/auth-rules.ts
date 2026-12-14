@@ -28,8 +28,11 @@ export function isComplete(profile: ProfileSelection | null | undefined) {
 
 export function safeDestination(value: unknown) {
   if (typeof value !== 'string') return '/'
-  const [path, search] = value.split(/[?#]/, 2)
-  if (path === routes.assistant && value.startsWith(routes.assistant + '?')) {
+  const [rawPath, search] = value.split(/[?#]/, 2)
+  const path = /^\/assistant(?:\/[a-f0-9-]+)?\/?$/i.test(rawPath ?? '')
+    ? rawPath?.toLowerCase().replace(/\/$/, '')
+    : rawPath
+  if (path === routes.assistant && value.includes('?')) {
     const topic = readInternationalCategory(new URLSearchParams(search).get('topic'))
     if (topic) return routes.assistant + '?topic=' + topic
   }
