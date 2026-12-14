@@ -37,6 +37,8 @@ const endBoundary = String.raw`(?![\p{L}\d])`
 const weekdayExpression = String.raw`(?:(${qualifier})\s+)?(${dayWord})`
 const weekExpression = String.raw`(?:(${qualifier})\s+)?${weekWord}`
 const relativeAdjective = '(?:ий|яя|ее|ие|его|ему|ем|юю|ей|их|ими|им)'
+const dayCount = /(?:на\s+следующ\p{L}*\s+|\bnext\s+)(\d{1,3})\s+(?:день|дня|дней|days?)(?!\p{L})/u
+const dateRange = /(?:^|\s)(?:с|from)\s+(.+?)\s+(?:по|до|through|to)\s+(.+)$/u
 const relativeExpression = `позавчера|(?:вчера|сегодня|послезавтра|завтра)(?:шн${relativeAdjective})?`
 const isoExpression = String.raw`\d{4}-\d{2}-\d{2}`
 const dottedExpression = String.raw`(\d{1,2})\.(\d{2})(?:\.(\d{4}))?`
@@ -67,6 +69,26 @@ export function resolveSchedulePeriod(
   text: string,
   today: string,
 ): SchedulePeriod | 'clarify' | undefined {
+  const count = dayCount.exec(text)
+  if (count) {
+    const days = Number(count[1])
+    return days > 0 && days <= 120 ? { start: today, end: addCalendarDays(today, days) } : 'clarify'
+  }
+  const range = dateRange.exec(text)
+  if (range?.[1] && range[2] && !range[1].includes(':')) {
+    const start = resolveSchedulePeriod(range[1], today)
+    const end = resolveSchedulePeriod(range[2], today)
+    if (!start || !end || start === 'clarify' || end === 'clarify' ||
+      start.end !== addCalendarDays(start.start, 1) || end.end !== addCalendarDays(end.start, 1)) return 'clarify'
+    let last = end.start
+    // A yearless end month can roll into the next year. Explicit years
+    // and reversed dates within the same month always require clarification.
+    if (last < start.start && !/\b\d{4}\b/.test(range[2]) && last.slice(5, 7) < start.start.slice(5, 7))
+      last = String(Number(start.start.slice(0, 4)) + 1) + last.slice(4)
+    if (!validCalendarDate(last) || last < start.start || last >= addCalendarDays(start.start, 120))
+      return 'clarify'
+    return { start: start.start, end: addCalendarDays(last, 1) }
+  }
   const dates: string[] = []
   const weekMatches = [...text.matchAll(matching(weekExpression))]
   if (weekMatches.length > 1) return 'clarify'

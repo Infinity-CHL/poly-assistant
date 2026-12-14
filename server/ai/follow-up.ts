@@ -76,7 +76,8 @@ function followText(query: string) {
 
 export function studyTravelPlan(query: string, context: AssistantMetadata['context'] | undefined, now: Date) {
   const text = followText(query)
-  const explicit = studyTravel.some((pattern) => pattern.test(text))
+  const explicit = studyTravel.some((pattern) => pattern.test(text)) ||
+    (scheduleRoomQuestion(text) && Boolean(context?.date))
   const schedule = context?.topic && scheduleTopics.has(context.topic)
   if (!explicit && !(schedule && context?.compound !== 'campus_day' && context?.compound !== 'next_campus' && travel.test(text)))
     return undefined
@@ -94,6 +95,8 @@ export function studyTravelPlan(query: string, context: AssistantMetadata['conte
   }
   return { clarify: true } as const
 }
+
+const scheduleRoomQuestion = (text: string) => /^(?:где аудитория|в какой аудитории|where is the classroom)$/u.test(text)
 
 function taskFilter(text: string): TaskIntent | undefined {
   if (/^(?:что |какие |какие задачи )?(?:уже )?просрочен[оы]$/u.test(text))

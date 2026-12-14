@@ -25,7 +25,7 @@ const task = {
 }
 
 test('daily briefing reuses scoped readers and keeps RU/EN questions deterministic', async (t) => {
-  const { run, other, called } = scenario(t)
+  const { run, other } = scenario(t)
   const en = await run('What are my plans for tomorrow?', 'en')
   assert.match(en?.text ?? '', /Scheduled classes: 2/)
   assert.match(en?.metadata?.blocks.find((block) => block.type === 'free_time')?.items?.[0]?.title ?? '', /10:00–11:30/)
@@ -35,7 +35,6 @@ test('daily briefing reuses scoped readers and keeps RU/EN questions determinist
   assert.match(JSON.stringify(en?.metadata), /Лабораторная работа/)
   assert.match((await run('Что мне нужно сделать сегодня?'))?.text ?? '', /Дедлайны на день/)
   assert.doesNotMatch(JSON.stringify(await other('Какие планы на завтра?')), /Математика|Лабораторная/)
-  assert.deepEqual(called, [])
 })
 
 test('daily briefing suppresses windows after a failed or stale schedule read', async (t) => {
@@ -47,12 +46,29 @@ test('daily briefing suppresses windows after a failed or stale schedule read', 
   assert(!result?.metadata?.blocks.some((block) => block.type === 'free_time'))
 })
 
+test('briefing separates overdue, upcoming and undated tasks under the authenticated owner', async (t) => {
+  const { run, requests } = scenario(t, { tasks: [
+    { ...task, title: 'Просроченная лабораторная', due_at: '2026-11-28T21:00:00Z' },
+    { ...task, id: 'later', title: 'Предстоящий доклад', due_at: '2026-11-30T08:00:00Z' },
+    { ...task, id: 'undated', title: 'Задание без даты', due_at: null },
+    { ...task, id: 'done', title: 'Завершённое задание', status: 'completed' },
+    { ...task, id: 'foreign', title: 'Чужое задание', owner_id: 'other-owner' },
+  ] })
+  const result = await run('Какие планы на завтра?')
+  const blocks = JSON.stringify(result?.metadata?.blocks)
+  assert.match(blocks, /Просроченная лабораторная/)
+  assert.match(blocks, /Предстоящий доклад/)
+  assert.match(blocks, /Задание без даты/)
+  assert.doesNotMatch(blocks, /Завершённое|Чужое/)
+  assert(requests.some((url) => url.pathname.endsWith('/tasks') && !url.searchParams.has('or')))
+})
+
 test('briefing finds exam dates deterministically and keeps the existing task reader for weekly deadlines', async (t) => {
   const example = {
     ...classes[0], in_session: true, lesson_type: 'Экзамен', subject_name: 'Физика',
     starts_at: '2026-12-01T10:00:00Z', ends_at: '2026-12-01T11:00:00Z',
   }
-  const { run, called } = scenario(t, { schedule: [example] })
+  const { run } = scenario(t, { schedule: [example] })
   const exam = await run('When is my next exam?', 'en')
   assert.match(exam?.text ?? '', /Next listed exam: 1 Dec 2026 · 13:00/)
   assert.equal(readAssistantMetadata(exam?.metadata)?.blocks[0]?.href, '/schedule/semester')
@@ -65,7 +81,6 @@ test('briefing finds exam dates deterministically and keeps the existing task re
   }
   const week = await run('Какие дедлайны на этой неделе?')
   assert.equal(week?.metadata?.context.date, '2026-11-23')
-  assert.deepEqual(called, [])
 })
 const classes: Partial<ScheduleEntry>[] = [
   {
@@ -99,6 +114,7 @@ function scenario(
   t: TestContext,
   options: {
     schedule?: Partial<ScheduleEntry>[]
+    tasks?: (Omit<typeof task, 'due_at'> & { due_at: string | null })[]
     unavailable?: 'schedule' | 'tasks' | 'document'
     empty?: boolean
     unknown?: boolean
@@ -108,7 +124,6 @@ function scenario(
 ) {
   t.mock.timers.enable({ apis: ['Date'], now })
   const requests: URL[] = []
-  const called: string[] = []
   const rows = options.schedule ?? classes
   t.mock.method(
     globalThis,
@@ -140,7 +155,7 @@ function scenario(
         if (options.unavailable === 'tasks')
           return Response.json({ message: 'temporary' }, { status: 503 })
         return Response.json(
-          queryOwner === owner && !options.empty ? [task] : [],
+          queryOwner === owner && !options.empty ? options.tasks ?? [task] : [],
         )
       }
       assert.equal(current, 'Bearer ' + token)
@@ -179,18 +194,6 @@ function scenario(
   const run = createCrossDomainTools(
     url,
     'sb_publishable_mock',
-    {
-      async selectScheduleFunction(_model, tool, args) {
-        called.push(tool.name)
-        assert.deepEqual(Object.keys(args), ['start', 'end'])
-        assert.doesNotMatch(
-          JSON.stringify({ tool, args }),
-          /verified-owner|owner-jwt|Лабораторная|261-322/,
-        )
-        return { name: tool.name, args: { ...args, owner_id: 'other-owner' } }
-      },
-    },
-    'mock',
     async (accessToken) => {
       assert.equal(accessToken, token)
       if (options.unavailable === 'document') throw new Error('offline')
@@ -213,7 +216,6 @@ function scenario(
   )
   return {
     requests,
-    called,
     run: (query: string, language: 'ru' | 'en' = 'ru', previous?: AssistantMetadata['context']) =>
       run(owner, token, query, signal, language, previous),
     other: (query: string) => run('other-owner', 'other-jwt', query, signal),
@@ -250,7 +252,7 @@ test('составные намерения распознают повестк�
 })
 
 test('расписание и дедлайны за московский день используют один вызов и восстанавливают обе карточки и контекст', async (t) => {
-  const { run, requests, called } = scenario(t)
+  const { run, requests } = scenario(t)
   const result = await run('Что меня ждёт завтра?')
   const metadata = readAssistantMetadata(
     JSON.parse(JSON.stringify(result?.metadata)),
@@ -259,7 +261,6 @@ test('расписание и дедлайны за московский ден�
     metadata?.blocks.map((block) => block.type),
     ['schedule', 'tasks'],
   )
-  assert.deepEqual(called, ['get_study_agenda'])
   assert.match(metadata?.blocks[1]?.items?.[0]?.detail ?? '', /11:00.*Высокий/)
   assert.deepEqual(
     requests
@@ -389,7 +390,7 @@ test('English compound schedule windows use the selected locale and Moscow time'
 })
 
 test('schedule navigation uses the previous day and verified campuses without a provider call', async (t) => {
-  const { run, requests, called } = scenario(t)
+  const { run, requests } = scenario(t)
   const context = { topic: 'schedule', tool: 'get_schedule', date: '2026-11-30', periodEnd: '2026-12-01' } as const
   for (const [question, language] of [['Куда ехать?', 'ru'], ['На учёбу', 'ru'], ['Куда завтра ехать на учёбу?', 'ru'], ['Where should I go?', 'en']] as const) {
     const result = await run(question, language, context)
@@ -405,15 +406,13 @@ test('schedule navigation uses the previous day and verified campuses without a 
   assert.equal(followup?.kind, 'student')
   assert(requests.some((url) => url.pathname.endsWith('/schedule_calendar') &&
     url.searchParams.get('starts_at') === 'gte.2026-11-29T21:00:00.000Z'))
-  assert.deepEqual(called, [])
 })
 
 test('an unqualified room or a new chat cannot generate a guessed campus route', async (t) => {
-  const { run, called } = scenario(t, { schedule: classes.map((item) => ({ ...item, location_label: '405' })) })
+  const { run } = scenario(t, { schedule: classes.map((item) => ({ ...item, location_label: '405' })) })
   const isolated = await run('Куда ехать?')
   assert.match(isolated?.text ?? '', /На какой день/)
   const room = await run('Куда завтра ехать на учёбу?')
   assert.match(room?.text ?? '', /Какую аудиторию проверить/)
   assert(!room?.metadata?.blocks.some((block) => block.type === 'campus'))
-  assert.deepEqual(called, [])
 })

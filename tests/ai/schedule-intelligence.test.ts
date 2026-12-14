@@ -225,7 +225,7 @@ test('инструменты отличают импорт, пустой ден�
   assert.match(empty.text, /Не могу подтвердить, есть ли занятия в этот период/)
 })
 
-test('backend берёт группу и подтверждённую подгруппу профиля под JWT и игнорирует опасные аргументы модели', async (t) => {
+test('backend uses scoped schedule queries and validates explicitly requested groups', async (t) => {
   const routes: URL[] = []
   t.mock.method(
     globalThis,
@@ -242,7 +242,9 @@ test('backend берёт группу и подтверждённую подгр
           assert.equal(url.searchParams.get('id'), 'eq.owner')
           return Response.json([{ group_id: groupId, subgroup_id: subgroupId }])
         case 'academic_groups':
-          return Response.json([{ code: '261-322' }])
+          return Response.json(url.searchParams.has('code')
+            ? url.searchParams.get('code') === 'eq.243-322' ? [{ id: 'another-group' }] : []
+            : [{ code: '261-322' }])
         case 'academic_subgroups':
           assert.equal(url.searchParams.get('group_id'), 'eq.' + groupId)
           return Response.json([{ id: subgroupId }])
@@ -257,22 +259,9 @@ test('backend берёт группу и подтверждённую подгр
       }
     },
   )
-  let calls = 0
   const assistant = createScheduleIntelligence(
     new URL('https://project.supabase.co'),
     'sb_publishable_mock',
-    {
-      async selectScheduleFunction(_model, definition, args) {
-        calls += 1
-        assert.equal(definition.name, 'get_schedule')
-        assert.equal(args.start, '2026-11-30')
-        return {
-          name: 'get_schedule',
-          args: { ...args, group_id: 'чужая группа' },
-        }
-      },
-    },
-    'mock',
   )
   const answer = await assistant(
     'owner',
@@ -280,9 +269,17 @@ test('backend берёт группу и подтверждённую подгр
     'Покажи расписание на 2026-11-30',
     new AbortController().signal,
   )
-  assert.equal(calls, 1)
   assert.match(answer?.metadata?.blocks[0]?.title ?? '', /261-322/)
   assert(routes.some((url) => url.pathname.endsWith('/schedule_calendar')))
+  routes.length = 0
+  for (const code of ['999999', '999-999']) {
+    const result = await assistant('owner', 'student-jwt', 'Расписание группы ' + code, new AbortController().signal)
+    assert.match(result?.text ?? '', /не нашёл эту группу/iu)
+  }
+  const other = await assistant('owner', 'student-jwt', 'Расписание группы 243-322', new AbortController().signal, undefined, undefined, 'en')
+  assert.match(other?.text ?? '', /only show the timetable for your profile group/i)
+  assert(routes.some((url) => url.searchParams.get('code') === 'eq.999-999'))
+  assert(!routes.some((url) => url.pathname.endsWith('/schedule_calendar')))
 })
 
 test('QA-003: метка источника и подтверждение подгруппы студента отображаются отдельно', async () => {

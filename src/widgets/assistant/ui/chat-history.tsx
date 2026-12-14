@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next'
 import { useEffect, useId, useRef, useState } from 'react'
 import { useAssistantChat } from '@/features/assistant-chat'
 import { queryErrorMessage, readableQueryData } from '@/shared/api/query-errors'
+import { useLanguage } from '@/shared/i18n'
 import { cn } from '@/shared/lib/utils'
 import { Button, IconButton } from '@/shared/ui/button'
 import { Input, SearchInput } from '@/shared/ui/fields'
@@ -46,6 +47,7 @@ export function ChatHistory({
 }) {
   const { t: releaseT } = useTranslation('releaseUi')
   const { t } = useTranslation()
+  const { language } = useLanguage()
   const { history, chatId, switchChat, rename, remove, waiting } =
     useAssistantChat()
   const id = useId()
@@ -93,10 +95,8 @@ export function ChatHistory({
       if (action.kind === 'rename') await rename(action.id, title.trim())
       else await remove(action.id)
       setActionOpen(false)
-    } catch (error) {
-      setError(
-        error instanceof Error ? error.message : releaseT("editChatError"),
-      )
+    } catch {
+      setError(releaseT('editChatError'))
     } finally {
       setBusy(false)
     }
@@ -134,6 +134,7 @@ export function ChatHistory({
                 history.error,
                 releaseT("loadHistoryError"),
                 Boolean(data?.length),
+                language,
               )}
             </p>
             <Button variant="ghost" onClick={() => void history.refetch()}>{releaseT("retry")}</Button>

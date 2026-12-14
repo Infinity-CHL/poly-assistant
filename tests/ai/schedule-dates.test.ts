@@ -6,6 +6,29 @@ import { isScheduleHref, scheduleHref } from '../../src/shared/lib/schedule-link
 
 const now = new Date('2026-12-10T12:00:00Z')
 
+test('colloquial dates, explicit ranges and clock ranges never fall back to today', () => {
+  for (const question of ['Какие пары завтра?', 'кагда у миня пара завтра', 'расп завтра']) {
+    assert.deepEqual(scheduleIntent(question, new Date('2026-12-30T21:00:00Z')), {
+      name: 'get_schedule', args: { start: '2027-01-01', end: '2027-01-02' },
+    })
+  }
+  for (const [question, start, end] of [
+    ['Что у меня в эту пятницу?', '2026-12-11', '2026-12-12'],
+    ['Что у меня в следующую среду?', '2026-12-16', '2026-12-17'],
+    ['Расписание на следующие 30 дней', '2026-12-10', '2027-01-09'],
+    ['Пары с 2026-12-29 по 2027-01-02', '2026-12-29', '2027-01-03'],
+    ['Пары с 29 декабря по 2 января', '2026-12-29', '2027-01-03'],
+  ] as const) {
+    assert.deepEqual(scheduleIntent(question, now), { name: 'get_schedule', args: { start, end } })
+  }
+  for (const question of ['Пары с 25:00 до 29:00', 'Пары с 16:00 до 09:00', 'Пары с 31.12 по 30.12']) {
+    assert.equal(scheduleIntent(question, now), 'clarify')
+  }
+  assert.deepEqual(scheduleIntent('Пары с 09:00 до 11:30', now), {
+    name: 'get_schedule', args: { start: '2026-12-10', end: '2026-12-11', hours: { start: '09:00', end: '11:30' } },
+  })
+})
+
 test('qualified weekdays use Moscow calendar weeks, not today or lesson ordinals', () => {
   for (const [query, start, end] of [
     ['Какие пары в этот четверг?', '2026-12-10', '2026-12-11'],

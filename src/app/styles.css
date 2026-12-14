@@ -1084,6 +1084,16 @@ body:has(.pwa-update) .app-header {
 .assistant-markdown > * + * {
   margin-block-start: 0.85em;
 }
+.assistant-markdown .katex {
+  display: inline-block;
+  max-inline-size: 100%;
+  overflow-x: auto;
+  vertical-align: middle;
+}
+.assistant-markdown .katex:has(> math[display="block"]) {
+  display: block;
+  margin-block: 0.5rem;
+}
 .assistant-markdown :is(h1, h2, h3, h4, h5, h6) {
   font-size: 1rem;
   font-weight: 700;

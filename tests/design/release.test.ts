@@ -157,6 +157,7 @@ test('migration policy only admits reviewed SQL for the production project', () 
   assert.deepEqual(eligible, [
     '20261211180710_profile_subgroup_choices.sql',
     ...pendingV062,
+    '20261215120000_assistant_finalize_deleted_chat.sql',
   ])
   assert.deepEqual(applied, [
     '20261201090000_release_updates.sql',

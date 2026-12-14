@@ -1,6 +1,6 @@
 {
   "name": "poly-assistant",
-  "version": "0.6.5",
+  "version": "0.6.6",
   "private": true,
   "type": "module",
   "engines": {
@@ -37,13 +37,16 @@
     "class-variance-authority": "0.7.1",
     "clsx": "2.1.1",
     "i18next": "27.2.11",
+    "katex": "0.16.47",
     "pg": "8.23.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "react-i18next": "18.0.3",
     "react-markdown": "10.1.0",
     "react-router": "7.18.7",
+    "rehype-katex": "7.0.1",
     "remark-gfm": "4.0.1",
+    "remark-math": "6.0.0",
     "tailwind-merge": "3.7.1"
   },
   "devDependencies": {

@@ -54,6 +54,7 @@ const time = new Intl.DateTimeFormat(locale, {
   timeZone: 'Europe/Moscow',
   hour: '2-digit',
   minute: '2-digit',
+  hourCycle: 'h23',
 })
 const dateLabel = new Intl.DateTimeFormat(locale, {
   timeZone: 'Europe/Moscow',
@@ -207,10 +208,11 @@ export async function runScheduleTool(
 
   const { missingDays, sync } = coverage(scopes, start, end)
   const staleCoverage = Boolean(sync && now.getTime() - Date.parse(sync) > maxAge)
-  const available = reliableLessons(raw).filter(
-    ({ row }) =>
+  const reliable = reliableLessons(raw)
+  const available = reliable.filter(({ row, start: lessonStart, end: lessonEnd }) =>
       (!selection?.id || row.id === selection.id) &&
-      (!selection?.subject || row.subject_name === selection.subject),
+      (!selection?.subject || row.subject_name === selection.subject) &&
+      (!args.hours || (time.format(lessonStart) < args.hours.end && time.format(lessonEnd) > args.hours.start)),
   )
   const lessons = args.firstExam
     ? available
@@ -258,14 +260,15 @@ export async function runScheduleTool(
       ? moscowDate(firstLesson.start)
       : args.start
   const exactDay = args.end === addCalendarDays(args.start, 1)
-  const when = exactDay
+  const dates = exactDay
     ? dayLabel(args.start)
     : dayLabel(start) + ' — ' + dayLabel(addCalendarDays(end, -1))
+  const when = dates + (args.hours ? ' · ' + args.hours.start + '–' + args.hours.end : '')
   const windows: ScheduleFacts['windows'] = []
   const freeItems: NonNullable<AssistantBlock['items']> = []
   const reliableWindows = sync && !missingDays.length && !staleCoverage &&
     !unconfirmed && !unknownSubgroup &&
-    !raw.some((row) => row.status === 'scheduled' && !available.some((lesson) => lesson.row === row))
+    !raw.some((row) => row.status === 'scheduled' && !reliable.some((lesson) => lesson.row === row))
   if (reliableWindows && (name === 'get_free_time' || collectFacts)) {
     for (let d = start; d < end; d = addCalendarDays(d, 1)) {
       if (missingDays.includes(d)) continue

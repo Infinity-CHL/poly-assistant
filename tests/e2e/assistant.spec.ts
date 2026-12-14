@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test'
 import { test, expect } from './fixtures'
 import { scanAccessibility } from './axe'
-import { existingChat, firstId, friendChat, sessionFor } from './data'
+import { emailFor, existingChat, firstId, friendChat, password, sessionFor } from './data'
 import type {
   TaskAction,
   TaskActionKind,
@@ -16,6 +16,72 @@ async function say(page: Page, text: string) {
   await chatInput(page).fill(text)
   await send(page).click()
 }
+
+test('assistant aliases preserve a new conversation and sync deletion to another tab', async ({ context, page, qa }) => {
+  await qa.useSession()
+  await page.goto('/ASSISTANT/')
+  await expect(page).toHaveTitle('Ассистент · Поли')
+  await say(page, 'QA восстановление истории')
+  await expect(page).toHaveURL(/\/assistant\/[a-f0-9-]{36}$/)
+  await expect(page.getByText('Учебный mock-ответ.', { exact: false })).toBeVisible()
+  const url = page.url()
+  const other = await context.newPage()
+  await other.goto(url)
+  await expect(other.getByText('Учебный mock-ответ.', { exact: false })).toBeVisible()
+  await page.reload()
+  await expect(page.getByText('Учебный mock-ответ.', { exact: false })).toBeVisible()
+  const history = page.getByRole('button', { name: 'Диалоги', exact: true })
+  await expect(history).toBeVisible()
+  if ((await history.getAttribute('aria-expanded')) === 'false') await history.click()
+  await page.getByRole('listitem').filter({ hasText: 'QA восстановление истории' })
+    .getByRole('button', { name: 'Удалить диалог' }).click()
+  await page.locator('dialog.chat-history-action[open]').getByRole('button', { name: 'Удалить диалог' }).click()
+  await expect(other.getByText('Диалог не найден.')).toBeVisible()
+  await expect(other.getByText('Учебный mock-ответ.', { exact: false })).toHaveCount(0)
+})
+
+test('assistant renders safe MathML, preserves code and fits a narrow viewport', async ({ page, qa }) => {
+  await qa.useSession()
+  await page.setViewportSize({ width: 320, height: 844 })
+  await page.goto('/assistant')
+  await say(page, 'QA формулы')
+  await expect(page.locator('math msup')).toHaveCount(1)
+  await expect(page.locator('math[display=block] mfrac')).toHaveCount(1)
+  await expect(page.locator('math[display=block] msqrt')).toHaveCount(1)
+  await expect(page.locator('pre code')).toContainText('$x^3$')
+  await expect(page.getByText(/Некорректная/)).toBeVisible()
+  await expect(page.locator('a[href*="example.invalid"]')).toHaveCount(0)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+})
+
+test('direct chat survives reauthentication and stays unavailable to another account', async ({ page, qa }) => {
+  const path = '/ASSISTANT/' + existingChat + '/'
+  await page.goto(path)
+  await expect(page).toHaveURL(/\/login\?next=/)
+  await page.getByLabel('Email', { exact: true }).fill(emailFor('first'))
+  await page.getByLabel('Пароль', { exact: true }).fill(password)
+  await page.getByRole('button', { name: 'Войти', exact: true }).click()
+  await expect(page).toHaveURL(new RegExp('/assistant/' + existingChat + '$'))
+  await expect(page.getByText('История первого аккаунта')).toBeVisible()
+
+  async function signOut() {
+    await page.goto('/settings#account')
+    await page.getByRole('button', { name: 'Выйти из аккаунта', exact: true }).click()
+    await page.getByRole('dialog', { name: 'Выйти из аккаунта?' })
+      .getByRole('button', { name: 'Выйти' }).click()
+    await expect(page).toHaveURL(/\/login/)
+  }
+
+  await signOut()
+  await qa.signIn('second')
+  await page.goto(path)
+  await expect(page.getByText('Диалог не найден.')).toBeVisible()
+  await expect(page.getByText('История первого аккаунта')).toHaveCount(0)
+  await signOut()
+  await qa.signIn()
+  await page.goto(path)
+  await expect(page.getByText('История первого аккаунта')).toBeVisible()
+})
 
 test('schedule card preserves its requested date after history reload', async ({ page, qa }) => {
   await qa.useSession()

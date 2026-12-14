@@ -12,6 +12,7 @@ export const widget = `
       host.append(current);
       window.fixtureCaptcha = opts;
       window.fixtureCaptchaCount = (window.fixtureCaptchaCount || 0) + 1;
+      current.dataset.captchaAttempt = String(window.fixtureCaptchaCount);
       return 'widget-' + window.fixtureCaptchaCount;
     },
     remove: () => document.querySelector('[data-captcha-widget]')?.remove(),

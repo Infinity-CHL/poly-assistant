@@ -281,6 +281,7 @@ test('PostgreSQL charges quotas atomically with the provider lease, rejects fore
       '20261130100000_multi_user_assistant.sql',
       '20261130110000_assistant_model_usage.sql',
       '20261206133349_assistant_global_quota.sql',
+      '20261215120000_assistant_finalize_deleted_chat.sql',
     ]) {
       await db.exec(
         await readFile(
@@ -289,6 +290,20 @@ test('PostgreSQL charges quotas atomically with the provider lease, rejects fore
         ),
       )
     }
+    const finalization = await db.query(
+      `select n.nspname as schema, p.proname as name, p.prosecdef as definer, p.proconfig as settings,
+              has_function_privilege('anon', p.oid, 'EXECUTE') as anon,
+              has_function_privilege('authenticated', p.oid, 'EXECUTE') as authenticated,
+              has_function_privilege('service_role', p.oid, 'EXECUTE') as service
+       from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+       where p.proname in ('finalize_assistant_attempt', 'finish_assistant_turn', 'finish_assistant_turn_with_usage')
+       order by n.nspname, p.proname`,
+    )
+    assert.deepEqual(finalization.rows, [
+      { schema: 'app_private', name: 'finalize_assistant_attempt', definer: true, settings: ['search_path=""'], anon: false, authenticated: false, service: false },
+      { schema: 'public', name: 'finish_assistant_turn', definer: true, settings: ['search_path=""'], anon: false, authenticated: false, service: true },
+      { schema: 'public', name: 'finish_assistant_turn_with_usage', definer: true, settings: ['search_path=""'], anon: false, authenticated: false, service: true },
+    ])
     await db.query('insert into auth.users values ($1), ($2)', [owner, student])
     async function begin(
       id: string,
@@ -451,7 +466,28 @@ test('PostgreSQL charges quotas atomically with the provider lease, rejects fore
       /invalid_request/,
     )
 
+    const deleted = newTurn()
+    const deletedAnswer = await begin(owner, deleted, 10, 1000, 3100000)
+    assert.equal(await recordModel(owner, deleted, 'GigaChat-2-Max'), true)
+    await db.exec('reset role')
+    await db.query('delete from public.chats where id = $1', [deleted.chatId])
+    await db.exec('set role service_role')
+    assert.equal(await finish(student, deleted, deletedAnswer.answerId, 120), false)
+    const successor = newTurn()
+    await assert.rejects(begin(student, successor, 10, 1000, 3100000), /queue_full/)
+    assert.equal(await finish(owner, deleted, deletedAnswer.answerId, 120), false)
+    const successorAnswer = await begin(student, successor, 10, 1000, 3100000)
+    assert.equal(await finish(owner, deleted, deletedAnswer.answerId, 250), false)
+    await assert.rejects(begin(owner, newTurn(), 10, 1000, 3100000), /queue_full/)
+    assert.equal(await finish(student, successor, successorAnswer.answerId), true)
+    await db.exec('reset role')
+    assert.deepEqual((await db.query(
+      'select actual_tokens from app_private.assistant_model_usage where owner_id=$1 and attempt_id=$2',
+      [owner, deleted.attemptId],
+    )).rows, [{ actual_tokens: 120 }])
+
     await db.exec('set role authenticated')
+    await assert.rejects(finish(owner, deleted, deletedAnswer.answerId), /permission denied/)
     await assert.rejects(
       recordModel(firstId, firstTurn, 'GigaChat-2-Pro'),
       /permission denied/,

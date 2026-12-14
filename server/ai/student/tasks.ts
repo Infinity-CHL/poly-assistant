@@ -17,7 +17,7 @@ import { taskReminderWindowMs } from '../../../src/shared/lib/task-deadlines.ts'
 import { taskViewHref, type TaskView } from '../../../src/shared/lib/task-view-link.ts'
 import { moscowDate } from '../schedule/intent.ts'
 
-type Filter = 'active' | 'completed' | 'all' | 'urgent' | 'undated'
+type Filter = 'active' | 'incomplete' | 'completed' | 'all' | 'urgent' | 'undated'
 export type TaskIntent =
   | { name: 'get_tasks'; filter: Filter; search?: string }
   | { name: 'get_overdue_tasks' }

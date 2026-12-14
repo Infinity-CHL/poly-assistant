@@ -174,6 +174,44 @@ function mockStore(finish: ChatStore['finish']): ChatStore {
   }
 }
 
+test('compound questions pass same-turn schedule context and make one bounded educational call', async (t) => {
+  const date = '2026-12-15'
+  let educationalCalls = 0
+  const store = mockStore(async () => {})
+  const post = await start(t, async function* (history) {
+    educationalCalls++
+    assert.equal(history.length, 1)
+    assert.match(history[0]?.content ?? '', /Объясни рекурсию[\s\S]*составь план/iu)
+    assert.doesNotMatch(history[0]?.content ?? '', /какие пары|аудитория/iu)
+    yield 'Объяснение и план подготовки.'
+  }, {
+    ...store,
+    begin: async (owner, turn, ...args) => ({
+      ...await store.begin(owner, turn, ...args),
+      history: [{ role: 'user', content: turn.text ?? '' }],
+    }),
+  }, {
+    schedule: async (_owner, _token, query) => /какие пары/iu.test(query)
+      ? { text: 'Подтверждённое занятие.', metadata: { blocks: [], sources: [], context: { date, topic: 'schedule' } } }
+      : undefined,
+    crossDomain: async (_owner, _token, query, _signal, _language, context) => {
+      if (query === 'где аудитория' && context?.date === date) return { text: 'Аудитория в сохранённом расписании.' }
+      if (/когда ближайший экзамен/iu.test(query)) return { text: 'Экзамен из опубликованного расписания.' }
+    },
+  })
+  const response = await post({ ...input, text: 'Какие пары сегодня, где аудитория, объясни рекурсию и составь план подготовки' })
+  const body = await response.text()
+  assert.match(body, /Подтверждённое занятие/)
+  assert.match(body, /Аудитория в сохранённом расписании/)
+  assert.match(body, /Объяснение и план подготовки/)
+  assert.equal(educationalCalls, 1)
+  const exam = await post({ ...input, text: 'Какие пары завтра и когда ближайший экзамен?' })
+  const examBody = await exam.text()
+  assert.match(examBody, /Подтверждённое занятие/)
+  assert.match(examBody, /Экзамен из опубликованного расписания/)
+  assert.equal(educationalCalls, 1)
+})
+
 test('HTTP отклоняет запросы без сессии, от другого аккаунта и с чужого origin', async (t) => {
   const denied = async () => assert.fail('Нельзя обращаться к хранилищу')
   const post = await start(t, () => assert.fail('Нельзя генерировать'), {

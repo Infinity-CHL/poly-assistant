@@ -58,7 +58,7 @@ export async function smartBriefing(
   const daySpan = full || mode === 'windows'
   const reader = createScheduleReader(client, signal)
   const student = useSchedule ? await available(studentSchedule(client, owner, signal), signal) : undefined
-  const tasksIntent = { name: 'get_tasks', filter: 'active' } as const
+  const tasksIntent = { name: 'get_tasks', filter: 'incomplete' } as const
   const [rows, scopes, session, sessionSync, tasks] = await Promise.all([
     student && daySpan ? available(reader.day(student, start), signal) : undefined,
     student && daySpan ? available(reader.coverageRange(student.groupId, start, end, 'regular'), signal) : undefined,
@@ -127,8 +127,9 @@ export async function smartBriefing(
       ? 'Confirm the format and topics with the teacher, then break your preparation into tasks.'
       : 'Уточни у преподавателя формат и темы аттестации, затем раздели подготовку на задачи.')
   }
-  const deadlineRows = tasks?.filter((task) => {
-    if (task.owner_id !== owner || task.status !== 'pending' || !task.due_at || !Number.isFinite(Date.parse(task.due_at))) return false
+  const incomplete = tasks?.filter((task) => task.owner_id === owner && task.status === 'pending')
+  const deadlineRows = incomplete?.filter((task) => {
+    if (!task.due_at || !Number.isFinite(Date.parse(task.due_at)) || Date.parse(task.due_at) <= now.getTime()) return false
     const date = moscowDay(new Date(task.due_at))
     return mode === 'preparation' ? Date.parse(task.due_at) > now.getTime() : date >= start && date < end
   })
@@ -144,6 +145,9 @@ export async function smartBriefing(
         notes.push(count(words.overdue, data.overdue.length) + '.')
         blocks.push(...taskAnswer(data.overdue, { name: 'get_overdue_tasks' }, now, undefined, language).metadata.blocks)
       }
+      const undated = incomplete?.filter((task) => task.due_at === null) ?? []
+      if (undated.length)
+        blocks.push(...taskAnswer(undated, { name: 'get_tasks', filter: 'undated' }, now, undefined, language).metadata.blocks)
     }
     if (full && !deadlineRows.length && data.upcomingDeadlines.length) {
       const nearest = taskAnswer(data.upcomingDeadlines.slice(0, 3),

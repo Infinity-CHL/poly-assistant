@@ -5,7 +5,7 @@ import { scanAccessibility } from './axe'
 test.describe('first visit language choice', () => {
   test.use({ firstLanguageVisit: true })
 
-  test('language follows the device, survives reload and switching keeps the sign-up form intact', async ({
+  test('auth follows the device language and remembers changes made outside auth', async ({
   page,
 }) => {
   await page.addInitScript(() => {
@@ -17,21 +17,16 @@ test.describe('first visit language choice', () => {
     page.getByRole('heading', { name: 'Registration' }),
   ).toBeVisible()
   await expect(page.getByLabel('Family name', { exact: true })).toBeVisible()
-  await page.getByLabel('Given name', { exact: true }).fill('Amélie')
-  const picker = page.getByRole('button', { name: /^(RU|EN)$/ })
-  await picker.click()
-  await expect(page.getByText('More languages')).toBeVisible()
-  await page.keyboard.press('Escape')
-  await expect(picker).toHaveAttribute('aria-expanded', 'false')
-  await picker.click()
+  await expect(page.getByRole('button', { name: /^(RU|EN)$/ })).toHaveCount(0)
+  await page.goto('/welcome')
   await page.getByRole('button', { name: 'Русский', exact: true }).click()
+  await page.goto('/register')
   await expect(page.getByRole('heading', { name: 'Регистрация' })).toBeVisible()
-  await expect(page.getByLabel('Имя', { exact: true })).toHaveValue(
-    'Amélie',
-  )
+  await expect(page.getByLabel('Имя', { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: /^(RU|EN)$/ })).toHaveCount(0)
   await page.reload()
   await expect(page.locator('html')).toHaveAttribute('lang', 'ru')
-  await picker.click()
+  await page.goto('/welcome')
   await page.getByRole('button', { name: 'English', exact: true }).click()
   await page.goto('/international')
   await expect(
