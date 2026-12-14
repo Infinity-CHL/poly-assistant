@@ -13,3 +13,9 @@ playwright/.cache/
 
 .vercel
 .env*
+
+# Locally restored third-party agent skills; commit only their lockfile.
+/.agents/skills/frontend-design/
+/.agents/skills/vercel-composition-patterns/
+/.agents/skills/vercel-react-best-practices/
+/.agents/skills/web-design-guidelines/
