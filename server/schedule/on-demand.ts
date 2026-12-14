@@ -133,7 +133,15 @@ export function createOnDemandSchedule(
       const wanted = scheduleImportModes.filter((mode) => {
         if ('before' in request) return periodicDue(mode, job)
         const published = rows.get(mode)
-        return !published || request.refresh
+        if (!published || request.refresh) return true
+        // The persisted lease/cooldown still applies. Avoid re-reading an
+        // unavailable or expired source on every page visit: one automatic
+        // stale-snapshot check per mode per day, in addition to manual checks.
+        const attemptedAt = job?.[attemptColumn[mode]]
+        return (
+          stale(published) &&
+          (!attemptedAt || now() - Date.parse(attemptedAt) >= 24 * 60 * 60_000)
+        )
       })
       if (!wanted.length || job?.active || running >= 2)
         return present(
