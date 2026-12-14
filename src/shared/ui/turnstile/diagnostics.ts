@@ -19,6 +19,15 @@ export function turnstileErrorCode(value: unknown): string {
   return 'unknown'
 }
 
+export function turnstileFailure(value: unknown) {
+  const code = turnstileErrorCode(value)
+  if (code === '110600' || code === '110620') return { status: 'timeout', automatic: false } as const
+  if (code === '200100') return { status: 'clock', automatic: false } as const
+  if (['110100', '110110', '110200', '400020', '400021', '400070'].includes(code))
+    return { status: 'configuration', automatic: false } as const
+  return { status: 'error', automatic: code === '300*' || code === '600*' } as const
+}
+
 export function reportTurnstileIssue(issue: Issue, code?: unknown) {
   console.warn('[Poly Turnstile]', issue, turnstileErrorCode(code))
 }

@@ -8,7 +8,8 @@
     ],
     "fixes": [
       "Conversations restore from direct links. History changes are reflected in other tabs for the same account.",
-      "Poly keeps the requested timetable period and validates the academic group number."
+      "Poly keeps the requested timetable period and validates the academic group number.",
+      "Poly can retry temporary security-check failures without clearing the form. Authentication screens use your saved or device language."
     ]
   }
 }

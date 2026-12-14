@@ -1,4 +1,3 @@
-import { LanguagePicker } from '@/shared/ui/language-picker'
 import { useState } from 'react'
 import { Outlet, useLocation } from 'react-router'
 import { PolyPersona } from '@/shared/ui/poly-persona'
@@ -20,9 +19,6 @@ function AuthCard({ pathname }: { pathname: string }) {
     signInRoute && cue.state === 'thinking' && auth.isAuthenticated
   return (
     <div className="grid w-full min-w-0 max-w-md gap-3">
-      <div className="justify-self-end">
-        <LanguagePicker dropdown short />
-      </div>
       {showPersona && (
         <div>
           <PolyPersona

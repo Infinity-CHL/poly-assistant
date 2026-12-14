@@ -290,6 +290,20 @@ test('PostgreSQL charges quotas atomically with the provider lease, rejects fore
         ),
       )
     }
+    const finalization = await db.query(
+      `select n.nspname as schema, p.proname as name, p.prosecdef as definer, p.proconfig as settings,
+              has_function_privilege('anon', p.oid, 'EXECUTE') as anon,
+              has_function_privilege('authenticated', p.oid, 'EXECUTE') as authenticated,
+              has_function_privilege('service_role', p.oid, 'EXECUTE') as service
+       from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+       where p.proname in ('finalize_assistant_attempt', 'finish_assistant_turn', 'finish_assistant_turn_with_usage')
+       order by n.nspname, p.proname`,
+    )
+    assert.deepEqual(finalization.rows, [
+      { schema: 'app_private', name: 'finalize_assistant_attempt', definer: true, settings: ['search_path=""'], anon: false, authenticated: false, service: false },
+      { schema: 'public', name: 'finish_assistant_turn', definer: true, settings: ['search_path=""'], anon: false, authenticated: false, service: true },
+      { schema: 'public', name: 'finish_assistant_turn_with_usage', definer: true, settings: ['search_path=""'], anon: false, authenticated: false, service: true },
+    ])
     await db.query('insert into auth.users values ($1), ($2)', [owner, student])
     async function begin(
       id: string,

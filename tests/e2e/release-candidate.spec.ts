@@ -15,15 +15,16 @@ test('PWA promotion is after sign in, dismissible, and manual install stays in s
   await expect(page.getByRole('button', { name: 'Установить приложение', exact: true })).toBeVisible()
 })
 
-test('public titles follow route and language after leaving sign in', async ({ page, qa }) => {
+test('public titles follow route and the saved language on sign in', async ({ page, qa }) => {
   await qa.state()
   await page.goto('/login')
   await expect(page).toHaveTitle('Вход · Поли')
-  await page.getByRole('button', { name: 'RU', exact: true }).click()
-  await page.getByRole('button', { name: 'English', exact: true }).click()
-  await expect(page).toHaveTitle('Sign in · Поли')
+  await expect(page.getByRole('button', { name: 'RU', exact: true })).toHaveCount(0)
   await page.goto('/welcome')
+  await page.getByRole('button', { name: 'English', exact: true }).click()
   await expect(page).toHaveTitle('About Poly · Поли')
+  await page.goto('/login')
+  await expect(page).toHaveTitle('Sign in · Поли')
   await page.goto('/international')
   await expect(page).toHaveTitle('International student support · Поли')
 })
