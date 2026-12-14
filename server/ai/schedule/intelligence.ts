@@ -5,24 +5,12 @@ import { createScheduleReader } from '../../../src/entities/schedule/api/reader.
 import {
   scheduleIntent,
   type ScheduleIntent,
-  validateScheduleArgs,
-  type ScheduleArgs,
 } from './intent.ts'
-import { scheduleFunction } from './function.ts'
 import {
   runScheduleTool,
   type ScheduleAnswer,
   type LessonSelection,
 } from './tools.ts'
-
-type Provider = {
-  selectScheduleFunction(
-    model: string,
-    definition: ReturnType<typeof scheduleFunction>,
-    args: ScheduleArgs,
-    signal: AbortSignal,
-  ): Promise<{ name: unknown; args: unknown } | undefined>
-}
 
 export async function studentSchedule(
   client: SupabaseClient<Database>,
@@ -66,8 +54,6 @@ export async function studentSchedule(
 export function createScheduleIntelligence(
   url: URL,
   publishableKey: string,
-  provider: Provider,
-  model: string,
 ) {
   return async function (
     owner: string,
@@ -98,6 +84,19 @@ export function createScheduleIntelligence(
         }
 
       const student = await studentSchedule(client, owner, signal)
+      if (intent.args.group && student?.group !== intent.args.group) {
+        const group = await client.from('academic_groups').select('id')
+          .eq('code', intent.args.group).abortSignal(signal).maybeSingle()
+        if (group.error) throw group.error
+        return { text: group.data
+          ? language === 'en'
+            ? 'I can only show the timetable for your profile group.'
+            : 'Могу показать расписание только группы из твоего профиля.'
+          : language === 'en'
+            ? 'I couldn’t find that group in the catalog. Check the group number.'
+            : 'Не нашёл эту группу в каталоге. Проверь номер группы.',
+        }
+      }
       if (!student)
         return {
           text: (language === 'en' ? "Choose an academic group in your profile to view its schedule." : 'Чтобы я мог показать расписание, выбери учебную группу в профиле.'),
@@ -114,25 +113,11 @@ export function createScheduleIntelligence(
           },
         }
 
-      // GigaChat sees a single allowlisted function and dates, never the profile, user ID or JWT.
-      const timeout = AbortSignal.any([signal, AbortSignal.timeout(8_000)])
-      const candidate = await provider
-        .selectScheduleFunction(
-          model,
-          scheduleFunction(intent.name, intent.args),
-          intent.args,
-          timeout,
-        )
-        .catch(() => undefined)
       signal.throwIfAborted()
-      const args =
-        candidate?.name === intent.name
-          ? validateScheduleArgs(candidate.args, intent.args)
-          : undefined
       return await runScheduleTool(
         createScheduleReader(client, signal),
         intent.name,
-        args ?? intent.args,
+        intent.args,
         student,
         now,
         reference?.selection,

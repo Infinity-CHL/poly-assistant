@@ -470,6 +470,8 @@ export function createAssistantServer(
             const questions = independentQuestions(query)
             if (questions) {
               const results = []
+              const educational: string[] = []
+              let context = previous?.metadata?.context
               for (const question of questions.slice(0, 4)) {
                 signal.throwIfAborted()
                 const action = taskCommand(question) || needsSemanticTaskIntent(question) ||
@@ -485,11 +487,16 @@ export function createAssistantServer(
                   if (academicPolicyIntent(question) || asksUniversityKnowledge(question)) {
                     return retrieveKnowledge?.(accessToken, question, signal, undefined, language)
                   }
-                  return (await crossDomain?.(verifiedOwner, accessToken, question, signal, language)) ??
+                  return (await crossDomain?.(verifiedOwner, accessToken, question, signal, language, context)) ??
                     (await student?.(verifiedOwner, accessToken, question, signal, undefined, language)) ??
-                    (await schedule?.(verifiedOwner, accessToken, question, signal, undefined, undefined, language))
+                    (await schedule?.(verifiedOwner, accessToken, question, signal, context, undefined, language))
                 })().catch(() => undefined)
                 signal.throwIfAborted()
+                if (result?.metadata?.context.date) context = result.metadata.context
+                if (!result && /^(?:объясни|составь (?:учебный )?план|explain|make a (?:study |preparation )?plan)(?!\p{L})/iu.test(question)) {
+                  educational.push(question)
+                  continue
+                }
                 results.push(result ?? { text: language === 'en'
                   ? 'I couldn’t verify an answer. Send this question separately.'
                   : 'Не удалось подтвердить ответ. Отправь этот вопрос отдельно.',
@@ -499,10 +506,22 @@ export function createAssistantServer(
               if (recorded.length) metadata = {
                 blocks: recorded.flatMap((result) => result.blocks).slice(0, 12),
                 sources: [...new Map(recorded.flatMap((result) => result.sources).map((source) => [source.url, source])).values()].slice(0, 12),
-                context: recorded.length === 1 ? recorded[0]!.context : {},
+                context: recorded.length === 1 ? recorded[0]!.context : context ?? {},
               }
-              yield results.map(({ text }, index) => String(index + 1) + '. ' + text).join('\n\n')
-              if (questions.length > results.length) yield language === 'en'
+              if (results.length) yield results.map(({ text }, index) => String(index + 1) + '. ' + text).join('\n\n')
+              if (educational.length) {
+                if (results.length) yield '\n\n'
+                const instruction = language === 'en'
+                  ? 'Answer these educational questions only. Do not infer university records.\n'
+                  : 'Ответь только на эти учебные вопросы. Не предполагай никаких данных об университете.\n'
+                try {
+                  yield* chat([{ role: 'user', content: instruction + educational.join('\n') }], signal, language)
+                } catch {
+                  signal.throwIfAborted()
+                  yield language === 'en' ? '\n\nThe educational part is temporarily unavailable.' : '\n\nУчебную часть пока не удалось подготовить.'
+                }
+              }
+              if (questions.length > results.length + educational.length) yield language === 'en'
                 ? '\n\nSend the remaining questions in a new message.'
                 : '\n\nОтправь оставшиеся вопросы в новом сообщении.'
               return

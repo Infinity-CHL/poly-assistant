@@ -419,11 +419,6 @@ export function CredentialsForm({ mode }: { mode: Mode }) {
             {localT('registerTitle')}
           </Link>
         )}
-        {mode === 'login' && (
-          <Link className={authLink} to={routes.international}>
-            {i18n.t('support', { ns: 'common' })}
-          </Link>
-        )}
         {(mode === 'login' || (reset && !auth.recovery && !message)) && (
           <Link className={authLink} to={routes.forgotPassword + returnSearch}>
             {localT('recover')}

@@ -551,7 +551,9 @@ async function assistant(
   if (phase) mock.proposals.set(phase.id, { owner, chat, answer, phase })
   const finish = (status: 'completed' | 'interrupted') => {
     if (response.destroyed || response.writableEnded) return
-    const end = status === 'completed' ? 'Учебный mock-ответ.' : ''
+    const end = status === 'completed' ? text === 'QA формулы'
+      ? 'Формула $x^2$.\n\n$$\n\\begin{aligned}\\frac{1}{2}&=\\sqrt{x}\\\\a+b&=c\\end{aligned}\n$$\n\nНекорректная $\\unknown{x}$.\n\n$$\\href{https://example.invalid}{ссылка}$$\n\n```text\n$x^3$\n```'
+      : 'Учебный mock-ответ.' : ''
     if (end) emit({ type: 'delta', text: end })
     const extra = phase ? metadata(phase) : text === 'QA расписание на 30 ноября' ? {
       blocks: [{ type: 'schedule', title: 'Расписание · 261-322', href: '/schedule?date=2026-11-30' }],

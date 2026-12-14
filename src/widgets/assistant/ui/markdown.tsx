@@ -1,10 +1,12 @@
 import { useTranslation } from 'react-i18next'
-import { memo, useRef, useState } from 'react'
-import Markdown, { type Components } from 'react-markdown'
+import { lazy, memo, useRef, useState } from 'react'
+import Markdown, { type Components, type Options } from 'react-markdown'
 import { verifiedHttps } from '@/shared/lib/assistant-response'
 import { IconButton } from '@/shared/ui/button'
 import { Icon } from '@/shared/ui/icon'
 import remarkGfm from 'remark-gfm'
+
+const MarkdownMath = lazy(() => import('./markdown-math'))
 
 const relativeOrigin = 'https://app.invalid'
 
@@ -64,41 +66,45 @@ export const AssistantMarkdown = memo(function AssistantMarkdown({
   text: string
 }) {
   const { t } = useTranslation()
+  const render = ({ remarkPlugins, rehypePlugins }: Pick<Options, 'remarkPlugins' | 'rehypePlugins'> = {}) => (
+    <Markdown
+      skipHtml
+      remarkPlugins={[remarkGfm, ...(remarkPlugins ?? [])]}
+      rehypePlugins={rehypePlugins}
+      disallowedElements={['img', 'input']}
+      urlTransform={safeLink}
+      components={{
+        a: ({ href, children }) =>
+          href ? (
+            <a
+              href={href}
+              target={href.startsWith('/') ? undefined : '_blank'}
+              rel="noopener noreferrer"
+            >
+              {children}
+            </a>
+          ) : (
+            <span>{children}</span>
+          ),
+        pre: CodeBlock,
+        table: ({ children }) => (
+          <div
+            role="region"
+            aria-label={t('markdownTable')}
+            tabIndex={0}
+            className="assistant-table overflow-x-auto rounded-lg border border-border"
+          >
+            <table>{children}</table>
+          </div>
+        ),
+      }}
+    >
+      {text}
+    </Markdown>
+  )
   return (
     <div className="assistant-markdown motion-reveal min-w-0 wrap-anywhere">
-      <Markdown
-        skipHtml
-        remarkPlugins={[remarkGfm]}
-        disallowedElements={['img', 'input']}
-        urlTransform={safeLink}
-        components={{
-          a: ({ href, children }) =>
-            href ? (
-              <a
-                href={href}
-                target={href.startsWith('/') ? undefined : '_blank'}
-                rel="noopener noreferrer"
-              >
-                {children}
-              </a>
-            ) : (
-              <span>{children}</span>
-            ),
-          pre: CodeBlock,
-          table: ({ children }) => (
-            <div
-              role="region"
-              aria-label={t('markdownTable')}
-              tabIndex={0}
-              className="assistant-table overflow-x-auto rounded-lg border border-border"
-            >
-              <table>{children}</table>
-            </div>
-          ),
-        }}
-      >
-        {text}
-      </Markdown>
+      {/\$[^$]+\$/u.test(text) ? <MarkdownMath render={render} /> : render()}
     </div>
   )
 })

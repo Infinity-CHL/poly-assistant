@@ -386,6 +386,7 @@ export function AssistantView() {
                           selected.error,
                           t('chatLoadFailed'),
                           hasTranscript,
+                          language,
                         )
                       : t('chatNotFound')}
                   </p>

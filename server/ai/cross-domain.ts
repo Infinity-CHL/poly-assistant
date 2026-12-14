@@ -22,8 +22,6 @@ import { studentSchedule } from './schedule/intelligence.ts'
 import {
   moscowDate,
   scheduleIntent,
-  validateScheduleArgs,
-  type ScheduleArgs,
   type ScheduleTool,
 } from './schedule/intent.ts'
 import {
@@ -38,21 +36,6 @@ import { studyTravelPlan } from './follow-up.ts'
 
 type Mode =
   'agenda' | 'task_window' | 'next_campus' | 'campus_day' | 'document_window'
-const toolNames: Record<Mode, string> = {
-  agenda: 'get_study_agenda',
-  task_window: 'find_task_window',
-  next_campus: 'get_next_lesson_campus',
-  campus_day: 'get_lesson_campuses',
-  document_window: 'get_document_visit_windows',
-}
-const purpose: Record<Mode, string> = {
-  agenda: 'Показать пары и дедлайны за период',
-  task_window: 'Найти промежутки между занятиями для учебной задачи',
-  next_campus: 'Показать место ближайшего занятия',
-  campus_day: 'Показать площадки занятий за период',
-  document_window: 'Показать подтверждённую инструкцию и окна по расписанию',
-}
-
 export function crossDomainPlan(query: string, now: Date) {
   if (unsupportedAction(query) || /^(?:(?:please|(?:can|could) you)\s+)*(?:add|create|update|delete|complete|move|mark)\b/u.test(normalize(query))) return undefined
   const text = normalize(query)
@@ -103,10 +86,9 @@ export function crossDomainPlan(query: string, now: Date) {
 
   const parsed = scheduleIntent('Расписание ' + text, now)
   if (parsed === 'clarify') return { mode, text, clarify: true } as const
+  if (parsed?.args.group) return undefined
   const start = parsed?.args.start ?? moscowDate(now)
-  let end = parsed?.args.end ?? addCalendarDays(start, 1)
-  // Composition is deliberately bounded to one day or one calendar week.
-  if (!/недел|\bweek\b/u.test(text)) end = addCalendarDays(start, 1)
+  const end = parsed?.args.end ?? addCalendarDays(start, 1)
   const schedule: ScheduleTool =
     mode === 'next_campus'
       ? 'get_next_lesson'
@@ -115,17 +97,9 @@ export function crossDomainPlan(query: string, now: Date) {
         : mode === 'task_window' || mode === 'document_window'
           ? 'get_free_time'
           : 'get_schedule'
-  return { mode, schedule, args: { start, end }, text } as const
+  return { mode, schedule, args: { start, end, ...(parsed?.args.hours && { hours: parsed.args.hours }) }, text } as const
 }
 
-type Provider = {
-  selectScheduleFunction(
-    model: string,
-    definition: { name: string; description: string; parameters: object },
-    args: ScheduleArgs,
-    signal: AbortSignal,
-  ): Promise<{ name: unknown; args: unknown } | undefined>
-}
 type TaskRows = Awaited<ReturnType<typeof readTasks>>
 const deadlineIntent = {
   name: 'get_upcoming_deadlines',
@@ -311,8 +285,6 @@ async function settled<T>(promise: Promise<T>, signal: AbortSignal) {
 export function createCrossDomainTools(
   url: URL,
   key: string,
-  provider: Provider,
-  model: string,
   retrieveKnowledge: ReturnType<typeof createKnowledgeRetrieval>,
 ) {
   return async function (
@@ -348,35 +320,8 @@ export function createCrossDomainTools(
         text: (language === 'en' ? "Which date or day of the week? I use the academic group in your profile." : 'Уточни дату или день недели. Я использую группу из твоего профиля.'),
       }
     const { mode, text, schedule } = plan
-    const expected = plan.args
-    // The model receives one safe tool description and dates. Scope and reads are decided on the server.
-    const choice = travel ? undefined : await provider
-      .selectScheduleFunction(
-        model,
-        {
-          name: toolNames[mode],
-          description: purpose[mode],
-          parameters: {
-            type: 'object',
-            properties: {
-              start: { type: 'string', description: 'Первый день по Москве' },
-              end: {
-                type: 'string',
-                description: 'Исключающая граница по Москве',
-              },
-            },
-            required: ['start', 'end'],
-          },
-        },
-        expected,
-        AbortSignal.any([signal, AbortSignal.timeout(8_000)]),
-      )
-      .catch(() => undefined)
     signal.throwIfAborted()
-    const args =
-      (choice?.name === toolNames[mode] &&
-        validateScheduleArgs(choice.args, expected)) ||
-      expected
+    const args = plan.args
     const needsTasks = mode === 'agenda' || mode === 'task_window'
     const taskIntent = mode === 'agenda' ? deadlineIntent : activeIntent
     const taskScope = mode === 'agenda' ? args : undefined

@@ -40,6 +40,7 @@ function build(output: string, version?: string, captcha = process.env.QA_TURNST
         VITE_TURNSTILE_SITE_KEY: captcha
           ? '1x00000000000000000000AA'
           : '',
+        VITE_GUEST_DEMO_ENABLED: captcha && !captchaUpgrade ? 'true' : 'false',
         VITE_ASSISTANT_API_URL: '',
         VITE_STAFF_CONSOLE_ENABLED: 'true',
         VITE_PIONEER_ENABLED:

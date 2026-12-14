@@ -77,6 +77,97 @@ test('a same-version legacy worker upgrades without clearing storage or reloadin
 
 const protectedBuild = process.env.QA_TURNSTILE === 'true' && process.env.QA_CAPTCHA_UPGRADE !== 'true'
 
+test('generic challenge failures retry twice, preserve credentials and require a fresh token', async ({ qa, page }) => {
+  test.skip(!protectedBuild, 'Requires the regular Turnstile fixture build')
+  await qa.state()
+  await fixture(page)
+  await page.clock.install()
+  await page.goto('/login')
+  const submit = page.getByRole('button', { name: 'Войти', exact: true })
+  const current = page.locator('[data-captcha-widget]')
+  await page.getByLabel('Email', { exact: true }).fill(emailFor('first'))
+  await page.getByLabel('Пароль', { exact: true }).fill(password)
+  const requests: (string | undefined)[] = []
+  await page.route('**/auth/v1/token?grant_type=password', (route) => {
+    requests.push(wireToken(route.request().postDataJSON()))
+    return route.continue()
+  })
+  for (const [attempt, delay] of [[1, 750], [2, 1500]] as const) {
+    await expect(current).toHaveAttribute('data-captcha-attempt', String(attempt))
+    await challenge(page, 'error-callback', '600010')
+    await challenge(page, 'callback', 'late-old-token')
+    await expect(submit).toBeDisabled()
+    await expect(page.getByText('Повторяем проверку безопасности…')).toBeVisible()
+    await page.clock.fastForward(delay + 10)
+  }
+  await expect(current).toHaveAttribute('data-captcha-attempt', '3')
+  await challenge(page, 'error-callback', '600010')
+  await page.clock.fastForward(10_000)
+  await expect(current).toHaveAttribute('data-captcha-attempt', '3')
+  await expect(page.getByText(/VPN, прокси или настройки браузера/)).toBeVisible()
+  await expect(page.getByLabel('Email', { exact: true })).toHaveValue(emailFor('first'))
+  await expect(page.getByLabel('Пароль', { exact: true })).toHaveValue(password)
+  expect(requests).toEqual([])
+
+  await page.getByRole('button', { name: 'Повторить проверку' }).click()
+  await expect(current).toHaveAttribute('data-captcha-attempt', '4')
+  await challenge(page, 'callback', 'expired-before-submit')
+  await expect(submit).toBeEnabled()
+  await page.clock.fastForward(300_001)
+  await expect(submit).toBeDisabled()
+  await expect(page.getByRole('alert')).toContainText('Срок проверки истёк')
+  expect(requests).toEqual([])
+  await page.getByRole('button', { name: 'Повторить проверку' }).click()
+  await challenge(page, 'callback', 'new-valid-token')
+  await submit.evaluate((button) => {
+    const form = (button as HTMLButtonElement).form!
+    form.requestSubmit()
+    form.requestSubmit()
+  })
+  await expect.poll(() => requests).toEqual(['new-valid-token'])
+})
+
+test('permanent configuration failure is localized and does not retry', async ({ qa, page }) => {
+  test.skip(!protectedBuild, 'Requires the regular Turnstile fixture build')
+  await qa.state()
+  await page.addInitScript(() => localStorage.setItem('poly-assistant:language', 'en'))
+  await fixture(page)
+  await page.clock.install()
+  await page.goto('/login')
+  await challenge(page, 'error-callback', '110200')
+  await page.clock.fastForward(10_000)
+  await expect(page.locator('[data-captcha-widget]')).toHaveAttribute('data-captcha-attempt', '1')
+  await expect(page.getByRole('alert')).toContainText('The security check is currently unavailable for this site')
+  await expect(page.getByRole('button', { name: 'Retry the security check' })).toHaveCount(0)
+})
+
+test('guest entry waits for CAPTCHA and uses each submitted token once', async ({ qa, page }) => {
+  test.skip(!protectedBuild, 'Requires the regular Turnstile fixture build')
+  await qa.state()
+  await fixture(page)
+  const requests: (string | undefined)[] = []
+  await page.route('**/auth/v1/signup', (route) => {
+    requests.push(wireToken(route.request().postDataJSON()))
+    return route.fulfill({
+      status: 400,
+      headers: { 'x-supabase-api-version': '2024-01-01' },
+      json: { code: 'captcha_failed', message: 'Fixture rejection' },
+    })
+  })
+  await page.goto('/demo')
+  const proceed = page.getByRole('button', { name: 'Продолжить', exact: true })
+  await expect(proceed).toBeDisabled()
+  expect(requests).toEqual([])
+  await challenge(page, 'callback', 'guest-first-token')
+  await proceed.click()
+  await expect.poll(() => requests).toEqual(['guest-first-token'])
+  await expect(proceed).toBeDisabled()
+  await expect(page.locator('[data-captcha-widget]')).toHaveAttribute('data-captcha-attempt', '2')
+  await challenge(page, 'callback', 'guest-fresh-token')
+  await proceed.click()
+  await expect.poll(() => requests).toEqual(['guest-first-token', 'guest-fresh-token'])
+})
+
 test('Turnstile blocks login on script failure and expiry, rotates tokens and prevents duplicate submit', async ({ qa, page }) => {
   test.skip(!protectedBuild, 'Requires the regular Turnstile fixture build')
   await qa.state()
