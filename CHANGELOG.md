@@ -1,6 +1,15 @@
 # История изменений
 
-## В разработке — v0.6.6 Beta
+## В разработке — v0.6.7 Beta
+
+Кандидат 0.6.7 Beta — Social Sign-in & Account Linking.
+
+- В настройках аккаунта видно, подключён ли Google и подтверждён ли email. Наличие рабочего пароля интерфейс не подтверждает.
+- На изолированном стенде подготовлены вход, регистрация и привязка Google через Supabase PKCE. Публичная активация требует отдельной приёмки.
+
+[Матрица приёмки](docs/v0.6.7-release-acceptance.md)
+
+## 0.6.6 Beta — Assistant Reliability & QA Hotfix
 
 Кандидат 0.6.6 Beta — Assistant Reliability & QA Hotfix.
 
