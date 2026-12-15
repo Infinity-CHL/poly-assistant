@@ -105,6 +105,12 @@ test('callback consumes one attempt, ignores wrong state, sanitizes next, and re
   save({ ...attempt(), startedAt: Date.now() - 600_000 })
   assert.equal((await finishSocialCallback(params('code=ok'), exchange, tab)).kind, 'failed')
   assert.equal(calls, 1)
+  save(attempt({ kind: 'sign-in', next: '/schedule?date=2026-12-15&unknown=drop' }))
+  assert.deepEqual(await finishSocialCallback(params('code=ok'), exchange, tab),
+    { kind: 'success', destination: '/schedule?date=2026-12-15' })
+  save(attempt({ kind: 'sign-in', next: '/tasks?view=overdue&template=medical#ignored' }))
+  assert.deepEqual(await finishSocialCallback(params('code=ok'), exchange, tab),
+    { kind: 'success', destination: '/tasks?view=overdue&template=medical' })
 })
 
 test('starts Google only when enabled and binds Supabase PKCE to the same tab and allow-listed origin', async () => {

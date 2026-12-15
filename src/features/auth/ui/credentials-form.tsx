@@ -4,6 +4,7 @@ import { useBlockAppUpdate } from '@/shared/lib/update-safety'
 import { useId, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useLocation } from 'react-router'
 import { routes } from '@/shared/config/routes'
+import { safeDestination } from '@/shared/lib/auth-return'
 import { Button } from '@/shared/ui/button'
 import { Input, PasswordInput } from '@/shared/ui/fields'
 import { Icon } from '@/shared/ui/icon'
@@ -14,7 +15,6 @@ import { useAuthPersona } from '../model/use-auth-persona'
 import {
   authErrorCode,
   authMessage,
-  safeDestination,
   profileNameLimit,
   validEmail,
   validName,

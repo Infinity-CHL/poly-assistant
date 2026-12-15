@@ -5,11 +5,11 @@ import { Skeleton, SkeletonStatus } from '@/shared/ui/skeleton'
 import { Card } from '@/shared/ui/surfaces'
 import { ErrorState, LoadingState } from '@/shared/ui/states'
 import { routes } from '@/shared/config/routes'
+import { safeDestination } from '@/shared/lib/auth-return'
 import { useAuth } from '../model/auth-context'
 import {
   guardDecision,
   isComplete,
-  safeDestination,
   type StudentRole,
 } from '../model/auth-rules'
 

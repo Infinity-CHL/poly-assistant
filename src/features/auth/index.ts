@@ -9,7 +9,6 @@ export {
 export {
   authMessage,
   profileNameLimit,
-  safeDestination,
   validAuthCode,
   validEmail,
   validName,

@@ -1,5 +1,6 @@
 import { routes } from '@/shared/config/routes'
-import { safeDestination, validAuthCode, validEmail } from './auth-rules.ts'
+import { safeDestination } from '@/shared/lib/auth-return'
+import { validAuthCode, validEmail } from './auth-rules.ts'
 
 export const socialProviders = {
   google: { name: 'Google', origin: 'https://accounts.google.com', queryParams: { prompt: 'select_account' } },
