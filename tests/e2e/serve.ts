@@ -23,7 +23,7 @@ function build(output: string, version?: string, captcha = process.env.QA_TURNST
       '--config',
       'tests/e2e/vite.config.ts',
       '--mode',
-      'e2e',
+      process.env.QA_SOCIAL_AUTH === 'true' ? 'oauth-preview' : 'e2e',
       '--outDir',
       output,
       '--emptyOutDir',
@@ -37,6 +37,7 @@ function build(output: string, version?: string, captcha = process.env.QA_TURNST
         QA_CAPTCHA_UPGRADE: captchaUpgrade ? 'true' : '',
         ASSISTANT_PORT: '8787',
         VITE_SUPABASE_URL: origin,
+        VITE_GOOGLE_OAUTH_ENABLED: process.env.QA_SOCIAL_AUTH,
         VITE_TURNSTILE_SITE_KEY: captcha
           ? '1x00000000000000000000AA'
           : '',

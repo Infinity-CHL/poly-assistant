@@ -75,6 +75,11 @@ jobs:
       - name: Browser E2E with local services
         timeout-minutes: 15
         run: npm run test:e2e
+      - name: Social sign-in with local OAuth fixtures
+        timeout-minutes: 5
+        env:
+          QA_SOCIAL_AUTH: 'true'
+        run: npm run test:e2e -- --config playwright.focus.config.ts --project=chromium --output=test-results/oauth-preview tests/e2e/social-auth.spec.ts
       - name: Upload browser diagnostics
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -101,6 +106,11 @@ jobs:
       - name: Accessibility and mobile focus in WebKit
         timeout-minutes: 10
         run: npm run test:e2e -- --config playwright.focus.config.ts --project=ios-webkit
+      - name: Social sign-in with local OAuth fixtures
+        timeout-minutes: 5
+        env:
+          QA_SOCIAL_AUTH: 'true'
+        run: npm run test:e2e -- --config playwright.focus.config.ts --project=ios-webkit --output=test-results/oauth-preview tests/e2e/social-auth.spec.ts
       - name: Upload browser diagnostics
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

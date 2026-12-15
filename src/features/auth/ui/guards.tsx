@@ -18,6 +18,7 @@ function Guard({ mode }: { mode: 'private' | 'public' | 'onboarding' }) {
   const auth = useAuth()
   const location = useLocation()
   const next = safeDestination(new URLSearchParams(location.search).get('next'))
+  const destination = mode === 'private' ? safeDestination(location.pathname + location.search) : next
   const decision = guardDecision(
     {
       loading: auth.isLoading,
@@ -94,9 +95,9 @@ function Guard({ mode }: { mode: 'private' | 'public' | 'onboarding' }) {
         />
       )
     case 'onboarding':
-      return <Navigate replace to={routes.onboarding} />
+      return <Navigate replace to={routes.onboarding + (destination === routes.home ? '' : '?next=' + encodeURIComponent(destination))} />
     case 'home':
-      return <Navigate replace to={mode === 'public' ? next : routes.home} />
+      return <Navigate replace to={next} />
     default:
       return <Outlet />
   }

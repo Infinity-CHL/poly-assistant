@@ -36,6 +36,8 @@ export default defineConfig(({ command, mode }) => {
   const port = Number(rawPort)
   if (!Number.isInteger(port) || port < 1 || port > 65535)
     throw new Error('Некорректный ASSISTANT_PORT.')
+  if (mode === 'oauth-preview' && process.env.VERCEL_ENV === 'production')
+    throw new Error('OAuth preview is restricted to isolated environments')
   const publicEnv = loadEnv(mode, process.cwd(), 'VITE_')
   if (command === 'build' && process.env.VERCEL_ENV === 'production' &&
     !/^0x[\w-]+$/.test((process.env.VITE_TURNSTILE_SITE_KEY ?? publicEnv.VITE_TURNSTILE_SITE_KEY ?? '').trim()))

@@ -9,6 +9,7 @@ export default defineConfig({
     '**/settings-navigation.spec.ts',
     '**/bottom-navigation.spec.ts',
     '**/account-integrity.spec.ts',
+    '**/social-auth.spec.ts',
     '**/schedule-2.0.spec.ts',
     '**/chat-layout.spec.ts',
     '**/task-proposals.spec.ts',

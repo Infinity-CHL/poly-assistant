@@ -1,5 +1,5 @@
 import releaseCandidate from '../../releases/candidate.json' with { type: 'json' }
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { TaskAction } from '../../src/shared/lib/task-action.ts'
 import {
@@ -21,6 +21,11 @@ function newScenario() {
     tables: initialTables(),
     photos: new Map<string, Buffer>(),
     pendingEmail: null as string | null,
+    oauthResult: null as string | null,
+    oauthAccount: 'first' as Account,
+    oauthChallenge: '',
+    oauthLinked: new Set<Account>(),
+    oauthExchanges: 0,
     profiles: 0,
     taskWrites: 0,
     assistantCalls: 0,
@@ -135,6 +140,14 @@ function selectRows(rows: Row[], query: URLSearchParams) {
   )
 }
 
+function googleSession(account: Account) {
+  const session = sessionFor(account)
+  return { ...session, provider_token: 'fixture-provider-credential', user: {
+    ...session.user, user_metadata: { full_name: 'Демо Студент' },
+    identities: [{ provider: 'google', user_id: session.user.id, identity_id: 'google-fixture', identity_data: { email_verified: true } }],
+  } }
+}
+
 async function auth(
   request: IncomingMessage,
   response: ServerResponse,
@@ -178,7 +191,19 @@ async function auth(
       return
     case '/auth/v1/token': {
       const grant = url.searchParams.get('grant_type')
-      if (grant === 'refresh_token') {
+      if (grant === 'pkce' && process.env.QA_SOCIAL_AUTH === 'true') {
+        mock.oauthExchanges++
+        const challenge = typeof input.code_verifier === 'string'
+          ? createHash('sha256').update(input.code_verifier).digest('base64url') : ''
+        if (!mock.oauthChallenge || challenge !== mock.oauthChallenge ||
+          'code=' + input.auth_code !== mock.oauthResult) {
+          send(response, { code: 'bad_code_verifier' }, 400)
+          return
+        }
+        mock.oauthChallenge = ''
+        mock.oauthLinked.add(mock.oauthAccount)
+        send(response, googleSession(mock.oauthAccount))
+      } else if (grant === 'refresh_token') {
         const candidate =
           typeof input.refresh_token === 'string'
             ? input.refresh_token.slice(3)
@@ -222,7 +247,7 @@ async function auth(
       return
     }
     case '/auth/v1/user':
-      if (account) send(response, sessionFor(account).user)
+      if (account) send(response, mock.oauthLinked.has(account) ? googleSession(account).user : sessionFor(account).user)
       else unauthorized(response)
       return
     case '/auth/v1/logout':
@@ -629,6 +654,9 @@ export async function handleMock(
   if (path === '/__qa/state') {
     if (request.method === 'POST') {
       const patch = await payload(request)
+      if (typeof patch.oauthResult === 'string' && /^(?:code=[a-z-]+|error=access_denied)$/.test(patch.oauthResult))
+        mock.oauthResult = patch.oauthResult
+      if (patch.oauthAccount === 'first' || patch.oauthAccount === 'new') mock.oauthAccount = patch.oauthAccount
       if (typeof patch.legacyName === 'string') {
         const profile = mock.tables.profiles?.find(
           ({ id }) => id === sessionFor('first').user.id,
@@ -712,7 +740,37 @@ export async function handleMock(
       profiles: mock.profiles,
       photos: [...mock.photos.keys()],
       captchaPasswordChecks: mock.captchaPasswordChecks,
+      oauthExchanges: mock.oauthExchanges,
     })
+  } else if (process.env.QA_SOCIAL_AUTH === 'true' && mock.oauthResult &&
+    (path === '/auth/v1/authorize' || path === '/auth/v1/user/identities/authorize' || path === '/__qa/oauth-redirect')) {
+    const target = new URL(url.searchParams.get('redirect_to') || '/', url)
+    if (target.origin !== url.origin || target.pathname !== '/auth/social-callback') {
+      send(response, {}, 400)
+      return true
+    }
+    if (path !== '/__qa/oauth-redirect') {
+      mock.oauthChallenge = url.searchParams.get('code_challenge') ?? ''
+      if (!mock.oauthChallenge || url.searchParams.get('code_challenge_method') !== 's256') {
+        send(response, {}, 400)
+        return true
+      }
+    }
+    if (path === '/auth/v1/user/identities/authorize') {
+      if (!account || mock.oauthLinked.has(account)) {
+        send(response, { code: 'identity_already_exists' }, 422)
+        return true
+      }
+      mock.oauthAccount = account
+      const provider = new URL('/__qa/oauth-redirect', url)
+      provider.searchParams.set('redirect_to', target.href)
+      send(response, { url: provider.href })
+      return true
+    }
+    const [parameter, value] = mock.oauthResult.split('=')
+    if (parameter === 'error') target.hash = mock.oauthResult
+    else if (parameter && value) target.searchParams.set(parameter, value)
+    response.writeHead(302, { Location: target.href, 'Cache-Control': 'no-store' }).end()
   } else if (path === '/release-build.json') {
     if (mock.release && mock.holdWorker && ++mock.buildChecks === 2) mock.secondBuild = true
     send(
