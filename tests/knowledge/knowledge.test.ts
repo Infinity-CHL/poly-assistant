@@ -3,6 +3,7 @@ import { readdir, readFile } from 'node:fs/promises'
 import { test } from 'node:test'
 import { PGlite } from '@electric-sql/pglite'
 import { initializeStorage } from '../fixtures/supabase-storage.ts'
+import { initializeIdentities } from '../fixtures/supabase-identities.ts'
 import { categories } from '../../server/knowledge/contract.ts'
 import {
   loadDataset,
@@ -83,6 +84,7 @@ test('migration and importer are atomic, repeatable and separate drafts, demo an
       $$;
     `)
     await initializeStorage(db)
+    await initializeIdentities(db)
     const migrations = new URL('../../supabase/migrations/', import.meta.url)
     for (const file of (await readdir(migrations))
       .filter((name) => name.endsWith('.sql'))

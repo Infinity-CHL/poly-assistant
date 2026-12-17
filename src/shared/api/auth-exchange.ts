@@ -42,17 +42,21 @@ export function authTransport(origin: string, fetcher: typeof fetch = globalThis
     }
     if (!url.pathname.endsWith('/auth/v1/token') ||
       url.searchParams.get('grant_type') !== 'pkce' ||
-      typeof init?.body !== 'string' || exchanges.size === 0)
+      typeof init?.body !== 'string')
       return fetcher(input, init)
 
     const body: unknown = JSON.parse(init.body)
     const code = body && typeof body === 'object' && 'auth_code' in body ? body.auth_code : null
     const check = typeof code === 'string' ? exchanges.get(code) : undefined
     const response = await fetcher(input, init)
-    if (!check || !response.ok) return response
+    if (!response.ok) return response
 
     const data: unknown = await response.json()
-    if (!data || typeof data !== 'object' || !('user' in data) || !check(data.user))
+    if (!data || typeof data !== 'object') return rejectedSession()
+    // Never let the legacy email callback persist provider credentials.
+    if (!check) return 'provider_token' in data || 'provider_refresh_token' in data
+      ? rejectedSession() : Response.json(data)
+    if (!('user' in data) || !check(data.user))
       return rejectedSession()
 
     // Poly never calls provider APIs. Remove their credentials before the SDK persists or broadcasts the session.

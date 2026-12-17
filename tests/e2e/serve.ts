@@ -38,6 +38,7 @@ function build(output: string, version?: string, captcha = process.env.QA_TURNST
         ASSISTANT_PORT: '8787',
         VITE_SUPABASE_URL: origin,
         VITE_GOOGLE_OAUTH_ENABLED: process.env.QA_SOCIAL_AUTH,
+        VITE_GOOGLE_MANUAL_LINKING_ENABLED: process.env.QA_SOCIAL_LINKING === 'false' ? 'false' : 'true',
         VITE_TURNSTILE_SITE_KEY: captcha
           ? '1x00000000000000000000AA'
           : '',

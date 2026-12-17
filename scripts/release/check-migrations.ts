@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { readFile, readdir } from 'node:fs/promises'
 import { PGlite } from '@electric-sql/pglite'
 import { initializeStorage } from '../../tests/fixtures/supabase-storage.ts'
+import { initializeIdentities } from '../../tests/fixtures/supabase-identities.ts'
 import { migrationPlan, readCandidate } from './release-plan.ts'
 
 migrationPlan()
@@ -22,6 +23,7 @@ try {
     grant usage on schema auth to authenticated, anon;
   `)
   await initializeStorage(db)
+  await initializeIdentities(db)
   const first = '11111111-1111-4111-8111-111111111111'
   const second = '22222222-2222-4222-8222-222222222222'
   const files = (await readdir('supabase/migrations'))

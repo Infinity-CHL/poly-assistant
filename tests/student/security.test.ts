@@ -3,6 +3,7 @@ import { readdir, readFile } from 'node:fs/promises'
 import { test } from 'node:test'
 import { PGlite } from '@electric-sql/pglite'
 import { initializeStorage } from '../fixtures/supabase-storage.ts'
+import { initializeIdentities } from '../fixtures/supabase-identities.ts'
 
 test('all migrations preserve RLS, RPC privileges and isolation of two students', async () => {
   const db = await PGlite.create()
@@ -21,6 +22,7 @@ test('all migrations preserve RLS, RPC privileges and isolation of two students'
       grant usage on schema auth to anon, authenticated;
     `)
     await initializeStorage(db)
+    await initializeIdentities(db)
     const directory = new URL('../../supabase/migrations/', import.meta.url)
     for (const file of (await readdir(directory))
       .filter((name) => name.endsWith('.sql'))

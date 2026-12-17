@@ -7,7 +7,7 @@ import { forgetHomeQuestion } from '@/shared/lib/home-question'
 import { stopBrowserPush } from '@/shared/lib/browser-push'
 import { turnstileSiteKey } from '@/shared/ui/turnstile'
 import { createSocialAuth } from '../api/social-auth'
-import { googleOAuthEnabled } from './social-config'
+import { googleLinkingEnabled, googleOAuthEnabled } from './social-config'
 import { createAuthService } from '../api/service'
 import { authContext } from './auth-context'
 import { accountChanged, sessionEvent, type SessionState } from './auth-rules'
@@ -134,7 +134,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const social = useMemo(() => {
     const url = import.meta.env.VITE_SUPABASE_URL?.trim()
     return client && url && !guest
-      ? createSocialAuth(client.auth, new URL(url).origin, googleOAuthEnabled, window)
+      ? createSocialAuth(client.auth, new URL(url).origin, googleOAuthEnabled, window, googleLinkingEnabled)
       : null
   }, [client, guest])
 

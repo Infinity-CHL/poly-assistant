@@ -5,7 +5,7 @@ import { ButtonLink } from '@/shared/ui/button'
 import { Card } from '@/shared/ui/surfaces'
 import { ErrorState, LoadingState } from '@/shared/ui/states'
 import { useAuth } from '../model/auth-context'
-import { googleOAuthEnabled } from '../model/social-config'
+import { googleLinkingEnabled, googleOAuthEnabled } from '../model/social-config'
 import { SocialAction } from './social-action'
 
 export function SignInMethods() {
@@ -42,9 +42,15 @@ export function SignInMethods() {
                 googleOAuthEnabled ? 'socialNotConnected' : 'socialUnavailable')}</dd>
             </div>
           </dl>
-          {methods.data.google
-            ? <p className="text-sm text-muted-foreground">{t('socialUnlinkUnavailable')}</p>
-            : methods.data.emailConfirmed && <SocialAction provider="google" intent={{ kind: 'link', owner }} />}
+          {methods.data.google ? (
+            <p className="text-sm text-muted-foreground">
+              {t(googleOAuthEnabled ? 'socialUnlinkUnavailable' : 'socialSignInUnavailable')}
+            </p>
+          ) : googleOAuthEnabled && !googleLinkingEnabled ? (
+            <p className="text-sm text-muted-foreground">{t('socialLinkUnavailable')}</p>
+          ) : methods.data.emailConfirmed && googleLinkingEnabled && (
+            <SocialAction provider="google" intent={{ kind: 'link', owner }} />
+          )}
           <ButtonLink variant="outline" to={routes.settings + '#account'}>{t('accountAccess')}</ButtonLink>
         </>}
     </Card>

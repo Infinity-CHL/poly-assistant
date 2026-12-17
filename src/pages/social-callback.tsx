@@ -45,7 +45,9 @@ function SocialCallback() {
       <h1 className="text-h2 font-semibold">{t('socialCallback')}</h1>
       {failed ? (
         <>
-          <ErrorState message={t(result?.kind === 'cancelled' ? 'socialCancelled' : 'socialError')} />
+          <ErrorState message={t(result?.kind === 'cancelled' ? 'socialCancelled'
+            : result?.expired ? 'socialExpired'
+              : result?.back && result.back !== routes.login ? 'socialLinkError' : 'socialError')} />
           <Link className="inline-flex min-h-11 items-center rounded-md font-semibold text-accent-foreground underline"
             replace to={result?.back ?? routes.login}>
             {t(result?.back && result.back !== routes.login ? 'signInMethods' : 'callbackBack')}

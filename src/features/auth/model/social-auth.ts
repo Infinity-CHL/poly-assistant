@@ -32,7 +32,7 @@ export function socialCallbackDestination(intent: SocialIntent) {
   return intent.kind === 'link' ? signInMethodsRoute : safeDestination(intent.next)
 }
 
-export function readSocialAttempt(storage: Pick<Storage, 'getItem'>, now: number): SocialAttempt | undefined {
+function parseAttempt(storage: Pick<Storage, 'getItem'>, now: number): SocialAttempt | undefined {
   try {
     const raw = storage.getItem(socialAttemptKey)
     const value: unknown = raw && JSON.parse(raw)
@@ -42,7 +42,6 @@ export function readSocialAttempt(storage: Pick<Storage, 'getItem'>, now: number
       !('flowId' in value) || typeof value.flowId !== 'string' || !/^[a-zA-Z0-9_-]{8,64}$/.test(value.flowId) ||
       !('startedAt' in value) || typeof value.startedAt !== 'number' ||
       !Number.isFinite(value.startedAt) || value.startedAt > now ||
-      now - value.startedAt >= attemptLifetime ||
       !('intent' in value) || !value.intent || typeof value.intent !== 'object' ||
       !('kind' in value.intent)) return
     const { provider, state, flowId, startedAt, intent } = value
@@ -55,13 +54,21 @@ export function readSocialAttempt(storage: Pick<Storage, 'getItem'>, now: number
   }
 }
 
+export function readSocialAttempt(storage: Pick<Storage, 'getItem'>, now: number) {
+  const attempt = parseAttempt(storage, now)
+  return attempt && now - attempt.startedAt < attemptLifetime ? attempt : undefined
+}
+
 export function consumeSocialCallback(storage: Pick<Storage, 'getItem' | 'removeItem'>, params: URLSearchParams, now: number) {
-  const attempt = readSocialAttempt(storage, now)
+  const attempt = parseAttempt(storage, now)
   if (!attempt || params.getAll('attempt').length !== 1 || params.get('attempt') !== attempt.state)
     return { kind: 'invalid' } as const
 
   storage.removeItem(socialAttemptKey)
   const back = attempt.intent.kind === 'link' ? signInMethodsRoute : routes.login
+  if (now - attempt.startedAt >= attemptLifetime) return { kind: 'failed', expired: true, back } as const
+  const flows = [...params.getAll('sb_flow_id'), ...params.getAll('flow_id')]
+  if (flows.length > 1 || (flows.length === 1 && flows[0] !== attempt.flowId)) return { kind: 'failed', back } as const
   if (params.get('error') === 'access_denied') return { kind: 'cancelled', back } as const
   const code = params.get('code')
   if (params.has('error') || params.has('error_code') || params.getAll('code').length !== 1 || !validAuthCode(code))

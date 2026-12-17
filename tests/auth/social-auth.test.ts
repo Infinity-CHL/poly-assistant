@@ -40,7 +40,8 @@ function account(id: string, verified = true, linked = true) {
   return {
     id, aud: 'authenticated', created_at: '2026-01-01', email: 'account@example.test',
     email_confirmed_at: '2026-01-01', is_anonymous: false, app_metadata: {}, user_metadata: {},
-    identities: linked ? [{ user_id: id, identity_id: 'google-identity', provider: 'google', identity_data: { email_verified: verified } }] : [],
+    identities: linked ? [{ user_id: id, identity_id: 'google-identity', id: '12345', provider: 'google',
+      identity_data: { sub: '12345', email: 'account@example.test', email_verified: verified } }] : [],
   }
 }
 
@@ -51,12 +52,12 @@ function session(user: ReturnType<typeof account>) {
   return { user, access_token: accessToken, refresh_token: 'fixture-refresh', expires_at: expires, expires_in: 3600, token_type: 'bearer' }
 }
 
-function stub(options: { current?: ReturnType<typeof account>; returned?: ReturnType<typeof account>; linkDenied?: boolean; enabled?: boolean }) {
+function stub(options: { current?: ReturnType<typeof account>; returned?: ReturnType<typeof account>; linkDenied?: boolean; enabled?: boolean; manual?: boolean; switchDuringExchange?: boolean }) {
   const authStorage = storage()
   const tabStorage = storage()
   const requests: string[] = []
   const redirects: string[] = []
-  const key = 'qa-auth-token'
+  const key = 'sb-auth-auth-token'
   if (options.current) authStorage.setItem(key, JSON.stringify(session(options.current)))
   const storageSuffix = key + '-flow-' + flowId + '-code-verifier'
   const client = createClient<Database>(origin, 'fixture-key', {
@@ -70,6 +71,7 @@ function stub(options: { current?: ReturnType<typeof account>; returned?: Return
           ? Response.json({ code: 'identity_already_exists', message: 'Fixture denial' }, { status: 422 })
           : Response.json({ url: 'https://accounts.google.com/o/oauth2/v2/auth' })
       if (url.pathname === '/auth/v1/token') {
+        if (options.switchDuringExchange) authStorage.setItem(key, JSON.stringify(session(account(other))))
         assert.equal(JSON.parse(String(init?.body)).code_verifier, 'fixture-verifier')
         return Response.json({ ...session(options.returned ?? account(owner)),
           provider_token: 'fixture-provider', provider_refresh_token: 'fixture-provider-refresh' })
@@ -78,10 +80,11 @@ function stub(options: { current?: ReturnType<typeof account>; returned?: Return
     }) },
   })
   const social = createSocialAuth(client.auth, origin, options.enabled ?? true, {
+    localStorage: authStorage,
     sessionStorage: tabStorage,
     location: { origin: 'https://app.example.test', assign: (url) => { redirects.push(String(url)) } },
     crypto: globalThis.crypto,
-  })
+  }, options.manual ?? true)
   authStorage.setItem(storageSuffix, JSON.stringify('fixture-verifier'))
   return { social, authStorage, tabStorage, requests, redirects, key }
 }
@@ -103,7 +106,14 @@ test('callback consumes one attempt, ignores wrong state, sanitizes next, and re
   save()
   assert.equal((await finishSocialCallback(params('error=access_denied'), exchange, tab)).kind, 'cancelled')
   save({ ...attempt(), startedAt: Date.now() - 600_000 })
-  assert.equal((await finishSocialCallback(params('code=ok'), exchange, tab)).kind, 'failed')
+  const expired = await finishSocialCallback(params('code=ok'), exchange, tab)
+  assert.equal(expired.kind, 'failed')
+  assert.ok('expired' in expired && expired.expired)
+  assert.equal(tab.getItem(socialAttemptKey), null)
+  for (const extra of ['sb_flow_id=foreign', 'flow_id=foreign', 'sb_flow_id=' + flowId + '&sb_flow_id=' + flowId]) {
+    save()
+    assert.equal((await finishSocialCallback(params('code=ok&' + extra), exchange, tab)).kind, 'failed')
+  }
   assert.equal(calls, 1)
   save(attempt({ kind: 'sign-in', next: '/schedule?date=2026-12-15&unknown=drop' }))
   assert.deepEqual(await finishSocialCallback(params('code=ok'), exchange, tab),
@@ -139,6 +149,40 @@ test('exchanges with the recorded verifier and strips provider tokens before per
   assert.equal(stored.provider_refresh_token, undefined)
 })
 
+test('rejects mismatched Google claims before the SDK stores a session', async () => {
+  for (const returned of [
+    { ...account(owner), email_confirmed_at: '' }, { ...account(owner), is_anonymous: true },
+    { ...account(owner), identities: account(other).identities }, account(owner, false),
+    { ...account(owner), email: 'different@example.test' },
+    { ...account(owner), identities: account(owner).identities.map(i => ({ ...i, id: 'wrong' })) },
+  ]) {
+    const active = stub({ returned })
+    await assert.rejects(active.social.exchangeSocial('invalid', attempt()))
+    assert.equal(active.authStorage.getItem(active.key), null)
+  }
+})
+
+test('manual linking disabled blocks start and callback; a concurrent sign-in wins over a pending exchange', async () => {
+  const link = { kind: 'link', owner } as const
+  const disabled = stub({ current: account(owner, true, false), manual: false })
+  await assert.rejects(disabled.social.startSocial('google', link))
+  await assert.rejects(disabled.social.exchangeSocial('link-code', attempt(link)))
+  assert.deepEqual(disabled.requests, [])
+  const active = stub({ switchDuringExchange: true })
+  await assert.rejects(active.social.exchangeSocial('code', attempt()))
+  assert.equal(JSON.parse(active.authStorage.getItem(active.key)!).user.id, other)
+})
+
+test('legacy PKCE exchanges accept ordinary sessions but reject unexpected social credentials', async () => {
+  for (const social of [true, false]) {
+    const fetcher = authTransport(origin, async () => Response.json({
+      ...session(account(owner)), ...(social ? { provider_token: 'fixture' } : {}),
+    }))
+    const response = await fetcher(origin + '/auth/v1/token?grant_type=pkce', { body: '{"auth_code":"legacy"}' })
+    assert.equal(response.status, social ? 400 : 200)
+  }
+})
+
 test('linking binds both ends to the same confirmed owner and rejects occupied identities generically', async () => {
   const current = account(owner, true, false)
   const link = { kind: 'link', owner } as const
@@ -158,6 +202,10 @@ test('linking binds both ends to the same confirmed owner and rejects occupied i
   const duplicate = stub({ current: account(owner) })
   await assert.rejects(duplicate.social.startSocial('google', link))
   assert.deepEqual(duplicate.requests, ['/auth/v1/user'])
+
+  // GoTrue may have committed the identity before the browser reaches the callback.
+  await duplicate.social.exchangeSocial('already-linked-code', attempt(link))
+  assert.equal(duplicate.requests.at(-1), '/auth/v1/token')
 
   for (const returned of [account(other), account(owner, false)]) {
     const bad = stub({ current, returned })

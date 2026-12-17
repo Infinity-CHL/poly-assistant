@@ -43,6 +43,10 @@ export default defineConfig(({ command, mode }) => {
     !/^0x[\w-]+$/.test((process.env.VITE_TURNSTILE_SITE_KEY ?? publicEnv.VITE_TURNSTILE_SITE_KEY ?? '').trim()))
     throw new Error('Production requires a non-test Turnstile site key')
   return {
+    define: {
+      __OAUTH_DEPLOYMENT__: JSON.stringify(process.env.VERCEL_ENV ?? ''),
+      __OAUTH_ACCEPTED__: command === 'build' && process.env.GOOGLE_OAUTH_ACCEPTANCE === 'gmail-guard-v1',
+    },
     server: {
       fs: {
         deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/server/**'],

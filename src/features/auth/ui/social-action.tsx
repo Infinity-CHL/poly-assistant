@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Button } from '@/shared/ui/button'
 import { ErrorState } from '@/shared/ui/states'
 import { useAuth } from '../model/auth-context'
-import { googleOAuthEnabled } from '../model/social-config'
+import { googleLinkingEnabled, googleOAuthEnabled } from '../model/social-config'
 import { socialProviders, type SocialIntent, type SocialProvider } from '../model/social-auth'
 
 const googleMark = (
@@ -54,7 +54,7 @@ export function SocialAction({ provider, intent, disabled, onPending }: {
     }
   }
 
-  if (!googleOAuthEnabled || !social) return null
+  if (!googleOAuthEnabled || !social || (intent.kind === 'link' && !googleLinkingEnabled)) return null
   return (
     <div className="grid min-w-0 gap-2">
       <Button className="w-full" variant="outline" type="button" disabled={disabled}
@@ -62,7 +62,7 @@ export function SocialAction({ provider, intent, disabled, onPending }: {
         {googleMark}
         {t(intent.kind === 'link' ? 'socialLink' : 'socialContinue', { provider: socialProviders[provider].name })}
       </Button>
-      {error && <ErrorState message={t('socialError')} />}
+      {error && <ErrorState message={t(intent.kind === 'link' ? 'socialLinkError' : 'socialError')} />}
     </div>
   )
 }

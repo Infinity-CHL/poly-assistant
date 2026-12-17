@@ -142,9 +142,11 @@ function selectRows(rows: Row[], query: URLSearchParams) {
 
 function googleSession(account: Account) {
   const session = sessionFor(account)
+  const sub = { first: '12345', second: '12346', new: '12347' }[account]
   return { ...session, provider_token: 'fixture-provider-credential', user: {
     ...session.user, user_metadata: { full_name: 'Демо Студент' },
-    identities: [{ provider: 'google', user_id: session.user.id, identity_id: 'google-fixture', identity_data: { email_verified: true } }],
+    identities: [{ provider: 'google', user_id: session.user.id, identity_id: 'google-fixture-' + sub,
+      id: sub, identity_data: { email: session.user.email, sub, email_verified: true } }],
   } }
 }
 

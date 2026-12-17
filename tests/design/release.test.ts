@@ -19,6 +19,7 @@ import {
 import {
   backendChanged,
   migrationPlan,
+  googleReleaseEnv,
   previewMigrations,
   poolerHost,
   reconcileMigrations,
@@ -146,6 +147,14 @@ test('interrupted releases resume by revision and publish one notice after smoke
   await runRelease(mock, () => undefined)
   assert.equal(effects.size, 6)
   assert.equal(effects.get('publishNotice'), 'same revision')
+})
+
+test('prebuilt release refuses OAuth while the identity guard is deferred', () => {
+  assert.equal(googleReleaseEnv({}).VITE_GOOGLE_OAUTH_ENABLED, 'false')
+  assert.throws(() => googleReleaseEnv({ VITE_GOOGLE_OAUTH_ENABLED: 'true' }), /security acceptance/)
+  assert.throws(() => googleReleaseEnv({
+    VITE_GOOGLE_OAUTH_ENABLED: 'true', GOOGLE_OAUTH_ACCEPTANCE: 'gmail-guard-v1',
+  }), /applied identity guard/)
 })
 
 test('migration policy only admits reviewed SQL for the production project', () => {

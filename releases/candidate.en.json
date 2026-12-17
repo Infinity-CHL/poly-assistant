@@ -1,10 +1,11 @@
 {
   "version": "0.6.7",
-  "summary": "Added a sign-in methods overview. Google sign-in is pending separate acceptance.",
+  "summary": "Check your sign-in methods and email status in Settings. Google sign-in is not available yet.",
   "notes": {
     "features": [],
     "improvements": [
-      "Account settings show whether Google is connected and whether your email is confirmed."
+      "Account settings show whether Google is connected and whether your email is confirmed.",
+      "Unavailable account actions are hidden. You can still sign in with email."
     ],
     "fixes": []
   }

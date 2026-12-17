@@ -3,7 +3,7 @@ import { consumeSocialCallback, socialCallbackDestination, type SocialAttempt } 
 
 type CallbackResult =
   | { kind: 'success'; destination: string }
-  | { kind: 'failed' | 'cancelled'; back: string }
+  | { kind: 'failed' | 'cancelled'; back: string; expired?: boolean }
 
 export async function finishSocialCallback(
   params: URLSearchParams,

@@ -5,6 +5,7 @@ import { origin } from './config'
 import { scanAccessibility } from './axe'
 
 const enabled = process.env.QA_SOCIAL_AUTH === 'true'
+const manualLinking = process.env.QA_SOCIAL_LINKING !== 'false'
 const oauthButton = /Продолжить с Google|Continue with Google/
 const callbackPath = '/auth/social-callback'
 
@@ -37,6 +38,7 @@ test('standard builds leave Google unavailable and still open password sign-in',
   await page.goto('/settings#sign-in-methods')
   await expect(page.getByRole('heading', { name: 'Способы входа' })).toBeVisible()
   await expect(page.getByText('Недоступен', { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: /Подключить Google|Отключить Google/ })).toHaveCount(0)
 })
 
 test.describe('isolated OAuth preview', () => {
@@ -85,7 +87,30 @@ test.describe('isolated OAuth preview', () => {
     await expect(page.getByRole('alert')).toHaveText('Sign-in or connection was cancelled.')
   })
 
-  test('links the authenticated account and preserves saved data and access after refresh', async ({ qa, page }) => {
+  if (!manualLinking) test('Google sign-in does not expose disabled manual linking', async ({ qa, page }) => {
+    await page.goto('/login')
+    await expect(page.getByRole('button', { name: oauthButton })).toBeVisible()
+    await qa.signIn()
+    await page.goto('/settings#sign-in-methods')
+    await expect(page.getByText('Не подключён', { exact: true })).toBeVisible()
+    await expect(page.getByText('Подключение Google вручную временно недоступно.')).toBeVisible()
+    await expect(page.getByRole('button', { name: /Подключить Google|Отключить Google/ })).toHaveCount(0)
+  })
+
+  if (manualLinking) test('a rejected link keeps the current account and hides the provider error', async ({ qa, page }) => {
+    await qa.signIn()
+    await page.route('**/auth/v1/user/identities/authorize*', (route) =>
+      route.fulfill({ status: 422, json: { code: 'identity_already_exists', message: 'Sensitive provider error' } }))
+    await page.goto('/settings#sign-in-methods')
+    await page.getByRole('button', { name: 'Подключить Google' }).click()
+    await expect(page.getByRole('alert')).toContainText('Не удалось подключить Google')
+    await expect(page.getByText(/Sensitive provider error/)).toHaveCount(0)
+    await expect(page.getByText('Не подключён', { exact: true })).toBeVisible()
+    expect(await page.evaluate(() => JSON.parse(localStorage.getItem('sb-127-auth-token') ?? '{}').user?.id)).toBe(sessionFor('first').user.id)
+    expect((await qa.state()).oauthExchanges).toBe(0)
+  })
+
+  if (manualLinking) test('links the authenticated account and preserves saved data and access after refresh', async ({ qa, page }) => {
     const before = await qa.state()
     await qa.signIn()
     const flow = await mockRedirect(qa, page, 'code=link-code')
@@ -93,6 +118,7 @@ test.describe('isolated OAuth preview', () => {
     await page.getByRole('button', { name: 'Подключить Google' }).click()
     await expect(page).toHaveURL(origin + '/settings#sign-in-methods')
     await expect(page.getByText('Подключён', { exact: true })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Подключить Google' })).toHaveCount(0)
     await expect(page.getByRole('button', { name: /Отключить Google/ })).toHaveCount(0)
     await page.reload()
     await expect(page.getByText('Подключён', { exact: true })).toBeVisible()

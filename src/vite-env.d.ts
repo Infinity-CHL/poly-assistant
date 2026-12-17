@@ -1,3 +1,6 @@
+declare const __OAUTH_DEPLOYMENT__: string
+declare const __OAUTH_ACCEPTED__: boolean
+
 interface ViteTypeOptions {
   strictImportMetaEnv: unknown
 }
@@ -17,6 +20,8 @@ interface ImportMetaEnv {
   readonly VITE_SUPABASE_PUBLISHABLE_KEY?: string
   readonly VITE_TURNSTILE_SITE_KEY?: string
   readonly VITE_GOOGLE_OAUTH_ENABLED?: string
+  readonly VITE_GOOGLE_MANUAL_LINKING_ENABLED?: string
+  readonly VITE_GOOGLE_PREVIEW_ORIGIN?: string
 }
 
 // Workbox references this worker event in its declarations. The SPA uses the DOM library.
