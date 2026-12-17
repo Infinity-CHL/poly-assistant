@@ -4,6 +4,7 @@ import { useBlockAppUpdate } from '@/shared/lib/update-safety'
 import { useId, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useLocation } from 'react-router'
 import { routes } from '@/shared/config/routes'
+import { safeDestination } from '@/shared/lib/auth-return'
 import { Button } from '@/shared/ui/button'
 import { Input, PasswordInput } from '@/shared/ui/fields'
 import { Icon } from '@/shared/ui/icon'
@@ -14,13 +15,13 @@ import { useAuthPersona } from '../model/use-auth-persona'
 import {
   authErrorCode,
   authMessage,
-  safeDestination,
   profileNameLimit,
   validEmail,
   validName,
   newPasswordIssue,
 } from '../model/auth-rules'
 import { OtpForm, otpResendDelay } from './otp-form'
+import { SocialAction } from './social-action'
 
 type Mode = 'login' | 'register' | 'forgot' | 'reset'
 type Challenge = { email: string; purpose: OtpPurpose; resendAfter: number }
@@ -49,6 +50,7 @@ export function CredentialsForm({ mode }: { mode: Mode }) {
   const [confirmationVisible, setConfirmationVisible] = useState(false)
   const [reaction, setReaction] = useState<'success' | 'error' | null>(null)
   const [pending, setPending] = useState(false)
+  const [socialPending, setSocialPending] = useState(false)
   const [dirty, setDirty] = useState(false)
   const [error, setError] = useState('')
   const [errorField, setErrorField] = useState<
@@ -113,7 +115,7 @@ export function CredentialsForm({ mode }: { mode: Mode }) {
   }
 
   async function resendUnconfirmed() {
-    if (inFlight.current || !unconfirmedEmail) return
+    if (inFlight.current || socialPending || !unconfirmedEmail) return
     const verification = captcha.take()
     if (!verification) return
     inFlight.current = true
@@ -133,7 +135,7 @@ export function CredentialsForm({ mode }: { mode: Mode }) {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (inFlight.current || !auth.configured || (reset && !auth.recovery))
+    if (inFlight.current || socialPending || !auth.configured || (reset && !auth.recovery))
       return
     setError('')
     setReaction(null)
@@ -250,7 +252,7 @@ export function CredentialsForm({ mode }: { mode: Mode }) {
         <Button
           variant="outline"
           loading={pending}
-          disabled={!captcha.ready}
+          disabled={!captcha.ready || socialPending}
           onClick={() => void resendUnconfirmed()}
         >
           {localT('sendConfirmation')}
@@ -270,7 +272,7 @@ export function CredentialsForm({ mode }: { mode: Mode }) {
           onSubmit={(event) => void submit(event)}
         >
           <fieldset
-            disabled={pending || !auth.configured}
+            disabled={pending || socialPending || !auth.configured}
             className="grid min-w-0 gap-3"
           >
             {registration && ([
@@ -403,6 +405,10 @@ export function CredentialsForm({ mode }: { mode: Mode }) {
         >
           {localT('endSession')}
         </Button>
+      )}
+      {(mode === 'login' || registration) && (
+        <SocialAction provider="google" intent={{ kind: 'sign-in', next }}
+          disabled={pending} onPending={setSocialPending} />
       )}
       <nav
         aria-label={localT('accountAccess')}

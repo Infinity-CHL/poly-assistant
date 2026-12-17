@@ -9,6 +9,7 @@ import {
 import { checkArtifacts } from './artifact-check.ts'
 import {
   backendChanged,
+  googleReleaseEnv,
   poolerHost,
   reconcileMigrations,
   projectRef,
@@ -429,6 +430,7 @@ async function main() {
               ['node_modules/vite/bin/vite.js', 'build'],
               {
                 ...safeEnv,
+                ...googleReleaseEnv(env),
                 VITE_SUPABASE_URL: supabase,
                 VITE_SUPABASE_PUBLISHABLE_KEY: supabaseKey,
                 VITE_TURNSTILE_SITE_KEY: turnstileSiteKey,

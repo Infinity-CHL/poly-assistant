@@ -61,6 +61,7 @@ export function sessionFor(account: Account, expired = false) {
       created_at: timestamp,
       email_confirmed_at: timestamp,
       is_anonymous: false,
+      identities: [{ provider: 'email', user_id: id, identity_id: id, identity_data: { email_verified: true } }],
     },
   }
 }

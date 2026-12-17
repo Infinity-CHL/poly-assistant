@@ -55,6 +55,10 @@ const children: RouteObject[] = [
         Component: lazy(() => import('@/pages/auth-callback')),
       },
       {
+        path: routes.socialCallback,
+        Component: lazy(() => import('@/pages/social-callback')),
+      },
+      {
         path: routes.resetPassword,
         Component: lazy(() => import('@/pages/reset-password')),
       },

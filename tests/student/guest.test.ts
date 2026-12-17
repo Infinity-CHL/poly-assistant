@@ -7,6 +7,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '../../src/shared/api/database.types.ts'
 import { createGuestSession } from '../../src/features/guest-demo/model/guest-session.ts'
 import { initializeStorage } from '../fixtures/supabase-storage.ts'
+import { initializeIdentities } from '../fixtures/supabase-identities.ts'
 
 const first = '11111111-1111-4111-8111-111111111111'
 const second = '22222222-2222-4222-8222-222222222222'
@@ -182,6 +183,7 @@ test('full guest workspace seals private routes and charges only new assistant g
       grant usage on schema auth to anon, authenticated;
     `)
     await initializeStorage(db)
+    await initializeIdentities(db)
     const directory = new URL('../../supabase/migrations/', import.meta.url)
     for (const migration of (await readdir(directory)).filter((file) => file.endsWith('.sql')).sort())
       await db.exec(await readFile(new URL(migration, directory), 'utf8'))

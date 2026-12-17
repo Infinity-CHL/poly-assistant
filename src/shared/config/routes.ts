@@ -9,6 +9,7 @@ export const routes = {
   forgotPassword: '/forgot-password',
   resetPassword: '/reset-password',
   authCallback: '/auth/callback',
+  socialCallback: '/auth/social-callback',
   onboarding: '/onboarding',
   assistant: '/assistant',
   chat: '/assistant/:chatId',

@@ -28,7 +28,8 @@
     },
     { "handle": "filesystem" },
     {
-      "src": "/auth/callback",
+      "src": "/auth/(?:callback|social-callback)",
+      "headers": { "Cache-Control": "no-store" },
       "methods": ["GET", "HEAD"],
       "dest": "/index.html"
     },
