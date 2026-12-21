@@ -35,6 +35,10 @@ test('Auth accepts trusted guest events and only matching, verified Gmail identi
         ),
       )
     }
+    const index = await db.query<{ definition: string }>(
+      "select pg_get_indexdef('auth.poly_google_identity_owner_unique'::regclass) as definition",
+    )
+    assert.match(index.rows[0]!.definition, /UNIQUE INDEX .* ON auth\.identities .*\(user_id\) WHERE \(provider = 'google'::text\)/)
     const hook = async (user: object) =>
       (
         await db.query<{ result: object }>(
@@ -42,6 +46,18 @@ test('Auth accepts trusted guest events and only matching, verified Gmail identi
           [JSON.stringify({ user })],
         )
       ).rows[0]!.result
+    for (const role of ['anon', 'authenticated', 'service_role', 'supabase_auth_admin']) {
+      const acl = await db.query(
+        `select has_table_privilege($1, 'app_private.google_signup_proofs',
+                  'SELECT,INSERT,UPDATE,DELETE,TRUNCATE') as proof,
+                has_function_privilege($1, 'app_private.issue_google_signup_proof()', 'EXECUTE') as issue,
+                has_function_privilege($1, 'app_private.revoke_google_signup_proof()', 'EXECUTE') as invalidate,
+                has_function_privilege($1, 'app_private.expire_google_signup_proof()', 'EXECUTE') as expire,
+                has_function_privilege($1, 'app_private.guard_google_identity()', 'EXECUTE') as guard`,
+        [role],
+      )
+      assert.deepEqual(acl.rows, [{ proof: false, issue: false, invalidate: false, expire: false, guard: false }])
+    }
     for (const role of ['anon', 'authenticated', 'service_role']) {
       await db.exec('reset role; set role ' + role)
       await assert.rejects(hook({ is_anonymous: true }), { code: '42501' })
@@ -107,10 +123,62 @@ test('Auth accepts trusted guest events and only matching, verified Gmail identi
     ])
       await assert.rejects(insert(owner, claims), denied)
     await assert.rejects(insert(orphan, { email: 'orphan@gmail.com' }), denied)
+    await db.transaction(async (tx) => {
+      await tx.query('update auth.users set email=email where id=$1', [orphan])
+      await tx.exec('savepoint old_row')
+      await assert.rejects(tx.query(
+        `insert into auth.identities values ($1,'google','old',
+          '{"email":"orphan@gmail.com","sub":"old","email_verified":true}')`,
+        [orphan],
+      ), denied)
+      await tx.exec('rollback to old_row')
+    })
     await db.exec('begin')
+    await db.exec('savepoint new_user')
     const first = await account('first@gmail.com', false)
+    await db.exec('release savepoint new_user; savepoint before_link')
     await insert(first, { email: 'first@gmail.com' }, '456')
+    await db.exec('rollback to before_link')
+    await insert(first, { email: 'first@gmail.com' }, '456')
+    await db.exec('reset role')
+    const proofs = async () =>
+      (await db.query('select owner_id from app_private.google_signup_proofs')).rows
+    assert.deepEqual(await proofs(), [])
+    await db.exec('savepoint consumed')
+    await db.query('delete from auth.identities where user_id=$1', [first])
+    await db.exec('set role supabase_auth_admin')
+    await assert.rejects(insert(first, { email: 'first@gmail.com' }, '457'), denied)
+    await db.exec('rollback to consumed')
     await db.exec('commit')
+    await db.exec('reset role')
+    await db.exec('begin')
+    const discarded = await account('discarded@gmail.com', false)
+    assert.deepEqual(await proofs(), [{ owner_id: discarded }])
+    await db.exec('rollback')
+    assert.deepEqual(await proofs(), [])
+    assert.deepEqual((await db.query('select id from auth.users where id=$1', [discarded])).rows, [])
+    await account('unused@gmail.com', false)
+    assert.deepEqual(await proofs(), [])
+    for (const [change, confirmed] of [
+      ['set constraints all immediate', false],
+      [`update auth.users set email='changed@gmail.com' where email='initial@gmail.com';
+        update auth.users set email='initial@gmail.com' where email='changed@gmail.com'`, false],
+      ["update auth.users set email_confirmed_at=now() where email='initial@gmail.com'", true],
+    ] as const) {
+      await db.exec('begin')
+      const id = await account('initial@gmail.com', false)
+      await db.exec('savepoint original')
+      await db.exec(change)
+      assert.deepEqual(await proofs(), [])
+      await db.exec('set role supabase_auth_admin')
+      const link = () => insert(id, { email: 'initial@gmail.com' }, 'ordered')
+      if (confirmed) await link()
+      else await assert.rejects(link(), denied)
+      await db.exec('rollback to original')
+      assert.deepEqual(await proofs(), [{ owner_id: id }])
+      await db.exec('rollback')
+    }
+    await db.exec('set role supabase_auth_admin')
     await insert(owner, {})
     await assert.rejects(insert(owner, {}), { code: '23505' })
     await assert.rejects(insert(owner, {}, 'different-sub'), denied)

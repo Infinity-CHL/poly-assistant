@@ -1,4 +1,89 @@
--- Deferred. Requires TRIGGER on auth.identities and the GoTrue identity contract.
+-- Deferred. Run atomically as a trusted migration owner. Fail first on duplicate
+-- owners or insufficient DDL privileges. Never reconcile Auth rows here.
+create unique index poly_google_identity_owner_unique
+  on auth.identities (user_id) where provider = 'google';
+
+-- Only an actual users INSERT can issue a proof. The top-level xid survives
+-- savepoints. Unused proofs expire at commit, including non-OAuth signups.
+create table app_private.google_signup_proofs (
+  owner_id uuid primary key references auth.users(id) on delete cascade,
+  transaction_id xid8 not null,
+  signup_email text collate pg_catalog."C" not null
+);
+alter table app_private.google_signup_proofs enable row level security;
+revoke all on app_private.google_signup_proofs
+  from public, anon, authenticated, service_role, supabase_auth_admin;
+
+create function app_private.issue_google_signup_proof()
+returns trigger language plpgsql security definer set search_path = ''
+as $$
+begin
+  if tg_relid <> 'auth.users'::regclass or tg_op <> 'INSERT' then
+    raise exception 'identity_policy' using errcode = '23514';
+  end if;
+  if new.is_anonymous is false and new.email_confirmed_at is null
+    and nullif(new.encrypted_password, '') is null
+    and lower(new.email collate pg_catalog."C") ~ '^[a-z0-9.]+@gmail[.]com$' then
+    insert into app_private.google_signup_proofs values
+      (new.id, pg_catalog.pg_current_xact_id(), lower(new.email collate pg_catalog."C"));
+  end if;
+  return null;
+end;
+$$;
+revoke all on function app_private.issue_google_signup_proof()
+  from public, anon, authenticated, service_role, supabase_auth_admin;
+
+create function app_private.expire_google_signup_proof()
+returns trigger language plpgsql security definer set search_path = ''
+as $$
+begin
+  if tg_relid <> 'app_private.google_signup_proofs'::regclass or tg_op <> 'INSERT' then
+    raise exception 'identity_policy' using errcode = '23514';
+  end if;
+  delete from app_private.google_signup_proofs
+    where owner_id = new.owner_id and transaction_id = new.transaction_id;
+  return null;
+end;
+$$;
+revoke all on function app_private.expire_google_signup_proof()
+  from public, anon, authenticated, service_role, supabase_auth_admin;
+
+create constraint trigger poly_expire_google_signup_proof
+after insert on app_private.google_signup_proofs
+deferrable initially deferred for each row
+execute function app_private.expire_google_signup_proof();
+
+create trigger poly_issue_google_signup_proof
+after insert on auth.users for each row
+execute function app_private.issue_google_signup_proof();
+
+-- A change of signup credentials ends the exception, even if later reversed.
+-- Rolling back the change to a savepoint restores both user and proof.
+create function app_private.revoke_google_signup_proof()
+returns trigger language plpgsql security definer set search_path = ''
+as $$
+begin
+  if tg_relid <> 'auth.users'::regclass or tg_op <> 'UPDATE' then
+    raise exception 'identity_policy' using errcode = '23514';
+  end if;
+  delete from app_private.google_signup_proofs
+    where owner_id = old.id and transaction_id = pg_catalog.pg_current_xact_id();
+  return null;
+end;
+$$;
+revoke all on function app_private.revoke_google_signup_proof()
+  from public, anon, authenticated, service_role, supabase_auth_admin;
+
+create trigger poly_revoke_google_signup_proof
+after update on auth.users for each row
+when (old.email_confirmed_at is null and (
+  lower(old.email collate pg_catalog."C") is distinct from lower(new.email collate pg_catalog."C")
+  or new.email_confirmed_at is not null
+  or old.is_anonymous is distinct from new.is_anonymous
+  or nullif(old.encrypted_password, '') is distinct from nullif(new.encrypted_password, '')
+))
+execute function app_private.revoke_google_signup_proof();
+
 -- Opt in to this wrapper separately. Keep the existing function for existing callers.
 create function public.hook_validate_new_account_with_guests(event jsonb)
 returns jsonb language plpgsql stable security invoker set search_path = ''
@@ -20,11 +105,15 @@ grant execute on function public.hook_validate_new_account_with_guests(jsonb)
 -- Only Auth may write identities. Never consume raw_user_meta_data here.
 -- Both OAuth and id_token flows write the provider evidence in this transaction.
 create function app_private.guard_google_identity()
-returns trigger language plpgsql security invoker set search_path = ''
+returns trigger language plpgsql security definer set search_path = ''
 as $$
 declare
   address text := lower(new.identity_data->>'email' collate pg_catalog."C");
+  confirmed boolean;
 begin
+  if tg_relid <> 'auth.identities'::regclass or tg_op not in ('INSERT','UPDATE') then
+    raise exception 'identity_policy' using errcode = '23514';
+  end if;
   if tg_op = 'UPDATE' and (old.provider = 'google' or new.provider = 'google') and
     (old.user_id, old.provider, old.provider_id)
       is distinct from (new.user_id, new.provider, new.provider_id) then
@@ -45,11 +134,11 @@ begin
 
   -- New OAuth accounts receive their first identity before GoTrue confirms
   -- the email. Existing password accounts must have confirmed it beforehand.
-  perform 1 from auth.users u
+  select u.email_confirmed_at is not null into confirmed from auth.users u
   where u.id = new.user_id and u.is_anonymous is false
     and lower(u.email collate pg_catalog."C") = address
     and (u.email_confirmed_at is not null or (
-      tg_op = 'INSERT' and u.xmin = pg_catalog.pg_current_xact_id()::xid
+      tg_op = 'INSERT'
       and nullif(u.encrypted_password, '') is null
       and not exists (select 1 from auth.identities i where i.user_id = u.id)
     ))
@@ -60,19 +149,19 @@ begin
   ) then
     raise exception 'identity_policy' using errcode = '23514';
   end if;
-  -- The owner lock serializes concurrent attempts to add another Google sub.
-  if tg_op = 'INSERT' and exists (
-    select 1 from auth.identities i
-    where i.user_id = new.user_id and i.provider = 'google'
-      and i.provider_id <> new.provider_id
-  ) then
-    raise exception 'identity_policy' using errcode = '23514';
+  if not confirmed then
+    delete from app_private.google_signup_proofs p
+    where p.owner_id = new.user_id and p.transaction_id = pg_catalog.pg_current_xact_id()
+      and p.signup_email = address;
+    if not found then
+      raise exception 'identity_policy' using errcode = '23514';
+    end if;
   end if;
   return new;
 end;
 $$;
 revoke all on function app_private.guard_google_identity()
-  from public, anon, authenticated, service_role;
+  from public, anon, authenticated, service_role, supabase_auth_admin;
 
 create trigger poly_guard_google_identity
 before insert or update of identity_data, provider, provider_id, user_id on auth.identities
