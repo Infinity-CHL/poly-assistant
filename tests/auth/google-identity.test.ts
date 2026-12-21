@@ -23,7 +23,6 @@ test('Auth accepts trusted guest events and only matching, verified Gmail identi
       '20261127180000_catalog_and_schedule',
       '20261127180100_student_data',
       '20261204100000_account_integrity',
-      '20261217123823_google_identity_guard',
     ]) {
       await db.exec(
         await readFile(
@@ -35,10 +34,46 @@ test('Auth accepts trusted guest events and only matching, verified Gmail identi
         ),
       )
     }
-    const index = await db.query<{ definition: string }>(
-      "select pg_get_indexdef('auth.poly_google_identity_owner_unique'::regclass) as definition",
+    const guard = await readFile(
+      new URL('../../supabase/migrations/20261217123823_google_identity_guard.sql', import.meta.url),
+      'utf8',
     )
-    assert.match(index.rows[0]!.definition, /UNIQUE INDEX .* ON auth\.identities .*\(user_id\) WHERE \(provider = 'google'::text\)/)
+    await db.exec(`
+      insert into auth.users(email,email_confirmed_at) values ('prior@gmail.com',now());
+      insert into auth.identities(user_id,provider,provider_id,identity_data)
+      select id, 'google', s, jsonb_build_object('sub',s,'email',email,'email_verified',true)
+      from auth.users cross join unnest(array['prior','duplicate']) s;
+    `)
+    await assert.rejects(db.exec(guard), { code: '23505' })
+    await db.exec('rollback')
+    assert.deepEqual((await db.query(`
+      select count(*)::int as preserved,
+        to_regclass('app_private.google_identity_owners') is null as reverted
+      from auth.identities
+    `)).rows, [{ preserved: 2, reverted: true }])
+    // Remove only the test's conflicting fixture, outside the migration.
+    await db.exec("delete from auth.identities where provider_id='duplicate'")
+    await db.exec(guard)
+    const checkOwners = async (count: number) => {
+      const { rows } = await db.query(`
+        select count(*)::int as total, count(i.id)::int as linked, count(o.identity_id)::int as registered
+        from app_private.google_identity_owners o full join
+          (select user_id,id from auth.identities where provider='google') i
+        on o.user_id=i.user_id and o.identity_id=i.id
+      `)
+      assert.deepEqual(rows, [{ total: count, linked: count, registered: count }])
+    }
+    await checkOwners(1)
+    await db.exec(`
+      begin;
+      savepoint unlink;
+      delete from auth.identities where provider_id='prior';
+    `)
+    await checkOwners(0)
+    await db.exec('rollback to unlink; commit')
+    await checkOwners(1)
+    await db.exec("delete from auth.users where email='prior@gmail.com'")
+    await checkOwners(0)
     const hook = async (user: object) =>
       (
         await db.query<{ result: object }>(
@@ -50,13 +85,19 @@ test('Auth accepts trusted guest events and only matching, verified Gmail identi
       const acl = await db.query(
         `select has_table_privilege($1, 'app_private.google_signup_proofs',
                   'SELECT,INSERT,UPDATE,DELETE,TRUNCATE') as proof,
+                has_table_privilege($1, 'app_private.google_identity_owners',
+                  'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER') as owners,
+                has_function_privilege($1, 'app_private.sync_google_identity_owner()', 'EXECUTE') as sync,
                 has_function_privilege($1, 'app_private.issue_google_signup_proof()', 'EXECUTE') as issue,
                 has_function_privilege($1, 'app_private.revoke_google_signup_proof()', 'EXECUTE') as invalidate,
                 has_function_privilege($1, 'app_private.expire_google_signup_proof()', 'EXECUTE') as expire,
                 has_function_privilege($1, 'app_private.guard_google_identity()', 'EXECUTE') as guard`,
         [role],
       )
-      assert.deepEqual(acl.rows, [{ proof: false, issue: false, invalidate: false, expire: false, guard: false }])
+      assert.deepEqual(acl.rows, [{
+        proof: false, owners: false, sync: false, issue: false,
+        invalidate: false, expire: false, guard: false,
+      }])
     }
     for (const role of ['anon', 'authenticated', 'service_role']) {
       await db.exec('reset role; set role ' + role)
@@ -187,6 +228,10 @@ test('Auth accepts trusted guest events and only matching, verified Gmail identi
       "update auth.identities set identity_data = identity_data where provider_id = '123'",
     )
     await assert.rejects(
+      db.exec("update auth.identities set id=gen_random_uuid() where provider_id='123'"),
+      denied,
+    )
+    await assert.rejects(
       db.query(
         "update auth.identities set user_id=$1 where provider_id='123'",
         [other],
@@ -207,6 +252,14 @@ test('Auth accepts trusted guest events and only matching, verified Gmail identi
       ).rows,
       [{ user_id: owner }],
     )
+    await db.exec('reset role')
+    await checkOwners(2)
+    await db.exec("delete from auth.identities where provider='email'")
+    await checkOwners(2)
+    await db.exec("delete from auth.identities where provider_id='123'")
+    await checkOwners(1)
+    await insert(owner, {}, 'replacement')
+    await checkOwners(2)
   } finally {
     await db.close()
   }

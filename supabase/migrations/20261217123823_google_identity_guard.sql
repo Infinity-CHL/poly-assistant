@@ -1,7 +1,24 @@
--- Deferred. Run atomically as a trusted migration owner. Fail first on duplicate
--- owners or insufficient DDL privileges. Never reconcile Auth rows here.
-create unique index poly_google_identity_owner_unique
-  on auth.identities (user_id) where provider = 'google';
+-- Deferred. Auth owns its indexes. Keep the one-Google-per-owner constraint
+-- private and bind it to the immutable UUID of the actual identity.
+begin;
+do $$
+begin
+  if current_setting('transaction_isolation') <> 'read committed' then
+    raise exception 'Google identity backfill requires READ COMMITTED';
+  end if;
+  if pg_catalog.row_security_active('auth.identities'::regclass) then
+    raise exception 'Google identity backfill requires unfiltered visibility';
+  end if;
+end;
+$$;
+
+create table app_private.google_identity_owners (
+  user_id uuid primary key,
+  identity_id uuid not null unique
+);
+alter table app_private.google_identity_owners enable row level security;
+revoke all on app_private.google_identity_owners
+  from public, anon, authenticated, service_role, supabase_auth_admin;
 
 -- Only an actual users INSERT can issue a proof. The top-level xid survives
 -- savepoints. Unused proofs expire at commit, including non-OAuth signups.
@@ -115,8 +132,8 @@ begin
     raise exception 'identity_policy' using errcode = '23514';
   end if;
   if tg_op = 'UPDATE' and (old.provider = 'google' or new.provider = 'google') and
-    (old.user_id, old.provider, old.provider_id)
-      is distinct from (new.user_id, new.provider, new.provider_id) then
+    (old.id, old.user_id, old.provider, old.provider_id)
+      is distinct from (new.id, new.user_id, new.provider, new.provider_id) then
     raise exception 'identity_policy' using errcode = '23514';
   end if;
   if new.provider <> 'google' then return new; end if;
@@ -164,5 +181,51 @@ revoke all on function app_private.guard_google_identity()
   from public, anon, authenticated, service_role, supabase_auth_admin;
 
 create trigger poly_guard_google_identity
-before insert or update of identity_data, provider, provider_id, user_id on auth.identities
+before insert or update of id, identity_data, provider, provider_id, user_id on auth.identities
 for each row execute function app_private.guard_google_identity();
+
+-- AFTER runs only for writes actually performed, including FK cascades
+-- from auth.users. Never release a reservation by user_id alone.
+create function app_private.sync_google_identity_owner()
+returns trigger language plpgsql security definer set search_path = ''
+as $$
+begin
+  if tg_relid <> 'auth.identities'::regclass or tg_op not in ('INSERT','UPDATE','DELETE') then
+    raise exception 'identity_policy' using errcode = '23514';
+  end if;
+  if tg_op = 'DELETE' then
+    if old.provider <> 'google' then return null; end if;
+    delete from app_private.google_identity_owners
+      where user_id = old.user_id and identity_id = old.id;
+  elsif tg_op = 'INSERT' then
+    if new.provider <> 'google' then return null; end if;
+    insert into app_private.google_identity_owners (user_id, identity_id)
+      values (new.user_id, new.id);
+  else
+    if old.provider <> 'google' and new.provider <> 'google' then return null; end if;
+    if (old.id, old.user_id, old.provider, old.provider_id)
+         is distinct from (new.id, new.user_id, new.provider, new.provider_id) then
+      raise exception 'identity_policy' using errcode = '23514';
+    end if;
+    perform 1 from app_private.google_identity_owners
+      where user_id = new.user_id and identity_id = new.id;
+  end if;
+  if not found then
+    raise exception 'identity_policy' using errcode = '23514';
+  end if;
+  return null;
+end;
+$$;
+revoke all on function app_private.sync_google_identity_owner()
+  from public, anon, authenticated, service_role, supabase_auth_admin;
+
+create trigger poly_sync_google_identity_owner
+after insert or update or delete on auth.identities
+for each row execute function app_private.sync_google_identity_owner();
+
+-- CREATE TRIGGER holds SHARE ROW EXCLUSIVE through COMMIT. The fresh
+-- statement snapshot includes writers that finished while DDL waited.
+-- No conflict handler: any duplicate rolls back the entire migration.
+insert into app_private.google_identity_owners (user_id, identity_id)
+select user_id, id from auth.identities where provider = 'google';
+commit;

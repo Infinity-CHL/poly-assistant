@@ -10,6 +10,7 @@ export async function initializeIdentities(db: PGlite) {
     create table auth.identities (
       user_id uuid not null references auth.users(id) on delete cascade,
       provider text not null, provider_id text not null, identity_data jsonb,
+      id uuid primary key default gen_random_uuid(),
       unique(provider, provider_id)
     );
     grant usage on schema auth to supabase_auth_admin;
