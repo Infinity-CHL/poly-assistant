@@ -6,8 +6,8 @@ import { prepareGuestDemo, type GuestResult } from '@/features/guest-demo'
 import { retireGuestSession, setGuestMode } from '@/shared/api/supabase'
 import { routes } from '@/shared/config/routes'
 import { Button, ButtonLink } from '@/shared/ui/button'
-import { LanguagePicker } from '@/shared/ui/language-picker'
-import { PageHeader } from '@/shared/ui/page-heading'
+import { PolyPersona } from '@/shared/ui/poly-persona'
+import { Card } from '@/shared/ui/surfaces'
 import { ErrorState, LoadingState } from '@/shared/ui/states'
 import { TurnstileChallenge, useTurnstile } from '@/shared/ui/turnstile'
 
@@ -16,7 +16,7 @@ function GuestAccessEnded({ disabled = false }: { disabled?: boolean }) {
   return (
     <div className="grid gap-3">
       <ErrorState message={t(disabled ? 'guestUnavailable' : 'guestAccessEnded')} />
-      <div className="flex flex-wrap gap-2">
+      <div className="grid gap-2">
         {!disabled && <ButtonLink to={routes.demo} reloadDocument>{t('guestNewSession')}</ButtonLink>}
         <ButtonLink to={routes.register} variant="outline">{t('guestRegister')}</ButtonLink>
       </div>
@@ -55,17 +55,19 @@ function GuestWorkspace() {
     return () => { active = false }
   }, [attempt, reset, take])
 
-  if (!failure) return <LoadingState label={t('guestLoading')} />
+  if (!failure) return <div className="flex justify-center"><LoadingState label={t('guestLoading')} /></div>
   if (failure === 'expired') return <Navigate to={routes.demo + '?ended=1'} replace />
   if (failure === 'disabled') return <GuestAccessEnded disabled />
   if (failure === 'captcha_required' || failure === 'captcha_rejected') return (
     <div className="space-y-3">
       {failure === 'captcha_rejected' && <ErrorState message={authT('captchaUnavailable')} />}
-      <TurnstileChallenge challenge={captcha} />
-      <Button disabled={!captcha.ready} onClick={() => {
+      <div className="text-center">
+        <TurnstileChallenge challenge={captcha} reserveSpace={false} />
+      </div>
+      <Button className="w-full" disabled={!captcha.ready} onClick={() => {
         setFailure(undefined)
         setAttempt((value) => value + 1)
-      }}>{authT('captchaContinue')}</Button>
+      }}>{t('guestContinue')}</Button>
     </div>
   )
   return <ErrorState message={t('guestUnavailable')} retry={() => {
@@ -80,11 +82,17 @@ export default function DemoPage() {
   const [params] = useSearchParams()
   if (!isLoading && user && !guestEnding) return <Navigate to={recovery ? routes.resetPassword : routes.home} replace />
   return (
-    <main className="mx-auto max-w-3xl px-4 py-6 wrap-anywhere">
-      <PageHeader title={t('guestTitle')} description={t('guestDescription')} action={<LanguagePicker dropdown short />} />
-      {isLoading || guestEnding ? <LoadingState label={t('guestLoading')} />
-        : params.get('ended') === '1' ? <GuestAccessEnded /> : <GuestWorkspace />}
-      <ButtonLink className="mt-4" variant="outline" to={routes.welcome}>{t('guestBack')}</ButtonLink>
+    <main className="grid min-h-dvh min-w-0 place-items-center px-4 pt-[max(1.5rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))] wrap-anywhere">
+      <Card className="w-full max-w-[26rem] space-y-6 p-4 sm:p-8">
+        <header className="grid justify-items-center gap-2 text-center">
+          <PolyPersona size={100} star motion="calm" className="mb-1" />
+          <h1 className="text-h1 font-semibold tracking-tight">{t('guestTitle')}</h1>
+          <p className="text-sm text-muted-foreground">{t('guestDescription')}</p>
+        </header>
+        {isLoading || guestEnding ? (
+          <div className="flex justify-center"><LoadingState label={t('guestLoading')} /></div>
+        ) : params.get('ended') === '1' ? <GuestAccessEnded /> : <GuestWorkspace />}
+      </Card>
     </main>
   )
 }

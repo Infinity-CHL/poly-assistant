@@ -21,6 +21,7 @@ function newScenario() {
     tables: initialTables(),
     photos: new Map<string, Buffer>(),
     pendingEmail: null as string | null,
+    guestStart: null as number | null,
     oauthResult: null as string | null,
     oauthAccount: 'first' as Account,
     oauthChallenge: '',
@@ -277,6 +278,13 @@ async function rest(
   }
   if (table === 'rpc') {
     const rpc = url.pathname.split('/')[4]
+    if (rpc === 'initialize_guest_demo' && mock.guestStart !== null && owner === sessionFor('first').user.id) {
+      send(response, {
+        guestId: owner, expiresAt: new Date(mock.guestStart + 86_400_000).toISOString(),
+        group: 'DEMO-01', date: new Date(mock.guestStart).toISOString().slice(0, 10), lessons: [], tasks: [],
+      })
+      return
+    }
     if (rpc === 'select_profile_badge' && mock.pioneer && owner === sessionFor('first').user.id) {
       const input = await payload(request)
       mock.pioneer.displayed = input.p_edition === 'poly-pioneer-2026'
@@ -659,6 +667,7 @@ export async function handleMock(
       if (typeof patch.oauthResult === 'string' && /^(?:code=[a-z-]+|error=access_denied)$/.test(patch.oauthResult))
         mock.oauthResult = patch.oauthResult
       if (patch.oauthAccount === 'first' || patch.oauthAccount === 'new') mock.oauthAccount = patch.oauthAccount
+      if (typeof patch.guestStart === 'number' && Number.isFinite(patch.guestStart)) mock.guestStart = patch.guestStart
       if (typeof patch.legacyName === 'string') {
         const profile = mock.tables.profiles?.find(
           ({ id }) => id === sessionFor('first').user.id,

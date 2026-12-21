@@ -102,7 +102,8 @@ test('the International checklists share verifiable sources and topic questions 
   assert.equal(safeDestination('/assistant?topic=https://example.com'), '/assistant')
 })
 
-test('document tracking accepts a generic title and explicit Moscow date only', () => {
+test('document tracking accepts a generic title and explicit Moscow date only', (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-17T12:00:00+03:00') })
   for (const title of ['1234 567890', 'Учебная виза 1234567', 'https://example.com/passport', '']) {
     assert.equal(parseDocumentExpiryTask(title, '2026-12-18', 'normal').field, 'title')
   }
