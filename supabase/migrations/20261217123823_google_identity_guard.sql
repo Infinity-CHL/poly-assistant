@@ -1,6 +1,5 @@
 -- Deferred. Auth owns its indexes. Keep the one-Google-per-owner constraint
 -- private and bind it to the immutable UUID of the actual identity.
-begin;
 do $$
 begin
   if current_setting('transaction_isolation') <> 'read committed' then
@@ -228,4 +227,3 @@ for each row execute function app_private.sync_google_identity_owner();
 -- No conflict handler: any duplicate rolls back the entire migration.
 insert into app_private.google_identity_owners (user_id, identity_id)
 select user_id, id from auth.identities where provider = 'google';
-commit;
