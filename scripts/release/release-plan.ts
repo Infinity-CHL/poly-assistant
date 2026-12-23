@@ -18,6 +18,19 @@ import {
 export const projectRef = 'hstvofipasoatdcechdq'
 export const poolerHost = 'aws-1-eu-west-1.pooler.supabase.com'
 
+// Require a prior, independently reviewed database rollout before enabling the UI.
+export function googleReleaseEnv(env: NodeJS.ProcessEnv) {
+  const enabled = env.VITE_GOOGLE_OAUTH_ENABLED === 'true'
+  if (enabled && (env.GOOGLE_OAUTH_ACCEPTANCE !== 'gmail-guard-v1' ||
+    !migrationPlan().applied.includes('20261217123823_google_identity_guard.sql')))
+    throw new Error('Google OAuth requires security acceptance and an applied identity guard')
+  return {
+    VERCEL_ENV: 'production',
+    VITE_GOOGLE_OAUTH_ENABLED: String(enabled),
+    GOOGLE_OAUTH_ACCEPTANCE: enabled ? 'gmail-guard-v1' : '',
+  }
+}
+
 export function migrationPlan() {
   const policy = JSON.parse(
     readFileSync('scripts/release/migrations.json', 'utf8'),

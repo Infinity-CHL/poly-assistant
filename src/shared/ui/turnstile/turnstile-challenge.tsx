@@ -16,7 +16,13 @@ const failureMessages = {
   timeout: 'captchaTimeout',
 } as const
 
-export function TurnstileChallenge({ challenge }: { challenge: ReturnType<typeof useTurnstile> }) {
+export function TurnstileChallenge({
+  challenge,
+  reserveSpace = true,
+}: {
+  challenge: ReturnType<typeof useTurnstile>
+  reserveSpace?: boolean
+}) {
   const { t } = useTranslation('auth')
   const { language } = useLanguage()
   const { resolved } = useTheme()
@@ -119,8 +125,8 @@ export function TurnstileChallenge({ challenge }: { challenge: ReturnType<typeof
 
   if (!siteKey) return null
   return (
-    <div className={`grid min-w-0 items-start ${size === 'flexible' ? 'min-h-[65px]' : 'min-h-[140px]'}`}>
-      <div ref={host} className="col-start-1 row-start-1 min-w-0" />
+    <div className={`grid min-w-0 items-start ${reserveSpace ? (size === 'flexible' ? 'min-h-[65px]' : 'min-h-[140px]') : ''}`}>
+      <div ref={host} className={`col-start-1 row-start-1 min-w-0 ${!reserveSpace && size === 'compact' ? 'grid justify-items-center' : ''}`} />
       {status === 'loading' && !interactive && <p role="status" className="col-start-1 row-start-1 text-sm text-muted-foreground">{t('captchaLoading')}</p>}
       {status === 'retrying' && <p role="status" className="col-start-1 row-start-2 text-sm text-muted-foreground">{t('captchaRetrying')}</p>}
       {status in failureMessages && (

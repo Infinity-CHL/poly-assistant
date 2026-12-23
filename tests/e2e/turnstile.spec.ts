@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test'
 import { test, expect } from './fixtures'
-import { emailFor, otp, password } from './data'
+import { emailFor, otp, password, sessionFor } from './data'
+import { scanAccessibility } from './axe'
 import { widget } from './turnstile-fixture'
 
 const provider = /^https:\/\/challenges\.cloudflare\.com\/turnstile\/v0\/api\.js\?render=explicit&onload=polyTurnstileOnLoad\d+$/
@@ -154,8 +155,15 @@ test('guest entry waits for CAPTCHA and uses each submitted token once', async (
       json: { code: 'captcha_failed', message: 'Fixture rejection' },
     })
   })
+  await page.setViewportSize({ width: 320, height: 720 })
   await page.goto('/demo')
-  const proceed = page.getByRole('button', { name: 'Продолжить', exact: true })
+  await expect(page.getByRole('heading', { name: 'Попробуй Поли', exact: true })).toBeVisible()
+  await expect(page.getByText('Без регистрации. Доступ на 24 часа.', { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'RU', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('link', { name: 'На страницу Поли', exact: true })).toHaveCount(0)
+  await expect(page.locator('[data-captcha-widget]')).toHaveAttribute('data-captcha-size', 'compact')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+  const proceed = page.getByRole('button', { name: 'Войти как гость', exact: true })
   await expect(proceed).toBeDisabled()
   expect(requests).toEqual([])
   await challenge(page, 'callback', 'guest-first-token')
@@ -166,6 +174,79 @@ test('guest entry waits for CAPTCHA and uses each submitted token once', async (
   await challenge(page, 'callback', 'guest-fresh-token')
   await proceed.click()
   await expect.poll(() => requests).toEqual(['guest-first-token', 'guest-fresh-token'])
+})
+
+if (protectedBuild) for (const language of ['ru', 'en'] as const) {
+  test(`guest entry in ${language} resumes once and expires at 24 hours`, async ({ qa, page }, info) => {
+    const start = Date.now()
+    await qa.state({ guestStart: start })
+    await fixture(page)
+    await page.setViewportSize({ width: 390, height: 844 })
+    const theme = language === 'ru' ? 'light' : 'dark'
+    await page.addInitScript(({ language, theme }) => {
+      localStorage.setItem('poly-assistant:language', language)
+      localStorage.setItem('poly-assistant:theme', theme)
+    }, { language, theme })
+    const session = sessionFor('first')
+    const tokens: (string | undefined)[] = []
+    await page.route('**/auth/v1/signup', (route) => {
+      tokens.push(wireToken(route.request().postDataJSON()))
+      return route.fulfill({ json: {
+        ...session,
+        user: { ...session.user, is_anonymous: true, email: '', identities: [], created_at: new Date(start).toISOString() },
+      } })
+    })
+    await page.goto('/demo')
+    const button = page.getByRole('button', { name: language === 'ru' ? 'Войти как гость' : 'Continue as guest' })
+    await expect(button).toBeDisabled()
+    await challenge(page, 'callback', 'guest-ok')
+    await expect(button).toBeEnabled()
+    await scanAccessibility(page)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+    await page.screenshot({ path: info.outputPath('guest-' + theme + '.png'), animations: 'disabled' })
+    await page.keyboard.press('Tab')
+    await expect(button).toBeFocused()
+    await page.keyboard.press('Enter')
+    await expect(page).toHaveURL(/\/$/)
+    const heading = page.getByRole('heading', { name: language === 'ru' ? 'Гость' : 'Guest', exact: true })
+    await page.goto('/profile')
+    await expect(heading).toBeVisible()
+    await page.reload()
+    await expect(heading).toBeVisible()
+    await page.evaluate(() => sessionStorage.removeItem('poly-assistant:guest-mode'))
+    await page.goto('/demo')
+    await expect(page).toHaveURL(/\/$/)
+    await page.goto('/profile')
+    await expect(heading).toBeVisible()
+    expect(tokens).toEqual(['guest-ok'])
+    await page.clock.setFixedTime(new Date(start + 86_400_000))
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+    await expect(page).toHaveURL(/\/demo\?ended=1$/)
+    await expect(page.getByRole('alert')).toHaveText(language === 'ru' ? 'Гостевой доступ завершён.' : 'Your guest access has ended.')
+    expect(await page.evaluate(() => localStorage.getItem('poly-assistant:guest:' + location.origin))).toBeNull()
+  })
+}
+
+test('guest entry is localized and compact on a desktop dark theme', async ({ qa, page }) => {
+  test.skip(!protectedBuild, 'Requires the regular Turnstile fixture build')
+  await qa.state()
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.addInitScript(() => {
+    localStorage.setItem('poly-assistant:language', 'en')
+    localStorage.setItem('poly-assistant:theme', 'dark')
+  })
+  await fixture(page)
+  await page.goto('/demo')
+  await expect(page.getByRole('heading', { name: 'Try Poly', exact: true })).toBeVisible()
+  await expect(page.getByText('No sign-up. Access for 24 hours.', { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'EN', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('link', { name: 'Back to Poly', exact: true })).toHaveCount(0)
+  await expect(page.locator('[data-captcha-widget]')).toHaveAttribute('data-captcha-widget', 'dark:en')
+  await expect(page.locator('[data-captcha-widget]')).toHaveAttribute('data-captcha-size', 'flexible')
+  const proceed = page.getByRole('button', { name: 'Continue as guest', exact: true })
+  await expect(proceed).toBeDisabled()
+  await challenge(page, 'callback', 'guest-desktop-token')
+  await expect(proceed).toBeEnabled()
 })
 
 test('Turnstile blocks login on script failure and expiry, rotates tokens and prevents duplicate submit', async ({ qa, page }) => {

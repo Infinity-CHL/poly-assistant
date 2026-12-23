@@ -1,6 +1,4 @@
 import type { AuthChangeEvent, Session } from '@supabase/supabase-js'
-import { routes } from '../../../shared/config/routes.ts'
-import { readInternationalCategory } from '../../../shared/lib/international-categories.ts'
 import { readText, readUuid } from '../../../shared/lib/data-validation.ts'
 
 import { normalizeProfileName } from '../../../shared/lib/profile-name.ts'
@@ -24,39 +22,6 @@ export function isComplete(profile: ProfileSelection | null | undefined) {
   return Boolean(
     profile && profile.display_name !== null && readUuid(profile.group_id),
   )
-}
-
-export function safeDestination(value: unknown) {
-  if (typeof value !== 'string') return '/'
-  const [rawPath, search] = value.split(/[?#]/, 2)
-  const path = /^\/assistant(?:\/[a-f0-9-]+)?\/?$/i.test(rawPath ?? '')
-    ? rawPath?.toLowerCase().replace(/\/$/, '')
-    : rawPath
-  if (path === routes.assistant && value.includes('?')) {
-    const topic = readInternationalCategory(new URLSearchParams(search).get('topic'))
-    if (topic) return routes.assistant + '?topic=' + topic
-  }
-  const valid = [
-    '/',
-    '/assistant',
-    '/schedule',
-    '/tasks',
-    '/navigation',
-    '/documents',
-    '/notifications',
-    '/profile',
-    '/more',
-    routes.internationalApp,
-    '/settings',
-  ]
-  return path &&
-    (valid.includes(path) ||
-      (path.startsWith(routes.internationalApp + '/') &&
-        readInternationalCategory(path.slice(routes.internationalApp.length + 1))) ||
-      (path.startsWith('/assistant/') &&
-        readUuid(path.slice('/assistant/'.length))))
-    ? path
-    : '/'
 }
 
 export function validEmail(value: string) {

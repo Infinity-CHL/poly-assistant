@@ -13,7 +13,7 @@ import { normalizeProfileName } from '../../src/shared/lib/profile-name.ts'
 import { common } from '../../src/shared/i18n/common.ts'
 import { international } from '../../src/shared/i18n/international.ts'
 import { internationalCategories, readInternationalCategory } from '../../src/shared/lib/international-categories.ts'
-import { safeDestination } from '../../src/features/auth/model/auth-rules.ts'
+import { safeDestination } from '../../src/shared/lib/auth-return.ts'
 import { internationalTaskTemplates, readInternationalTaskTemplate } from '../../src/shared/lib/international-task-template.ts'
 import { moscowDateLabel, greetStudent } from '../../src/shared/lib/student-date.ts'
 import { queryErrorMessage } from '../../src/shared/api/query-errors.ts'
@@ -102,7 +102,8 @@ test('the International checklists share verifiable sources and topic questions 
   assert.equal(safeDestination('/assistant?topic=https://example.com'), '/assistant')
 })
 
-test('document tracking accepts a generic title and explicit Moscow date only', () => {
+test('document tracking accepts a generic title and explicit Moscow date only', (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-17T12:00:00+03:00') })
   for (const title of ['1234 567890', 'Учебная виза 1234567', 'https://example.com/passport', '']) {
     assert.equal(parseDocumentExpiryTask(title, '2026-12-18', 'normal').field, 'title')
   }

@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import { test } from 'node:test'
 import {
+  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -19,6 +21,7 @@ import {
 import {
   backendChanged,
   migrationPlan,
+  googleReleaseEnv,
   previewMigrations,
   poolerHost,
   reconcileMigrations,
@@ -31,15 +34,43 @@ import {
 import { checkArtifacts } from '../../scripts/release/artifact-check.ts'
 import { compareReleaseVersions } from '../../src/shared/lib/release-version.ts'
 
-test('Supabase release workdir resolves Auth templates and contains only approved SQL', () => {
+// Build from the staged release input, not the developer's OAuth overrides.
+// CI and source archives already supply the release checkout.
+function withReleaseInput(run: () => void) {
+  const root = process.cwd()
+  const config = !process.env.CI && existsSync('.git')
+    ? execFileSync('git', ['show', ':supabase/config.jsonc'])
+    : readFileSync('supabase/config.jsonc')
+  const input = mkdtempSync(join(tmpdir(), 'poly-release-input-'))
+  try {
+    for (const path of ['scripts/release/migrations.json', 'supabase/migrations', 'supabase/templates'])
+      cpSync(path, join(input, path), { recursive: true })
+    writeFileSync(join(input, 'supabase/config.jsonc'), config)
+    // withSupabaseWorkdir resolves relative paths synchronously.
+    process.chdir(input)
+    run()
+  } finally {
+    process.chdir(root)
+    rmSync(input, { recursive: true, force: true })
+  }
+}
+
+function assertReleaseConfig(configPath: string) {
+  const raw = readFileSync(configPath, 'utf8')
+  const { config, error } = ts.parseConfigFileTextToJson(configPath, raw)
+  assert.equal(error, undefined)
+  assert.equal(config.auth.hook.before_user_created.enabled, false, 'Release Auth hook must be disabled')
+  return config
+}
+
+test('Supabase release workdir resolves Auth templates and contains only approved SQL', () => withReleaseInput(() => {
   const plan = migrationPlan()
   const directory = withSupabaseWorkdir((workdir, eligible) => {
     const target = join(workdir, 'supabase')
     const configPath = join(target, 'config.jsonc')
     const raw = readFileSync(configPath, 'utf8')
     assert.equal(raw, readFileSync('supabase/config.jsonc', 'utf8'))
-    const { config, error } = ts.parseConfigFileTextToJson(configPath, raw)
-    assert.equal(error, undefined)
+    const config = assertReleaseConfig(configPath)
     const templates = config.auth.email.template
     assert.ok(templates.confirmation)
     assert.ok(templates.recovery)
@@ -51,7 +82,6 @@ test('Supabase release workdir resolves Auth templates and contains only approve
         readFileSync(content_path),
       )
     }
-    assert.equal(config.auth.hook.before_user_created.enabled, false)
     assert.deepEqual(readdirSync(target).sort(), [
       'config.jsonc',
       'migrations',
@@ -70,7 +100,19 @@ test('Supabase release workdir resolves Auth templates and contains only approve
     return workdir
   })
   assert.equal(existsSync(directory), false)
-})
+}))
+
+test('Supabase release check rejects a hook enabled only in the generated workdir', () => withReleaseInput(() => {
+  withSupabaseWorkdir((workdir) => {
+    const path = join(workdir, 'supabase/config.jsonc')
+    const config = assertReleaseConfig(path)
+    config.auth.hook.before_user_created.enabled = true
+    writeFileSync(path, JSON.stringify(config))
+    assert.throws(() => assertReleaseConfig(path), {
+      code: 'ERR_ASSERTION', actual: true, expected: false,
+    })
+  })
+}))
 
 const operations = [
   'inspect',
@@ -146,6 +188,14 @@ test('interrupted releases resume by revision and publish one notice after smoke
   await runRelease(mock, () => undefined)
   assert.equal(effects.size, 6)
   assert.equal(effects.get('publishNotice'), 'same revision')
+})
+
+test('prebuilt release refuses OAuth while the identity guard is deferred', () => {
+  assert.equal(googleReleaseEnv({}).VITE_GOOGLE_OAUTH_ENABLED, 'false')
+  assert.throws(() => googleReleaseEnv({ VITE_GOOGLE_OAUTH_ENABLED: 'true' }), /security acceptance/)
+  assert.throws(() => googleReleaseEnv({
+    VITE_GOOGLE_OAUTH_ENABLED: 'true', GOOGLE_OAUTH_ACCEPTANCE: 'gmail-guard-v1',
+  }), /applied identity guard/)
 })
 
 test('migration policy only admits reviewed SQL for the production project', () => {

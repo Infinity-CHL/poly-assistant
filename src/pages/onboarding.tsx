@@ -20,7 +20,7 @@ export default function OnboardingPage() {
         {localT('onboardingDescription')}
       </p>
       <div className="mt-4">
-        <ProfileForm key={auth.user?.id} />
+        <ProfileForm onboarding key={auth.user?.id} />
       </div>
       {error && (
         <p role="alert" className="mt-3 text-destructive">

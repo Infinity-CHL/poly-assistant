@@ -7,8 +7,8 @@
 | Этап | Статус / объём |
 | --- | --- |
 | v0.6.6 | Опубликован; отдельный ручной smoke остаётся |
-| Poly Engineering Toolkit | В работе, без повышения версии: [план и правила](engineering-toolkit.md) |
-| v0.6.7 — Social Sign-in & Account Linking | План: Google, Яндекс ID при подтверждённой совместимости, безопасная привязка, сохранение email-входа |
+| Poly Engineering Toolkit | В develop с PR #71, без повышения версии: [план и правила](engineering-toolkit.md) |
+| v0.6.7 — Account Settings & Guest Access | RC, Dark Launch. Статус почты и способов входа, обновлённый гостевой экран. Google и ручная привязка выключены, Guard в deferred. Social Sign-in & Account Linking требует отдельной HTTPS-приёмки SEC-001–004. Гостевой доступ сохранить до защиты. [Приёмка](v0.6.7-release-acceptance.md) |
 | v0.6.8 — Profile, Achievements & Settings | План: профиль, безопасность, авторские SVG-значки, Pioneer сохраняется, новые достижения coming soon до механики выдачи; язык только в шапке |
 | v0.6.9 — Poly Task Hub 2.0 | План: импорт задач из изображений и документов, извлечение и подтверждение, дедупликация, планирование по расписанию |
 | v0.7.0 — Design System 3.0 & Personalization | Предложение к согласованию: аудит, Figma, токены, Original и два дополнительных пресета, light/dark/system независимо от палитры, миграция экранов и визуальная QA |
