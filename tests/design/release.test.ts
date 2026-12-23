@@ -202,9 +202,10 @@ test('applied guard is included for history only and OAuth still requires accept
   assert.throws(() => googleReleaseEnv({ VITE_GOOGLE_OAUTH_ENABLED: 'true' }), /security acceptance/)
 })
 
-const scopedMarker = 'gmail-guard-v1-0.6.8-except-manual-auto-link'
+const scopedMarker = 'gmail-guard-v1-0.6.8-owner-waived-manual-https'
 
-test('manual auto-link exception is release specific and never reports full acceptance', () => {
+test('owner exception for manual HTTPS checks is release specific and never reports full acceptance', () => {
+  assert.equal(googleAcceptanceAllowed('gmail-guard-v1-0.6.8-except-manual-auto-link', '0.6.8'), false)
   assert.equal(googleAcceptanceAllowed(scopedMarker, '0.6.7'), false)
   assert.equal(googleAcceptanceAllowed(scopedMarker, '0.6.9'), false)
   assert.equal(googleAcceptanceAllowed(scopedMarker, '0.6.8'), true)

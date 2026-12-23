@@ -18,11 +18,10 @@ import {
 export const projectRef = 'hstvofipasoatdcechdq'
 export const poolerHost = 'aws-1-eu-west-1.pooler.supabase.com'
 
-// The owner waived only the manual HTTPS auto-link scenario for this release.
-// The scoped marker still attests to the remaining acceptance requirements.
+// Owner exception for outstanding manual HTTPS checks only, never full acceptance.
 export function googleAcceptanceAllowed(marker: string | undefined, version: string) {
   return marker === 'gmail-guard-v1' ||
-    (version === '0.6.8' && marker === 'gmail-guard-v1-0.6.8-except-manual-auto-link')
+    (version === '0.6.8' && marker === 'gmail-guard-v1-0.6.8-owner-waived-manual-https')
 }
 
 // Require a prior, independently reviewed database rollout before enabling the UI.
