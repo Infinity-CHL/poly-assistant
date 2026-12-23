@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next'
 import { useLanguage } from '@/shared/i18n'
-import { useAuth } from '@/features/auth'
+import { SignInMethods, useAuth } from '@/features/auth'
 import { ProductFeedbackForm } from '@/features/product-feedback'
 import { PushSettings } from '@/features/push-settings'
 import { useLayoutEffect, useRef, useState } from 'react'
@@ -101,6 +101,7 @@ const sectionTitles = {
   installation: 'settingsInstallation',
   privacy: 'settingsPrivacy',
   account: 'settingsAccount',
+  'sign-in-methods': 'settingsSignInMethods',
   feedback: 'settingsFeedback',
   about: 'settingsAbout',
 } as const
@@ -128,6 +129,7 @@ export default function SettingsPage() {
     target?.focus({ preventScroll: true })
   }, [hash, key])
 
+  if (guest && section === 'sign-in-methods') return <Navigate to="#account" replace />
   if (hash === '#updates') return <Navigate to="#about" replace />
 
   if (Object.hasOwn(sectionTitles, section)) {
@@ -211,9 +213,13 @@ export default function SettingsPage() {
               value={t('settingsProfileHint')}
             />
           </SettingsGroup>}
+          {!guest && <SettingsGroup title={t('settingsAccountLabel')}>
+            <SettingsRow to="#sign-in-methods" title={t('settingsSignInMethods')} icon="profile" />
+          </SettingsGroup>}
           <AccountSignOut />
         </div>
       ),
+      'sign-in-methods': <SignInMethods key={owner} />,
       feedback: (
         <Card>
           {import.meta.env.VITE_PRODUCT_FEEDBACK_ENABLED === 'true' &&

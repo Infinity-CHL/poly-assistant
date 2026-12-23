@@ -1,4 +1,5 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
+import { authTransport } from './auth-exchange'
 import type { Database } from './database.types'
 
 let client: SupabaseClient<Database> | undefined
@@ -25,6 +26,7 @@ export function getSupabaseClient(): SupabaseClient<Database> | undefined {
 
   client ??= createClient<Database>(url, key, {
     auth: { flowType: 'pkce', detectSessionInUrl: false },
+    global: { fetch: authTransport(new URL(url).origin) },
     db: { retry: false },
   })
   return client

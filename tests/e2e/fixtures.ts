@@ -2,7 +2,7 @@ import { test as base, expect } from '@playwright/test'
 import { emailFor, password, sessionFor, type Account } from './data'
 import { origin } from './config'
 
-type Qa = {
+export type Qa = {
   state: (patch?: Record<string, unknown>) => Promise<{
     taskWrites: number
     assistantCalls: number
@@ -12,6 +12,7 @@ type Qa = {
     profiles: number
     photos: string[]
     captchaPasswordChecks: boolean[]
+    oauthExchanges: number
     tables: Record<string, Record<string, unknown>[]>
   }>
   signIn: (account?: Account) => Promise<void>

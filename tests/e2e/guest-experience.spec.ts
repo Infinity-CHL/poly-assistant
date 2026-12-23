@@ -35,6 +35,7 @@ test('guest enters the shared workspace, resumes after reload and can leave for 
 
   await page.goto(new URL('/profile', origin).href)
   await expect(page.getByText('Гостевой режим', { exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Гость', exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Редактировать аватар' })).toHaveCount(0)
   await page.getByRole('button', { name: 'Зарегистрироваться' }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Зарегистрироваться' }).click()
@@ -91,6 +92,7 @@ test('guest resumes through /demo in a mobile English dark workspace', async ({ 
   await expect(page).toHaveURL(origin.href)
   await page.goto(new URL('/profile', origin).href)
   await expect(page.getByText('Guest mode', { exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Guest', exact: true })).toBeVisible()
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
   await page.evaluate(() => sessionStorage.removeItem('poly-assistant:guest-mode'))
@@ -99,5 +101,6 @@ test('guest resumes through /demo in a mobile English dark workspace', async ({ 
   await expect(page).toHaveURL(origin.href)
   await page.goto(new URL('/profile', origin).href)
   await expect(page.getByText('Guest mode', { exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Guest', exact: true })).toBeVisible()
   expect(signups).toBe(1)
 })

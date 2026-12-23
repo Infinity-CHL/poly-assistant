@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { safeDestination } from '../../src/shared/lib/auth-return.ts'
 import { test } from 'node:test'
 import type { Session, SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '../../src/shared/api/database.types.ts'
@@ -8,7 +9,6 @@ import {
   guardDecision,
   isComplete,
   newPasswordIssue,
-  safeDestination,
   sessionEvent,
   validEmail,
   validName,

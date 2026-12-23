@@ -19,13 +19,14 @@ import { FormNotice } from '@/shared/ui/states'
 import { GroupPicker } from './group-picker'
 import { useProfileSubgroups } from '../model/use-profile-subgroups'
 
-export function ProfileForm() {
+export function ProfileForm({ onboarding = false }: { onboarding?: boolean }) {
   const { t: localT } = useTranslation('auth')
   const auth = useAuth()
   const cache = useQueryClient()
   const client = getSupabaseClient()
   const storedName = auth.profile?.display_name ?? null
-  const proposedName = auth.user?.user_metadata.display_name
+  const metadata = auth.user?.user_metadata
+  const proposedName = metadata?.display_name ?? (onboarding ? metadata?.full_name : undefined)
   const [name, setName] = useState(
     storedName ??
       (typeof proposedName === 'string'

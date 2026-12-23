@@ -113,6 +113,7 @@ test('понимает разговорные задачи, динамическ
 })
 
 test('сохраняет поля черновика при последовательных уточнениях на RU/EN', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-17T12:00:00+03:00') })
   const fetch = t.mock.method(globalThis, 'fetch', () => assert.fail('Unexpected storage request'))
   const propose = createTaskActionProposer(new URL('https://example.invalid'), 'fixture')
   const initial = { kind: 'create_task' as const, target: '', patch: { dueAt: null }, needsDate: true }
@@ -146,7 +147,8 @@ test('сохраняет поля черновика при последоват
   assert.equal(fetch.mock.callCount(), 0)
 })
 
-test('сохраняет срок и приоритет до выбора неоднозначной дисциплины', async () => {
+test('сохраняет срок и приоритет до выбора неоднозначной дисциплины', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-17T12:00:00+03:00') })
   const subjects = ['Основы российской государственности', 'Основы рациональной геометрии'] as const
   const propose = createTaskActionProposer(new URL('https://example.invalid'), 'fixture')
   let previous = {

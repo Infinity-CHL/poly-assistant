@@ -1216,6 +1216,7 @@ async function contextFixture(t: TestContext) {
 }
 
 test('Context Engine: дисциплина, уточнение срока и изменение приоритета при подтверждении', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-17T12:00:00+03:00') })
   const fixture = await contextFixture(t)
   const draft = await fixture.ask('Добавь задачу сделать лабу по ОРГ')
   assert.deepEqual(draft.metadata?.context.subjects, fixture.subjectNames)

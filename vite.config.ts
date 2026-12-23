@@ -36,11 +36,17 @@ export default defineConfig(({ command, mode }) => {
   const port = Number(rawPort)
   if (!Number.isInteger(port) || port < 1 || port > 65535)
     throw new Error('Некорректный ASSISTANT_PORT.')
+  if (mode === 'oauth-preview' && process.env.VERCEL_ENV === 'production')
+    throw new Error('OAuth preview is restricted to isolated environments')
   const publicEnv = loadEnv(mode, process.cwd(), 'VITE_')
   if (command === 'build' && process.env.VERCEL_ENV === 'production' &&
     !/^0x[\w-]+$/.test((process.env.VITE_TURNSTILE_SITE_KEY ?? publicEnv.VITE_TURNSTILE_SITE_KEY ?? '').trim()))
     throw new Error('Production requires a non-test Turnstile site key')
   return {
+    define: {
+      __OAUTH_DEPLOYMENT__: JSON.stringify(process.env.VERCEL_ENV ?? ''),
+      __OAUTH_ACCEPTED__: command === 'build' && process.env.GOOGLE_OAUTH_ACCEPTANCE === 'gmail-guard-v1',
+    },
     server: {
       fs: {
         deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/server/**'],

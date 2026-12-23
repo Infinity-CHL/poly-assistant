@@ -29,5 +29,5 @@
     "20261213125443_guest_full_experience.sql": "c9a8533452dfacd2da5d90040305734ce50342c0a120566332a7188a26e2f602",
     "20261213131529_guest_session_cleanup.sql": "5df99ec8551ebb1cfe7aa13f6f4e5028a3b35491f67f36676158fb1c5162386d"
   },
-  "deferred": []
+  "deferred": ["20261217123823_google_identity_guard.sql"]
 }

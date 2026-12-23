@@ -19,7 +19,7 @@ const commonTitles: Record<string, keyof typeof common.ru> = {
 const authTitles = {
   [routes.login]: 'loginTitle', [routes.register]: 'registerTitle',
   [routes.forgotPassword]: 'passwordRecovery', [routes.resetPassword]: 'newPassword',
-  [routes.authCallback]: 'verifyAccount', [routes.onboarding]: 'profileSetup',
+  [routes.authCallback]: 'verifyAccount', [routes.socialCallback]: 'verifyAccount', [routes.onboarding]: 'profileSetup',
 } as const
 
 export function RouteTitle() {
