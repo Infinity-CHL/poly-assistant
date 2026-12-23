@@ -1,13 +1,11 @@
 {
-  "version": "0.6.7",
-  "summary": "Check your email status and sign-in methods in Settings. We simplified the guest entry screen. Google sign-in is not available yet.",
+  "version": "0.6.8",
+  "summary": "Sign in to Poly with Google using a verified Gmail address. Email sign-in is still available.",
   "notes": {
-    "features": [],
-    "improvements": [
-      "The guest entry screen shows how long access lasts and lets you sign in without registering.",
-      "Account settings show whether Google is connected and whether your email is confirmed.",
-      "Unavailable account actions are hidden. You can still sign in with email."
+    "features": [
+      "Choose Google on the sign-in or registration screen."
     ],
+    "improvements": [],
     "fixes": []
   }
 }

@@ -1,6 +1,14 @@
 # История изменений
 
-## В разработке — v0.6.7 Beta
+## В разработке — v0.6.8 Beta
+
+Кандидат 0.6.8 Beta — Google Sign-In.
+
+- Вход через Google для подтверждённых адресов Gmail. Вход по email сохраняется.
+- Ручная привязка и отвязка остаются выключенными.
+- [Решение владельца и условия выпуска](docs/v0.6.7-oauth-security-acceptance.md#v068-release-decision).
+
+## 0.6.7 Beta — Account Settings & Guest Access
 
 Кандидат 0.6.7 Beta — Account Settings & Guest Access.
 

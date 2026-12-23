@@ -5,6 +5,7 @@ import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { VitePWA } from 'vite-plugin-pwa'
+import { googleReleaseEnv } from './scripts/release/release-plan.ts'
 import { assistantApiOrigin } from './src/shared/config/assistant-api'
 import { brand } from './src/shared/config/brand'
 import { themeBootstrap, themeColors } from './src/shared/theme/preferences'
@@ -45,7 +46,8 @@ export default defineConfig(({ command, mode }) => {
   return {
     define: {
       __OAUTH_DEPLOYMENT__: JSON.stringify(process.env.VERCEL_ENV ?? ''),
-      __OAUTH_ACCEPTED__: command === 'build' && process.env.GOOGLE_OAUTH_ACCEPTANCE === 'gmail-guard-v1',
+      __OAUTH_ACCEPTED__: command === 'build' && process.env.VERCEL_ENV === 'production' &&
+        googleReleaseEnv(process.env).VITE_GOOGLE_OAUTH_ENABLED === 'true',
     },
     server: {
       fs: {
