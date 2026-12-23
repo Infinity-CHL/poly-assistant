@@ -190,12 +190,28 @@ test('interrupted releases resume by revision and publish one notice after smoke
   assert.equal(effects.get('publishNotice'), 'same revision')
 })
 
-test('prebuilt release refuses OAuth while the identity guard is deferred', () => {
+const guard = '20261217123823_google_identity_guard.sql'
+
+test('applied guard is included for history only and OAuth still requires acceptance', () => {
+  withReleaseInput(() => withSupabaseWorkdir((dir, eligible) => {
+    assert.ok(existsSync(join(dir, 'supabase/migrations', guard)))
+    assert.ok(!eligible.includes(guard))
+  }))
   assert.equal(googleReleaseEnv({}).VITE_GOOGLE_OAUTH_ENABLED, 'false')
   assert.throws(() => googleReleaseEnv({ VITE_GOOGLE_OAUTH_ENABLED: 'true' }), /security acceptance/)
-  assert.throws(() => googleReleaseEnv({
-    VITE_GOOGLE_OAUTH_ENABLED: 'true', GOOGLE_OAUTH_ACCEPTANCE: 'gmail-guard-v1',
-  }), /applied identity guard/)
+})
+
+test('prebuilt release refuses OAuth while the identity guard is deferred', () => {
+  withReleaseInput(() => {
+    const path = 'scripts/release/migrations.json'
+    const policy = JSON.parse(readFileSync(path, 'utf8'))
+    delete policy.applied[guard]
+    policy.deferred.push(guard)
+    writeFileSync(path, JSON.stringify(policy))
+    assert.throws(() => googleReleaseEnv({
+      VITE_GOOGLE_OAUTH_ENABLED: 'true', GOOGLE_OAUTH_ACCEPTANCE: 'gmail-guard-v1',
+    }), /applied identity guard/)
+  })
 })
 
 test('migration policy only admits reviewed SQL for the production project', () => {
@@ -231,6 +247,7 @@ test('migration policy only admits reviewed SQL for the production project', () 
     '20261213124214_guest_sessions.sql',
     '20261213125443_guest_full_experience.sql',
     '20261213131529_guest_session_cleanup.sql',
+    guard,
   ])
   assert.deepEqual(staged.slice(-(applied.length + eligible.length)), [
     ...applied,
