@@ -21,6 +21,7 @@ import {
 import {
   backendChanged,
   migrationPlan,
+  googleAcceptanceAllowed,
   googleReleaseEnv,
   previewMigrations,
   poolerHost,
@@ -201,6 +202,24 @@ test('applied guard is included for history only and OAuth still requires accept
   assert.throws(() => googleReleaseEnv({ VITE_GOOGLE_OAUTH_ENABLED: 'true' }), /security acceptance/)
 })
 
+const scopedMarker = 'gmail-guard-v1-0.6.8-except-manual-auto-link'
+
+test('manual auto-link exception is release specific and never reports full acceptance', () => {
+  assert.equal(googleAcceptanceAllowed(scopedMarker, '0.6.7'), false)
+  assert.equal(googleAcceptanceAllowed(scopedMarker, '0.6.9'), false)
+  assert.equal(googleAcceptanceAllowed(scopedMarker, '0.6.8'), true)
+  assert.equal(googleAcceptanceAllowed('gmail-guard-v1', '0.6.9'), true)
+  assert.equal(googleAcceptanceAllowed('waived', '0.6.8'), false)
+  assert.equal(googleReleaseEnv({ GOOGLE_OAUTH_ACCEPTANCE: scopedMarker }).VITE_GOOGLE_OAUTH_ENABLED, 'false')
+  assert.throws(() => googleReleaseEnv({}, '0.6.8'), /release notes require Google/)
+  assert.equal(googleReleaseEnv({}, '0.6.7').VITE_GOOGLE_OAUTH_ENABLED, 'false')
+  if (readCandidate().version === '0.6.8') {
+    assert.equal(googleReleaseEnv({
+      VITE_GOOGLE_OAUTH_ENABLED: 'true', GOOGLE_OAUTH_ACCEPTANCE: scopedMarker,
+    }).GOOGLE_OAUTH_ACCEPTANCE, scopedMarker)
+  }
+})
+
 test('prebuilt release refuses OAuth while the identity guard is deferred', () => {
   withReleaseInput(() => {
     const path = 'scripts/release/migrations.json'
@@ -208,9 +227,11 @@ test('prebuilt release refuses OAuth while the identity guard is deferred', () =
     delete policy.applied[guard]
     policy.deferred.push(guard)
     writeFileSync(path, JSON.stringify(policy))
-    assert.throws(() => googleReleaseEnv({
-      VITE_GOOGLE_OAUTH_ENABLED: 'true', GOOGLE_OAUTH_ACCEPTANCE: 'gmail-guard-v1',
-    }), /applied identity guard/)
+    for (const marker of ['gmail-guard-v1', scopedMarker]) {
+      assert.throws(() => googleReleaseEnv({
+        VITE_GOOGLE_OAUTH_ENABLED: 'true', GOOGLE_OAUTH_ACCEPTANCE: marker,
+      }), /applied identity guard/)
+    }
   })
 })
 

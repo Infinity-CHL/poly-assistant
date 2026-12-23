@@ -18,16 +18,25 @@ import {
 export const projectRef = 'hstvofipasoatdcechdq'
 export const poolerHost = 'aws-1-eu-west-1.pooler.supabase.com'
 
+// The owner waived only the manual HTTPS auto-link scenario for this release.
+// The scoped marker still attests to the remaining acceptance requirements.
+export function googleAcceptanceAllowed(marker: string | undefined, version: string) {
+  return marker === 'gmail-guard-v1' ||
+    (version === '0.6.8' && marker === 'gmail-guard-v1-0.6.8-except-manual-auto-link')
+}
+
 // Require a prior, independently reviewed database rollout before enabling the UI.
-export function googleReleaseEnv(env: NodeJS.ProcessEnv) {
+export function googleReleaseEnv(env: NodeJS.ProcessEnv, publishingVersion?: string) {
   const enabled = env.VITE_GOOGLE_OAUTH_ENABLED === 'true'
-  if (enabled && (env.GOOGLE_OAUTH_ACCEPTANCE !== 'gmail-guard-v1' ||
-    !migrationPlan().applied.includes('20261217123823_google_identity_guard.sql')))
+  if (publishingVersion === '0.6.8' && !enabled)
+    throw new Error('The 0.6.8 release notes require Google sign-in')
+  if (enabled && (!migrationPlan().applied.includes('20261217123823_google_identity_guard.sql') ||
+    !googleAcceptanceAllowed(env.GOOGLE_OAUTH_ACCEPTANCE, readCandidate().version)))
     throw new Error('Google OAuth requires security acceptance and an applied identity guard')
   return {
     VERCEL_ENV: 'production',
     VITE_GOOGLE_OAUTH_ENABLED: String(enabled),
-    GOOGLE_OAUTH_ACCEPTANCE: enabled ? 'gmail-guard-v1' : '',
+    GOOGLE_OAUTH_ACCEPTANCE: enabled ? env.GOOGLE_OAUTH_ACCEPTANCE! : '',
   }
 }
 
